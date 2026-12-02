@@ -48,9 +48,7 @@ jobs:
           disable-animations: true
           script: |
             set -x
-            APK=$(find /tmp/saber-apks -type f -name '*x86_64*debug.apk' | head -n 1)
-            test -n "$APK"
-            adb install "$APK"
+            adb install "$(find /tmp/saber-apks -type f -name '*x86_64*debug.apk' | head -n 1)"
             adb shell mkdir -p /sdcard/Download
             adb push /tmp/saber-cjk-fixture.pdf /sdcard/Download/saber-cjk-fixture.pdf
             adb shell am force-stop com.adilhanney.saber
