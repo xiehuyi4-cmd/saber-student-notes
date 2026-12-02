@@ -66,28 +66,65 @@ Future<void> configurePdfFontFallback() {
 
 Future<void> _configure() async {
   if (!Platform.isAndroid) return;
+
+  // 注意：Saber 的日志只 print message，不输出 error/stackTrace，
+  // 因此这里每一步都把异常对象直接拼进 message，保证 logcat 可见。
   try {
     await pdfrxFlutterInitialize();
-    final fonts = PdfrxEntryFunctions.instance;
+    _log.info('PdfFontFallback: 步骤1 pdfrx 初始化完成');
+  } catch (e) {
+    _log.warning('PdfFontFallback: 步骤1 pdfrx 初始化失败: $e');
+    return;
+  }
 
-    // 注册系统字体目录，让 PDFium 能按真实字体名找到替代字体。
-    // 扫描与字体注册在 pdfrx 的后台 worker 中执行，不阻塞 UI。
+  final fonts = PdfrxEntryFunctions.instance;
+
+  // 注册系统字体目录，让 PDFium 能按真实字体名找到替代字体。
+  // 扫描与字体注册在 pdfrx 的后台 worker 中执行，不阻塞 UI。
+  // 只注册 /system/fonts：/data/fonts 需要系统权限，普通应用不可读。
+  try {
     await fonts.configureFontEnvironment(
-      fontPaths: const ['/system/fonts', '/data/fonts'],
+      fontPaths: const ['/system/fonts'],
     );
+    _log.info('PdfFontFallback: 步骤2 系统字体目录注册完成');
+  } catch (e) {
+    // 目录注册失败不阻断后续别名注册，别名映射才是中文显示的关键。
+    _log.warning('PdfFontFallback: 步骤2 注册系统字体目录失败: $e');
+  }
 
-    // 把 PDF 中常见的中文字体名映射到系统 CJK 字体文件。
-    final cjkFont = _findSystemCjkFont();
-    if (cjkFont == null) {
-      _log.warning('PdfFontFallback: 未找到系统 CJK 字体，中文 PDF 可能仍无法显示');
+  // 把 PDF 中常见的中文字体名映射到系统 CJK 字体文件。
+  final String cjkFont;
+  try {
+    final found = _findSystemCjkFont();
+    if (found == null) {
+      _log.warning('PdfFontFallback: 步骤3 未找到系统 CJK 字体，中文 PDF 可能仍无法显示');
       return;
     }
-    for (final alias in _cjkFontAliases) {
+    cjkFont = found;
+    _log.info('PdfFontFallback: 步骤3 找到系统 CJK 字体: $cjkFont');
+  } catch (e) {
+    _log.warning('PdfFontFallback: 步骤3 查找系统 CJK 字体失败: $e');
+    return;
+  }
+
+  var succeeded = 0;
+  var failed = 0;
+  Object? firstError;
+  for (final alias in _cjkFontAliases) {
+    try {
       await fonts.addFontFile(face: alias, filePath: cjkFont);
+      succeeded++;
+    } catch (e) {
+      failed++;
+      firstError ??= e;
     }
-    _log.info('PdfFontFallback: 中文字体回退已配置，使用 $cjkFont');
-  } catch (e, st) {
-    _log.warning('PdfFontFallback: 中文字体回退配置失败', e, st);
+  }
+  if (failed == 0) {
+    _log.info('PdfFontFallback: 步骤4 中文字体回退已配置，$succeeded 个别名 -> $cjkFont');
+  } else {
+    _log.warning(
+      'PdfFontFallback: 步骤4 别名注册 成功$succeeded 失败$failed，首个异常: $firstError',
+    );
   }
 }
 
