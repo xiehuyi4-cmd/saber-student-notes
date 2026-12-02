@@ -39,6 +39,7 @@ class MainActivity: FlutterActivity() {
                                 var name = (displayName ?: "shared").substringAfterLast('/').substringAfterLast('\\')
                                     .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
                                     .take(120).ifBlank { "shared" }
+                                if (name == "." || name == "..") name = "shared"
                                 if (!name.contains('.')) {
                                     val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri))
                                     if (ext != null) name += ".$ext"
@@ -78,4 +79,3 @@ class MainActivity: FlutterActivity() {
         windowInsetsController.isAppearanceLightNavigationBars = true
     }
 }
-
