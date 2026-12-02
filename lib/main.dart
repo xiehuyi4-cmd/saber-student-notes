@@ -271,8 +271,11 @@ class const App({super.key}) extends StatefulWidget {
 
   static void openFile(SharedFile file) async {
     var filePath = file.value;
-    if (file.type != SharedMediaType.FILE || filePath == null) return;
-    if (Platform.isAndroid && Uri.tryParse(filePath)?.scheme == 'content') {
+    if (filePath == null) return;
+    final isAndroidContentUri =
+        Platform.isAndroid && Uri.tryParse(filePath)?.scheme == 'content';
+    if (file.type != SharedMediaType.FILE && !isAndroidContentUri) return;
+    if (isAndroidContentUri) {
       try {
         filePath = await const MethodChannel('org.saberstudent.notes/import')
             .invokeMethod<String>('copyContentUri', {'uri': filePath});
