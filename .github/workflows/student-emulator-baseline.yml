@@ -39,6 +39,59 @@ jobs:
           c.save()
           PY
           mkdir -p /tmp/saber-evidence
+      - name: Build isolated content-sharing test app
+        run: |
+          mkdir -p /tmp/sharetest/src/test/share /tmp/sharetest/classes /tmp/sharetest/assets /tmp/sharetest/dex
+          cp /tmp/saber-cjk-fixture.pdf /tmp/sharetest/assets/sample.pdf
+          cat > /tmp/sharetest/AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.share">
+            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28"/>
+            <application android:label="PDF share test">
+              <provider android:name=".Provider" android:authorities="test.share.provider" android:exported="true" android:grantUriPermissions="true"/>
+              <activity android:name=".Main" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          cat > /tmp/sharetest/src/test/share/Provider.java <<'JAVA'
+          package test.share;
+          import android.content.ContentProvider;
+          import android.content.ContentValues;
+          import android.database.Cursor;
+          import android.database.MatrixCursor;
+          import android.net.Uri;
+          import android.os.ParcelFileDescriptor;
+          import android.provider.OpenableColumns;
+          import java.io.*;
+          public class Provider extends ContentProvider {
+            public boolean onCreate(){return true;}
+            public String getType(Uri u){return "application/pdf";}
+            public Cursor query(Uri u,String[] p,String s,String[] a,String o){MatrixCursor c=new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE});c.addRow(new Object[]{"sample.pdf",0});return c;}
+            public ParcelFileDescriptor openFile(Uri u,String mode) throws FileNotFoundException {
+              try { File f=new File(getContext().getCacheDir(),"sample.pdf"); try(InputStream in=getContext().getAssets().open("sample.pdf");OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}return ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY); }
+              catch(IOException e){throw new FileNotFoundException(e.toString());}
+            }
+            public Uri insert(Uri u,ContentValues v){return null;} public int delete(Uri u,String s,String[] a){return 0;} public int update(Uri u,ContentValues v,String s,String[] a){return 0;}
+          }
+          JAVA
+          cat > /tmp/sharetest/src/test/share/Main.java <<'JAVA'
+          package test.share;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.content.Intent;
+          import android.net.Uri;
+          public class Main extends Activity {
+            public void onCreate(Bundle b){super.onCreate(b);Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(Uri.parse("content://test.share.provider/sample.pdf"),"application/pdf");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClassName("com.adilhanney.saber","com.adilhanney.saber.MainActivity");startActivity(i);finish();}
+          }
+          JAVA
+          BUILD=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          PLATFORM=$(find "$ANDROID_HOME/platforms" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          "$BUILD/aapt" package -f -M /tmp/sharetest/AndroidManifest.xml -A /tmp/sharetest/assets -I "$PLATFORM/android.jar" -F /tmp/sharetest/unsigned.apk
+          javac -source 8 -target 8 -bootclasspath "$PLATFORM/android.jar" -d /tmp/sharetest/classes /tmp/sharetest/src/test/share/*.java
+          "$BUILD/d8" --lib "$PLATFORM/android.jar" --output /tmp/sharetest/dex $(find /tmp/sharetest/classes -name '*.class')
+          cd /tmp/sharetest/dex && zip -q ../unsigned.apk classes.dex
+          "$BUILD/zipalign" -f 4 /tmp/sharetest/unsigned.apk /tmp/sharetest/aligned.apk
+          keytool -genkeypair -keystore /tmp/sharetest/test.jks -storepass android -keypass android -alias test -dname CN=test -keyalg RSA -validity 1
+          "$BUILD/apksigner" sign --ks /tmp/sharetest/test.jks --ks-pass pass:android --key-pass pass:android --out /tmp/sharetest/sharetest.apk /tmp/sharetest/aligned.apk
       - name: Exercise original app with document URI
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -53,7 +106,8 @@ jobs:
             adb push /tmp/saber-cjk-fixture.pdf /sdcard/Download/saber-cjk-fixture.pdf
             adb shell am force-stop com.adilhanney.saber
             adb logcat -c
-            adb shell am start -W -a android.intent.action.VIEW -t application/pdf -d 'content://com.android.externalstorage.documents/document/primary%3ADownload%2Fsaber-cjk-fixture.pdf' --grant-read-uri-permission -n com.adilhanney.saber/.MainActivity > /tmp/saber-evidence/view-start.txt 2>&1 || true
+            adb install /tmp/sharetest/sharetest.apk
+            adb shell am start -W -n test.share/.Main > /tmp/saber-evidence/view-start.txt 2>&1 || true
             sleep 20
             adb exec-out screencap -p > /tmp/saber-evidence/view-screen.png
             adb logcat -d > /tmp/saber-evidence/view-logcat.txt
