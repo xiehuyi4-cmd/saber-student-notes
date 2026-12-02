@@ -270,11 +270,20 @@ class const App({super.key}) extends StatefulWidget {
   );
 
   static void openFile(SharedFile file) async {
-    final filePath = file.value;
+    var filePath = file.value;
     if (file.type != SharedMediaType.FILE || filePath == null) return;
-    log.info('Opening file: (${file.type}) $filePath');
+    if (Platform.isAndroid && Uri.tryParse(filePath)?.scheme == 'content') {
+      try {
+        filePath = await const MethodChannel('org.saberstudent.notes/import')
+            .invokeMethod<String>('copyContentUri', {'uri': filePath});
+      } on PlatformException catch (error, stackTrace) {
+        log.warning('Unable to read shared file', error, stackTrace);
+        return;
+      }
+      if (filePath == null) return;
+    }
 
-    var extension = p.extension(filePath);
+    var extension = p.extension(filePath).toLowerCase();
     if (extension.isEmpty) {
       extension = '.sbn2';
     }
@@ -347,3 +356,4 @@ class _AppState extends State<App> {
     super.dispose();
   }
 }
+
