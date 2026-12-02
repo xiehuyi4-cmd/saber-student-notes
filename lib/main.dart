@@ -20,6 +20,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/pdf_font_fallback.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
@@ -108,6 +109,8 @@ Future<void> appRunner(List<String> args) async {
   stows.locale.addListener(setLocale);
   stows.customDataDir.addListener(FileManager.migrateDataDir);
   pdfrxFlutterInitialize();
+  // 注册 Android 系统中文字体，修复导入中文 PDF 后汉字消失的问题。
+  unawaited(configurePdfFontFallback());
 
   LicenseRegistry.addLicense(() async* {
     for (final licenseFile in const [
