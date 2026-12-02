@@ -18,7 +18,7 @@ jobs:
           name: student-candidate-debug-apks
           path: /tmp/saber-apks
           github-token: ${{ github.token }}
-          run-id: 46933922533
+          run-id: 46941165816
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
