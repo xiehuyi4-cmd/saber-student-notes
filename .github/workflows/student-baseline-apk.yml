@@ -10,6 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
+      - name: Free disk on ephemeral runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc
+          df -h /
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
