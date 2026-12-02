@@ -110,6 +110,15 @@ jobs:
             adb shell am start -W -n test.share/.Main > /tmp/saber-evidence/view-start.txt 2>&1 || true
             sleep 20
             adb exec-out screencap -p > /tmp/saber-evidence/view-screen.png
+            adb shell input tap 320 1060
+            sleep 2
+            adb shell input tap 460 1360
+            sleep 4
+            adb shell am start -W -n test.share/.Main > /tmp/saber-evidence/warm-start.txt 2>&1 || true
+            sleep 25
+            adb exec-out screencap -p > /tmp/saber-evidence/warm-screen.png
+            adb shell uiautomator dump /sdcard/window.xml || true
+            adb pull /sdcard/window.xml /tmp/saber-evidence/window.xml || true
             adb logcat -d > /tmp/saber-evidence/view-logcat.txt
             adb shell dumpsys activity activities > /tmp/saber-evidence/activity.txt
       - name: Upload diagnostic evidence
