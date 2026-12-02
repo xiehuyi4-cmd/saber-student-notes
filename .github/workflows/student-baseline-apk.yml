@@ -1,0 +1,25 @@
+name: Baseline APK
+on:
+  push:
+    branches: [codex/baseline-apk]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --debug --target-platform android-arm64,android-x64 --split-per-abi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saber-baseline-debug-apks
+          path: build/app/outputs/flutter-apk/*-debug.apk
+          if-no-files-found: error
+          retention-days: 7
