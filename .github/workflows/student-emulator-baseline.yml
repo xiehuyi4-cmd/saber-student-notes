@@ -1,7 +1,7 @@
-name: Baseline Android emulator investigation
+name: Candidate Android emulator regression
 on:
   push:
-    branches: [codex/emulator-baseline]
+    branches: [codex/emulator-candidate]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,10 +15,10 @@ jobs:
       - name: Download original baseline APKs
         uses: actions/download-artifact@v4
         with:
-          name: saber-baseline-debug-apks
+          name: student-candidate-debug-apks
           path: /tmp/saber-apks
           github-token: ${{ github.token }}
-          run-id: 46927502047
+          run-id: 46932337622
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -80,7 +80,7 @@ jobs:
           import android.content.Intent;
           import android.net.Uri;
           public class Main extends Activity {
-            public void onCreate(Bundle b){super.onCreate(b);Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(Uri.parse("content://test.share.provider/sample.pdf"),"application/pdf");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClassName("com.adilhanney.saber","com.adilhanney.saber.MainActivity");startActivity(i);finish();}
+            public void onCreate(Bundle b){super.onCreate(b);Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(Uri.parse("content://test.share.provider/sample.pdf"),"application/pdf");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClassName("org.saberstudent.notes","com.adilhanney.saber.MainActivity");startActivity(i);finish();}
           }
           JAVA
           BUILD=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
@@ -104,7 +104,7 @@ jobs:
             adb install "$(find /tmp/saber-apks -type f -name '*x86_64*debug.apk' | head -n 1)"
             adb shell mkdir -p /sdcard/Download
             adb push /tmp/saber-cjk-fixture.pdf /sdcard/Download/saber-cjk-fixture.pdf
-            adb shell am force-stop com.adilhanney.saber
+            adb shell am force-stop org.saberstudent.notes
             adb logcat -c
             adb install /tmp/sharetest/sharetest.apk
             adb shell am start -W -n test.share/.Main > /tmp/saber-evidence/view-start.txt 2>&1 || true
@@ -116,7 +116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baseline-emulator-evidence
+          name: candidate-emulator-evidence
           path: /tmp/saber-evidence/
           if-no-files-found: warn
           retention-days: 7
