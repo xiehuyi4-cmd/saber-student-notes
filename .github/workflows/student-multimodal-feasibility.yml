@@ -1,5 +1,8 @@
 name: Check local multimodal runtime compatibility
 on:
+  push:
+    branches: [codex/note-multimodal]
+    paths: [.github/workflows/student-multimodal-feasibility.yml]
   workflow_dispatch:
 permissions:
   contents: read
