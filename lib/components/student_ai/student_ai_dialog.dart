@@ -252,7 +252,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       stopRequested = false;
       final chunks = splitStudySource(source);
       if (task != StudyTask.knowledgeSummary || chunks.length <= 1) {
-        if (source.runes.length > 400) {
+        if (source.runes.length > 800 && task == StudyTask.mistakeReview) {
           throw ArgumentError('错题材料过长，请只保留一道题及相关条件');
         }
         await generate(task, source, maxTokens: 700, showTokens: true);
