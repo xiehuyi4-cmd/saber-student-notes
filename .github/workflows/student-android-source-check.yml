@@ -21,11 +21,14 @@ jobs:
         with:
           flutter-version: '3.50.1'
           cache: true
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
       - run: flutter pub get --enforce-lockfile
       - name: Compile Android sources only
         shell: bash
         run: |
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
           cd android
-          chmod +x gradlew
-          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
+          gradle :app:compileDebugKotlin --no-daemon --stacktrace
