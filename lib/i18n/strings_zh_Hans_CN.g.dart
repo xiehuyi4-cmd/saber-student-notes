@@ -984,4 +984,6 @@ class Translations$editor$menu$bgPatterns$zh_Hans_CN extends Translations$editor
 	@override String get staffs => '五线谱';
 	@override String get tablature => '绘画';
 	@override String get cornell => '康奈尔';
+	@override String get exercise => '习题演算';
+	@override String get mistakeReview => '错题复盘';
 }

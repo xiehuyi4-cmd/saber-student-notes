@@ -4,6 +4,25 @@ import 'package:saber/components/canvas/_canvas_background_painter.dart';
 import 'package:sbn/canvas_background_pattern.dart';
 
 void main() {
+  test('student paper patterns round-trip and offer writing space', () {
+    for (final pattern in [
+      CanvasBackgroundPattern.exercise,
+      CanvasBackgroundPattern.mistakeReview,
+    ]) {
+      expect(CanvasBackgroundPattern.fromName(pattern.name), pattern);
+      final lines = CanvasBackgroundPainter.getPatternElements(
+        pattern: pattern,
+        size: const Size(1000, 1400),
+        lineHeight: 40,
+      ).toList();
+      expect(lines.length, greaterThan(5));
+      for (var i = 1; i < lines.length; i++) {
+        expect(lines[i].start.dy - lines[i - 1].start.dy, greaterThanOrEqualTo(80));
+      }
+      expect(lines.any((line) => line.secondaryColor),
+          pattern == CanvasBackgroundPattern.mistakeReview);
+    }
+  });
   group('Test canvas background patterns:', () {
     for (final pattern in CanvasBackgroundPattern.values) {
       _testPatternWithLineHeight(pattern, 10);

@@ -355,6 +355,8 @@ editor:
       staffs: Staffs
       tablature: Tablature
       cornell: Cornell
+      exercise: Exercise calculations
+      mistakeReview: Mistake review
   photoPdfError:
     title: Error
     message: "PDF files cannot be added as image. Use \"@:editor.menu.import > PDF\" for that."

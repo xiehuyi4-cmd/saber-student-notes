@@ -12,5 +12,7 @@ extension CanvasBackgroundPatternLocalized on CanvasBackgroundPattern {
     .staffs => t.editor.menu.bgPatterns.staffs,
     .tablature => t.editor.menu.bgPatterns.tablature,
     .cornell => t.editor.menu.bgPatterns.cornell,
+    .exercise => t.editor.menu.bgPatterns.exercise,
+    .mistakeReview => t.editor.menu.bgPatterns.mistakeReview,
   };
 }

@@ -38,7 +38,13 @@ enum CanvasBackgroundPattern(
   tablature('tablature'),
 
   /// Cornell notes
-  cornell('cornell');
+  cornell('cornell'),
+
+  /// Spacious lines for working through calculations.
+  exercise('student-exercise'),
+
+  /// Separated sections for reviewing mistakes and corrections.
+  mistakeReview('student-mistake-review');
 
   static CanvasBackgroundPattern fromName(String? name) {
     return values.firstWhere(

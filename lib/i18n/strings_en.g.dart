@@ -1602,4 +1602,10 @@ class Translations$editor$menu$bgPatterns$en {
 
 	/// en: 'Cornell'
 	String get cornell => 'Cornell';
+
+	/// en: 'Exercise calculations'
+	String get exercise => 'Exercise calculations';
+
+	/// en: 'Mistake review'
+	String get mistakeReview => 'Mistake review';
 }

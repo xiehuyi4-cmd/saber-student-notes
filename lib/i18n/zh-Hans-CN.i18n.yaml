@@ -355,6 +355,8 @@ editor:
       staffs: 五线谱
       tablature: 绘画
       cornell: 康奈尔
+      exercise: 习题演算
+      mistakeReview: 错题复盘
   photoPdfError:
     title(OUTDATED): 错误
     message(OUTDATED): "无法将 PDF 文件作为图像添加。请使用“@:editor.menu.import > PDF”来实现此操作。"

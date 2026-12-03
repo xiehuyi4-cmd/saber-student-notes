@@ -196,6 +196,20 @@ class CanvasBackgroundPainter extends CustomPainter {
             isLine: true,
           );
         }
+      case .exercise:
+      case .mistakeReview:
+        // Leave generous room for equations and handwriting. A review page
+        // has three stronger separators; all coordinates stay inside the page.
+        final spacing = lineHeight * (pattern == .exercise ? 3 : 2);
+        for (double y = lineHeight * 2; y < size.height; y += spacing) {
+          final row = (y / lineHeight).round();
+          yield PatternElement(
+            Offset(0, y),
+            Offset(size.width, y),
+            secondaryColor: pattern == .mistakeReview &&
+                (row == 4 || row == 10 || row == 18),
+          );
+        }
     }
   }
 }
