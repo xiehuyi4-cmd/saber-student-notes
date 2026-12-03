@@ -13,7 +13,7 @@ class StudyModelDownload {
   static final uri = Uri.parse('https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf');
   static http.Client? _client;
   static var cancelled = false;
-  static int _generation = 0;
+  static var _generation = 0;
   static void cancel() { cancelled = true; _generation++; _client?.close(); if (Platform.isAndroid) BackgroundModelDownload.pause(); }
   static void detach() { cancelled = true; _generation++; _client?.close(); }
 
