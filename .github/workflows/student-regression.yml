@@ -66,9 +66,9 @@ jobs:
           public class Provider extends ContentProvider {
             public boolean onCreate(){return true;}
             public String getType(Uri u){return "application/pdf";}
-            public Cursor query(Uri u,String[] p,String s,String[] a,String o){MatrixCursor c=new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE});c.addRow(new Object[]{u.getLastPathSegment(),0});return c;}
+            public Cursor query(Uri u,String[] p,String s,String[] a,String o){MatrixCursor c=new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE});c.addRow(new Object[]{u.getLastPathSegment().equals("opaque") ? "opaque-test.pdf" : u.getLastPathSegment(),0});return c;}
             public ParcelFileDescriptor openFile(Uri u,String mode) throws FileNotFoundException {
-              try { File f=new File(getContext().getCacheDir(),"sample.pdf"); try(InputStream in=getContext().getAssets().open(u.getLastPathSegment());OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}return ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY); }
+              try { File f=new File(getContext().getCacheDir(),"sample.pdf"); try(InputStream in=getContext().getAssets().open(u.getLastPathSegment().equals("opaque") ? "warm.pdf" : u.getLastPathSegment());OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}return ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY); }
               catch(IOException e){throw new FileNotFoundException(e.toString());}
             }
             public Uri insert(Uri u,ContentValues v){return null;} public int delete(Uri u,String s,String[] a){return 0;} public int update(Uri u,ContentValues v,String s,String[] a){return 0;}
@@ -88,6 +88,8 @@ jobs:
               String file=getIntent().getStringExtra("file");
               if(file==null) file="cold.pdf";
               Uri u=Uri.parse("content://test.share.provider/"+file);
+              grantUriPermission("org.saberstudent.notes", Uri.parse("content://test.share.provider/warm.pdf"), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+              grantUriPermission("org.saberstudent.notes", Uri.parse("content://test.share.provider/opaque"), Intent.FLAG_GRANT_READ_URI_PERMISSION);
               Intent i;
               if("send".equals(mode)) {
                 i=new Intent(Intent.ACTION_SEND); i.setType("application/pdf"); i.putExtra(Intent.EXTRA_STREAM,u);
@@ -129,12 +131,13 @@ jobs:
             adb logcat -c
             adb shell am start -W -n test.share/.Main --es mode view --es file cold.pdf > /tmp/saber-evidence/cold-start.txt 2>&1 || true
             sleep 35
-            adb exec-out screencap -p > /tmp/saber-evidence/01-cold.png
+            adb exec-out screencap -p > /tmp/saber-evidence/01-cold-before-dismiss.png
             adb shell uiautomator dump /sdcard/cold.xml || true
             adb pull /sdcard/cold.xml /tmp/saber-evidence/cold.xml || true
-            adb shell am force-stop test.share
-            adb shell am start -W -n test.share/.Main --es mode send --es file warm.pdf > /tmp/saber-evidence/send-start.txt 2>&1 || true
-            sleep 25
+            if grep -q 'aerr_close' /tmp/saber-evidence/cold.xml; then adb shell input tap 350 930; sleep 3; fi
+            adb exec-out screencap -p > /tmp/saber-evidence/01-cold.png
+            adb shell am start -W -a android.intent.action.SEND -t application/pdf --eu android.intent.extra.STREAM content://test.share.provider/warm.pdf -n org.saberstudent.notes/com.adilhanney.saber.MainActivity > /tmp/saber-evidence/send-start.txt 2>&1 || true
+            sleep 20
             adb exec-out screencap -p > /tmp/saber-evidence/02-warm-send.png
             adb shell uiautomator dump /sdcard/send.xml || true
             adb pull /sdcard/send.xml /tmp/saber-evidence/send.xml || true
@@ -156,8 +159,10 @@ jobs:
             adb exec-out screencap -p > /tmp/saber-evidence/06-restarted.png
             adb shell uiautomator dump /sdcard/restarted.xml || true
             adb pull /sdcard/restarted.xml /tmp/saber-evidence/restarted.xml || true
-            adb shell am force-stop test.share
-            adb shell am start -W -n test.share/.Main --es mode deny --es file denied.pdf > /tmp/saber-evidence/denied-start.txt 2>&1 || true
+            adb shell am start -W -a android.intent.action.VIEW -d content://test.share.provider/opaque -t application/pdf -c android.intent.category.DEFAULT -p org.saberstudent.notes > /tmp/saber-evidence/opaque-start.txt 2>&1 || true
+            sleep 8
+            adb exec-out screencap -p > /tmp/saber-evidence/07-opaque.png
+            adb shell am start -W -a android.intent.action.VIEW -d content://test.share.provider/denied.pdf -t application/pdf -n org.saberstudent.notes/com.adilhanney.saber.MainActivity > /tmp/saber-evidence/denied-start.txt 2>&1 || true
             sleep 12
             adb exec-out screencap -p > /tmp/saber-evidence/07-denied.png
             adb logcat -d > /tmp/saber-evidence/logcat.txt
