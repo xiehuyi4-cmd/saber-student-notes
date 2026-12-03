@@ -1,0 +1,21 @@
+name: Check local multimodal runtime compatibility
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Resolve vision runtime against Saber dependencies
+        run: flutter pub add llamadart:0.24.0
+      - name: Check existing source against resolved dependencies
+        run: flutter analyze
+      - name: Check Android native assets can be built
+        run: flutter build apk --debug --target-platform android-arm64 --split-per-abi
