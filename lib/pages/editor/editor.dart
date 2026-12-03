@@ -1576,9 +1576,9 @@ class EditorState extends State<Editor> {
     }
   }
 
-  Future<Uint8List> captureStudyPage(int pageIndex) async {
+  Future<Uint8List> captureStudyPage(int pageIndex, {double maxDimension = 1600}) async {
     final page = coreInfo.pages[pageIndex];
-    final ratio = (1600 / page.size.longestSide).clamp(0.1, 1.0);
+    final ratio = (maxDimension / page.size.longestSide).clamp(0.1, 2.0);
     final image = await EditorExporter.screenshotPage(
       coreInfo: coreInfo, pageIndex: pageIndex,
       rasterizeAllStrokes: true, pixelRatio: ratio,
@@ -1618,7 +1618,7 @@ class EditorState extends State<Editor> {
     Uint8List? sourceImage;
     var captureFailed = false;
     try {
-      sourceImage = await captureStudyPage(pageIndex);
+      sourceImage = await captureStudyPage(pageIndex, maxDimension: 2400);
     } catch (_) {
       captureFailed = true;
     }
@@ -1652,7 +1652,7 @@ class EditorState extends State<Editor> {
         sourceImage: sourceImage,
         sourceReference: '${coreInfo.fileName} · 第 ${pageIndex + 1} 页',
         pageCount: coreInfo.pages.length,
-        capturePage: captureStudyPage,
+        capturePage: (index) => captureStudyPage(index),
         formulaStrokes: selectedStrokes,
         sourceNotice: wholePage
             ? '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。'
