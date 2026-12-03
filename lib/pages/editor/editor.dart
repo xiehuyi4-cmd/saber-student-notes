@@ -1587,7 +1587,9 @@ class EditorState extends State<Editor> {
           image.pdfFile?.path ?? 'inline_pdf_${image.id}.pdf',
           pdfBytes: image.pdfBytes,
         );
-        final extracted = await document.pages[image.pdfPage].loadText();
+        final pdfPage = document.pages[image.pdfPage];
+        await pdfPage.ensureLoaded();
+        final extracted = await pdfPage.loadText();
         final text = extracted?.fullText.trim() ?? '';
         if (text.isNotEmpty) pieces.add(text);
       } catch (_) {
@@ -1601,7 +1603,7 @@ class EditorState extends State<Editor> {
       barrierDismissible: false,
       builder: (_) => StudentAiDialog(
         initialText: pieces.join('\n\n'),
-        sourceNotice: '${warning}已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。',
+        sourceNotice: '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。',
       ),
     );
   }
