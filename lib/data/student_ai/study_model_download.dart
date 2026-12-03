@@ -20,11 +20,16 @@ class StudyModelDownload {
       if (response.statusCode != 200) throw HttpException('HTTP ${response.statusCode}');
       final output = temp.openWrite();
       var received = 0;
+      var lastPercent = -1;
       try {
         await output.addStream(response.stream.timeout(const Duration(minutes: 2)).map((chunk) {
           received += chunk.length;
           if (received > size) throw const FormatException('模型文件大小异常');
-          progress(received / size);
+          final percent = received * 100 ~/ size;
+          if (percent != lastPercent) {
+            lastPercent = percent;
+            progress(received / size);
+          }
           return chunk;
         }));
       } finally {

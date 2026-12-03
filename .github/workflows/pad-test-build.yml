@@ -9,8 +9,10 @@ permissions:
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
+      - name: Free disk on ephemeral runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -29,7 +31,10 @@ jobs:
           cache-disabled: true
       - uses: actions/cache@v4
         with:
-          path: ~/.gradle/caches
+          path: |
+            ~/.gradle/caches
+            ~/.pub-cache/hosted/pub.dev/llama_flutter_android-0.2.6/android/.cxx
+            build/llama_flutter_android
           key: ${{ runner.os }}-pad-test-${{ github.run_id }}
           restore-keys: ${{ runner.os }}-pad-test-
       - run: flutter pub get --enforce-lockfile
@@ -39,6 +44,7 @@ jobs:
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
           cd android
           gradle :app:dependencies --configuration releaseCompileClasspath --no-daemon
+          gradle :llama_flutter_android:externalNativeBuildRelease --no-daemon --max-workers=2
   build:
     needs: prepare
     runs-on: ubuntu-latest
@@ -62,7 +68,10 @@ jobs:
           packages: 'platform-tools'
       - uses: actions/cache@v4
         with:
-          path: ~/.gradle/caches
+          path: |
+            ~/.gradle/caches
+            ~/.pub-cache/hosted/pub.dev/llama_flutter_android-0.2.6/android/.cxx
+            build/llama_flutter_android
           key: ${{ runner.os }}-pad-test-${{ github.run_id }}
           restore-keys: ${{ runner.os }}-pad-test-
       - run: flutter pub get --enforce-lockfile
