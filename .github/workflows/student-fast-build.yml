@@ -1,0 +1,71 @@
+name: Build student ARM64 directly
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Free disk on ephemeral runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+          key: ${{ runner.os }}-pad-vision-${{ github.run_id }}
+          restore-keys: ${{ runner.os }}-pad-vision-
+      - run: flutter pub get --enforce-lockfile
+      - name: Build ARM64 release
+        env:
+          RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384'
+        run: |
+          free -h
+          df -h /
+          (while sleep 30; do date -u; free -m; df -h /; ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -n 8; done) &
+          flutter build apk --release --target-platform android-arm64 --verbose
+      - name: Assert installable version and ABI
+        run: |
+          aapt_path=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          info=$("$aapt_path" dump badging build/app/outputs/flutter-apk/app-release.apk)
+          echo "$info" | head -n 1
+          echo "$info" | grep "versionCode='1500000'"
+          echo "$info" | grep "native-code: 'arm64-v8a'$"
+      - name: Verify ELF 16 KB alignment
+        run: |
+          mkdir -p /tmp/student-apk-libs
+          unzip -q build/app/outputs/flutter-apk/app-release.apk 'lib/arm64-v8a/*.so' -d /tmp/student-apk-libs
+          export READELF_PATH=$(command -v readelf)
+          python3 -c 'import glob,os,subprocess; fs=glob.glob("/tmp/student-apk-libs/lib/arm64-v8a/*.so"); assert fs; bad=[]; [(bad.append((f,line)) if int(line.split()[-1],16)<16384 else None) for f in fs for line in subprocess.check_output([os.environ["READELF_PATH"],"-lW",f],text=True).splitlines() if line.strip().startswith("LOAD ")]; print("Checked",len(fs),"libraries; misaligned:",bad); assert not bad'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saber-student-pad-arm64-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Archive exact source revision
+        if: always()
+        run: git archive --format=zip --output=student-source.zip HEAD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saber-student-source
+          path: student-source.zip
+          if-no-files-found: error
+          retention-days: 7
