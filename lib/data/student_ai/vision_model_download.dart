@@ -14,8 +14,9 @@ class VisionModelDownload {
     ('mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf', 445053216, 'f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82'),
   ];
   http.Client? _client;
+  var cancelled = false;
 
-  void cancel() => _client?.close();
+  void cancel() { cancelled = true; _client?.close(); }
 
   Future<String> preferred() async {
     final dir = await getApplicationSupportDirectory();
@@ -41,6 +42,7 @@ class VisionModelDownload {
   }
 
   Future<({String model, String projector})> download(void Function(double) progress) async {
+    cancelled = false;
     final dir = await getApplicationSupportDirectory();
     var remaining = 0;
     for (final (name, size, hash) in _items) {
@@ -58,6 +60,7 @@ class VisionModelDownload {
         throw const FileSystemException('存储空间不足：请先释放足够空间再下载图文模型');
       }
     }
+    if (cancelled) throw StateError('下载已暂停');
     final client = http.Client();
     _client = client;
     final paths = <String>[];
@@ -65,6 +68,7 @@ class VisionModelDownload {
     var completed = 0;
     try {
       for (final (name, size, hash) in _items) {
+        if (cancelled) throw StateError('下载已暂停');
         final target = File('${dir.path}/$name');
         if (!await StudyModelDownload.verified(target, expectedSize: size, expectedHash: hash)) {
           final url = Uri.parse('https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/$_revision/$name');

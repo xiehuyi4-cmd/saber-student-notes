@@ -11,7 +11,8 @@ class StudyModelDownload {
   static const hash = '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e';
   static final uri = Uri.parse('https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf');
   static http.Client? _client;
-  static void cancel() => _client?.close();
+  static bool cancelled = false;
+  static void cancel() { cancelled = true; _client?.close(); }
 
   static Future<bool> isDownloaded() async {
     final dir = await getApplicationSupportDirectory();
@@ -42,9 +43,12 @@ class StudyModelDownload {
   }
 
   static Future<String> download(void Function(double) progress) async {
+    cancelled = false;
     final dir = await getApplicationSupportDirectory();
     final target = File('${dir.path}/qwen2.5-1.5b-instruct-q4_k_m.gguf');
-    if (await verified(target)) return target.path;
+    final available = await verified(target);
+    if (cancelled) throw StateError('下载已暂停');
+    if (available) return target.path;
     final temp = File('${target.path}.part');
     final partialLength = temp.existsSync() ? temp.lengthSync() : 0;
     final partialVerified = partialLength == size && await verified(temp);
@@ -56,6 +60,7 @@ class StudyModelDownload {
         throw const FileSystemException('存储空间不足：请先释放足够空间再下载文字模型');
       }
     }
+    if (cancelled) throw StateError('下载已暂停');
     final client = http.Client();
     _client = client;
     try {

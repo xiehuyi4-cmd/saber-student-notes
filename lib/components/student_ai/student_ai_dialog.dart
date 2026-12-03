@@ -121,7 +121,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       await visionDownload.setPreferred('text');
       if (mounted) setState(() => loaded = true);
     } catch (e) {
-      if (mounted) setState(() => message = '下载或加载失败：$e');
+      if (mounted) setState(() => message = StudyModelDownload.cancelled ? '已暂停下载，下次可继续。' : '下载或加载失败：$e');
     } finally {
       if (mounted) setState(() { loading = false; textDownloading = false; downloadProgress = null; });
     }
@@ -138,7 +138,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       await visionDownload.setPreferred('vision');
       if (mounted) setState(() { loaded = true; message = null; });
     } catch (e) {
-      if (mounted) setState(() => message = '图文模型准备失败：$e');
+      if (mounted) setState(() => message = visionDownload.cancelled ? '已暂停下载，下次可继续。' : '图文模型准备失败：$e');
     } finally {
       if (mounted) setState(() { loading = false; visionDownloading = false; downloadProgress = null; });
     }
