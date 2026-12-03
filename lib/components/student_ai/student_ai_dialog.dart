@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
+import 'package:saber/data/student_ai/recognition_quality.dart';
 import 'package:saber/data/student_ai/study_engine.dart';
 import 'package:saber/data/student_ai/study_model_download.dart';
 import 'package:saber/data/student_ai/study_note_save.dart';
@@ -133,7 +134,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       final recognized = buffer.toString().trim();
       if (stopRequested) {
         setState(() => message = '已停止识别');
-      } else if (recognized.isEmpty || recognized.contains('\uFFFD')) {
+      } else if (recognized.isEmpty || hasObviousRecognitionCorruption(recognized)) {
         setState(() => message = '识别结果不完整，请重新框选或手动填写。');
       } else {
         final existing = input.text.trim();
@@ -159,7 +160,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       if (mounted) setState(() => message = '正在识别所选笔迹');
       final raw = await channel.invokeListMethod<String>('recognize', {'strokes': widget.formulaStrokes}) ?? [];
       final candidates = raw.where((s) => s.trim().isNotEmpty && s.length <= 300 &&
-          !s.contains('\uFFFD') && !RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]').hasMatch(s)).toList();
+          !hasObviousRecognitionCorruption(s)).toList();
       if (mounted) setState(() {
         formulaCandidates = candidates;
         message = candidates.isEmpty ? '未得到可用候选，请重新框选单个公式或手动填写。' : '请选择并核对候选公式；结果不会自动写入。';
