@@ -24,6 +24,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
+import 'package:saber/components/student_ai/study_region_dialog.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
@@ -1615,15 +1616,27 @@ class EditorState extends State<Editor> {
       captureFailed = true;
     }
     if (!mounted) return;
+    var wholePage = true;
+    if (sourceImage != null) {
+      final selected = await showDialog<StudyRegionSelection>(
+        context: context, barrierDismissible: false,
+        builder: (_) => StudyRegionDialog(png: sourceImage!),
+      );
+      if (!mounted || selected == null) return;
+      sourceImage = selected.bytes;
+      wholePage = selected.wholePage;
+    }
     final warning = '${pdfFailed ? '部分 PDF 文字提取失败。' : ''}'
         '${captureFailed ? '原页截图失败。' : ''}';
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => StudentAiDialog(
-        initialText: pieces.join('\n\n'),
+        initialText: wholePage ? pieces.join('\n\n') : '',
         sourceImage: sourceImage,
-        sourceNotice: '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。',
+        sourceNotice: wholePage
+            ? '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。'
+            : '已保存选区图片；请确认并填写选区中的文字。',
       ),
     );
   }

@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:llama_flutter_android/llama_flutter_android.dart';
@@ -203,4 +201,3 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     ],
   ));
 }
-
