@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/student_ai/study_model_download.dart';
 import 'package:saber/data/student_ai/study_prompts.dart';
 
 /// Text-only local study assistant. The original notes are never modified.
@@ -18,6 +19,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   var loading = false;
   var loaded = false;
   var generating = false;
+  double? downloadProgress;
   String? message;
 
   Future<void> chooseModel() async {
@@ -31,6 +33,22 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       if (mounted) setState(() => message = '模型加载失败：$e');
     } finally {
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> downloadModel() async {
+    setState(() { loading = true; message = null; downloadProgress = 0; });
+    try {
+      final path = await StudyModelDownload.download((value) {
+        if (mounted) setState(() => downloadProgress = value);
+      });
+      if (mounted) setState(() => message = '下载完成，正在加载模型');
+      await model.loadModel(modelPath: path, threads: 4, contextSize: 2048, gpuLayers: 0);
+      if (mounted) setState(() => loaded = true);
+    } catch (e) {
+      if (mounted) setState(() => message = '下载或加载失败：$e');
+    } finally {
+      if (mounted) setState(() { loading = false; downloadProgress = null; });
     }
   }
 
@@ -69,9 +87,11 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       children: [
         const Text('在本机运行 GGUF 模型。请粘贴题目或笔记文字；生成内容需要核对。模型及输入不会由此功能上传。'),
         if (!loaded) TextButton(onPressed: loading ? null : chooseModel, child: const Text('选择本地 GGUF 模型')),
+        if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: const Text('下载推荐模型（约 1.12 GB）')),
+        if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),
         if (loaded) const Text('模型已加载'),
         TextField(controller: input, maxLines: 6, decoration: const InputDecoration(labelText: '题目、错因或笔记文字')),
-        if (loading) const LinearProgressIndicator(),
+        if (loading) LinearProgressIndicator(value: downloadProgress),
         if (message != null) SelectableText(message!),
         TextField(controller: output, maxLines: 8, readOnly: true, decoration: const InputDecoration(labelText: '生成结果（请核对）')),
       ],
