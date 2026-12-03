@@ -2,7 +2,7 @@ name: Build tablet test ARM64
 on:
   push:
     branches: [codex/pad-ai-test]
-    paths: ['.github/workflows/pad-test-build.yml']
+    paths: ['.github/workflows/pad-test-build.yml', 'android/gradle.properties']
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,7 +44,7 @@ jobs:
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
           cd android
           gradle :app:dependencies --configuration releaseCompileClasspath --no-daemon
-          gradle :llama_flutter_android:externalNativeBuildRelease --no-daemon --max-workers=2
+          gradle :llama_flutter_android:externalNativeBuildRelease --no-daemon --max-workers=2 --no-watch-fs
   build:
     needs: prepare
     runs-on: ubuntu-latest
@@ -76,7 +76,10 @@ jobs:
           restore-keys: ${{ runner.os }}-pad-test-
       - run: flutter pub get --enforce-lockfile
       - name: Build ARM64 release
-        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+        run: |
+          free -h
+          df -h /
+          flutter build apk --release --target-platform android-arm64 --split-per-abi
       - uses: actions/upload-artifact@v4
         with:
           name: saber-student-pad-arm64-release
