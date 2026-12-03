@@ -11,7 +11,7 @@ class StudyModelDownload {
   static const hash = '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e';
   static final uri = Uri.parse('https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf');
   static http.Client? _client;
-  static bool cancelled = false;
+  static var cancelled = false;
   static void cancel() { cancelled = true; _client?.close(); }
 
   static Future<bool> isDownloaded() async {
