@@ -79,7 +79,8 @@ jobs:
         run: |
           free -h
           df -h /
-          flutter build apk --release --target-platform android-arm64 --split-per-abi
+          (while sleep 30; do date -u; free -m; df -h /; ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -n 8; done) &
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --verbose
       - uses: actions/upload-artifact@v4
         with:
           name: saber-student-pad-arm64-release
