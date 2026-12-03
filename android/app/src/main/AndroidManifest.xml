@@ -63,6 +63,10 @@
 
         tools:replace="android:label,android:allowBackup">
 
+        <!-- WorkManager model transfers use the Android data-sync foreground type. -->
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync" tools:node="merge" />
+
         <activity
 
             android:name=".MainActivity"
