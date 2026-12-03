@@ -42,6 +42,7 @@ import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/student_ai/formula_stroke_selection.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -1633,11 +1634,7 @@ class EditorState extends State<Editor> {
           fraction.left * page.size.width, fraction.top * page.size.height,
           fraction.right * page.size.width, fraction.bottom * page.size.height,
         );
-        selectedStrokes = page.strokes.map((s) => s.recognitionPoints).where((points) {
-          if (points.isEmpty) return false;
-          final inside = points.where((p) => bounds.contains(Offset(p[0], p[1]))).length;
-          return inside / points.length >= 0.7;
-        }).toList();
+        selectedStrokes = selectFormulaStrokes(page.strokes.map((s) => s.recognitionPoints), bounds);
       }
     }
     final warning = '${pdfFailed ? '部分 PDF 文字提取失败。' : ''}'
