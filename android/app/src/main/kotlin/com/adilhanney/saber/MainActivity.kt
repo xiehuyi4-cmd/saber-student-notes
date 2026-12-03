@@ -13,6 +13,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import android.os.Handler
 import android.os.Looper
+import android.os.StatFs
 import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -37,6 +38,16 @@ class MainActivity: FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/storage")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "availableBytes") {
+                    try {
+                        result.success(StatFs(filesDir.absolutePath).availableBytes)
+                    } catch (e: Exception) {
+                        result.error("storage_failed", e.message, null)
+                    }
+                } else result.notImplemented()
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/formula")
             .setMethodCallHandler { call, result ->
                 if (call.method !in listOf("available", "download", "recognize")) {
