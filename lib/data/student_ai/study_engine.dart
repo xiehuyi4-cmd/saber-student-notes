@@ -9,6 +9,7 @@ class StudyEngine {
 
   Future<void> loadModel({required String modelPath, String? projectorPath}) async {
     hasVision = false;
+    await LlamaLogging.configure(level: LlamaLogLevel.none);
     await _engine.setModel(
       LlamaModel(
         ModelSource.path(modelPath),
