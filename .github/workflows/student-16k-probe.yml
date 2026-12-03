@@ -17,8 +17,7 @@ jobs:
       - name: Compile exact irondash crate with 16K linker alignment
         shell: bash
         run: |
-          mkdir -p /tmp/irondash-probe
-          curl --fail --location --retry 3 https://pub.dev/api/archives/irondash_engine_context-0.6.0-dev.0.tar.gz | tar -xz -C /tmp/irondash-probe
+          cp -R packages/irondash_engine_context /tmp/irondash-probe
           export NDK_PATH="$ANDROID_HOME/ndk/27.3.13750724"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           export RUSTFLAGS='-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384'
@@ -26,3 +25,9 @@ jobs:
           cargo build --release --manifest-path /tmp/irondash-probe/android/rust/Cargo.toml --target aarch64-linux-android
           "$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -lW /tmp/irondash-probe/android/rust/target/aarch64-linux-android/release/libirondash_engine_context_native.so | tee /tmp/elf-segments.txt
           python3 -c 'import re; s=open("/tmp/elf-segments.txt").read().splitlines(); a=[int(x.split()[-1],16) for x in s if re.match(r"\s*LOAD\s",x)]; assert a and min(a)>=16384,a; print("All LOAD segments aligned >= 16 KiB",a)'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: irondash-android-arm64-16k
+          path: /tmp/irondash-probe/android/rust/target/aarch64-linux-android/release/libirondash_engine_context_native.so
+          if-no-files-found: error
+          retention-days: 7
