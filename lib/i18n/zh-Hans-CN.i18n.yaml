@@ -347,13 +347,13 @@ editor:
       contain: 包含
     bgPatterns:
       none: 空白
-      college: College-ruled
-      collegeRtl: College-ruled（反转）
+      college: 横线（左侧边距）
+      collegeRtl: 横线（右侧边距）
       lined: 横线
       grid: 网格
       dots: 点
       staffs: 五线谱
-      tablature: 绘画
+      tablature: 六线谱
       cornell: 康奈尔
       exercise: 习题演算
       mistakeReview: 错题复盘

@@ -976,13 +976,13 @@ class Translations$editor$menu$bgPatterns$zh_Hans_CN extends Translations$editor
 
 	// Translations
 	@override String get none => '空白';
-	@override String get college => 'College-ruled';
-	@override String get collegeRtl => 'College-ruled（反转）';
+	@override String get college => '横线（左侧边距）';
+	@override String get collegeRtl => '横线（右侧边距）';
 	@override String get lined => '横线';
 	@override String get grid => '网格';
 	@override String get dots => '点';
 	@override String get staffs => '五线谱';
-	@override String get tablature => '绘画';
+	@override String get tablature => '六线谱';
 	@override String get cornell => '康奈尔';
 	@override String get exercise => '习题演算';
 	@override String get mistakeReview => '错题复盘';
