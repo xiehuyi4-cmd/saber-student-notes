@@ -1,0 +1,172 @@
+name: Student first version regression
+on:
+  push:
+    branches: [codex/student-regression]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download original baseline APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: student-candidate-debug-apks
+          path: /tmp/saber-apks
+          github-token: ${{ github.token }}
+          run-id: 46953917865
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Create synthetic Chinese PDF fixture
+        run: |
+          python -m pip install reportlab
+          python - <<'PY'
+          from reportlab.pdfgen import canvas
+          from reportlab.pdfbase import pdfmetrics
+          from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+          pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+          for name,content in [('cold','冷启动中文测试 123 ABC'),('warm','热启动分享测试 456 XYZ'),('denied','无授权测试 789')]:
+              c=canvas.Canvas('/tmp/'+name+'.pdf')
+              c.setFont('STSong-Light',18)
+              c.drawString(60,750,content)
+              c.showPage()
+              c.save()
+          PY
+          mkdir -p /tmp/saber-evidence
+      - name: Build isolated content-sharing test app
+        run: |
+          mkdir -p /tmp/sharetest/src/test/share /tmp/sharetest/classes /tmp/sharetest/assets /tmp/sharetest/dex
+          cp /tmp/cold.pdf /tmp/warm.pdf /tmp/denied.pdf /tmp/sharetest/assets/
+          cat > /tmp/sharetest/AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.share">
+            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28"/>
+            <application android:label="PDF share test">
+              <provider android:name=".Provider" android:authorities="test.share.provider" android:exported="false" android:grantUriPermissions="true"/>
+              <activity android:name=".Main" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          cat > /tmp/sharetest/src/test/share/Provider.java <<'JAVA'
+          package test.share;
+          import android.content.ContentProvider;
+          import android.content.ContentValues;
+          import android.database.Cursor;
+          import android.database.MatrixCursor;
+          import android.net.Uri;
+          import android.os.ParcelFileDescriptor;
+          import android.provider.OpenableColumns;
+          import java.io.*;
+          public class Provider extends ContentProvider {
+            public boolean onCreate(){return true;}
+            public String getType(Uri u){return "application/pdf";}
+            public Cursor query(Uri u,String[] p,String s,String[] a,String o){MatrixCursor c=new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE});c.addRow(new Object[]{u.getLastPathSegment(),0});return c;}
+            public ParcelFileDescriptor openFile(Uri u,String mode) throws FileNotFoundException {
+              try { File f=new File(getContext().getCacheDir(),"sample.pdf"); try(InputStream in=getContext().getAssets().open(u.getLastPathSegment());OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}return ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY); }
+              catch(IOException e){throw new FileNotFoundException(e.toString());}
+            }
+            public Uri insert(Uri u,ContentValues v){return null;} public int delete(Uri u,String s,String[] a){return 0;} public int update(Uri u,ContentValues v,String s,String[] a){return 0;}
+          }
+          JAVA
+          cat > /tmp/sharetest/src/test/share/Main.java <<'JAVA'
+          package test.share;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.content.Intent;
+          import android.content.ClipData;
+          import android.net.Uri;
+          public class Main extends Activity {
+            public void onCreate(Bundle b){
+              super.onCreate(b);
+              String mode=getIntent().getStringExtra("mode");
+              String file=getIntent().getStringExtra("file");
+              if(file==null) file="cold.pdf";
+              Uri u=Uri.parse("content://test.share.provider/"+file);
+              Intent i;
+              if("send".equals(mode)) {
+                i=new Intent(Intent.ACTION_SEND); i.setType("application/pdf"); i.putExtra(Intent.EXTRA_STREAM,u);
+              } else {
+                i=new Intent(Intent.ACTION_VIEW); i.setDataAndType(u,"application/pdf");
+              }
+              if(!"deny".equals(mode)) {
+                i.setClipData(ClipData.newRawUri("pdf",u));
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+              }
+              i.setPackage("org.saberstudent.notes");
+              startActivity(i); finish();
+            }
+          }
+          JAVA
+          BUILD=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          PLATFORM=$(find "$ANDROID_HOME/platforms" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          "$BUILD/aapt" package -f -M /tmp/sharetest/AndroidManifest.xml -A /tmp/sharetest/assets -I "$PLATFORM/android.jar" -F /tmp/sharetest/unsigned.apk
+          javac -source 8 -target 8 -bootclasspath "$PLATFORM/android.jar" -d /tmp/sharetest/classes /tmp/sharetest/src/test/share/*.java
+          "$BUILD/d8" --lib "$PLATFORM/android.jar" --output /tmp/sharetest/dex $(find /tmp/sharetest/classes -name '*.class')
+          cd /tmp/sharetest/dex && zip -q ../unsigned.apk classes.dex
+          "$BUILD/zipalign" -f 4 /tmp/sharetest/unsigned.apk /tmp/sharetest/aligned.apk
+          keytool -genkeypair -keystore /tmp/sharetest/test.jks -storepass android -keypass android -alias test -dname CN=test -keyalg RSA -validity 1
+          "$BUILD/apksigner" sign --ks /tmp/sharetest/test.jks --ks-pass pass:android --key-pass pass:android --out /tmp/sharetest/sharetest.apk /tmp/sharetest/aligned.apk
+      - name: Exercise original app with document URI
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -x
+            adb install "$(find /tmp/saber-apks -type f -name '*x86_64*debug.apk' | head -n 1)"
+            adb install /tmp/sharetest/sharetest.apk
+            adb shell cmd locale set-app-locales org.saberstudent.notes --locales zh-CN || true
+            adb shell am force-stop org.saberstudent.notes
+            adb shell am force-stop test.share
+            adb logcat -c
+            adb shell am start -W -n test.share/.Main --es mode view --es file cold.pdf > /tmp/saber-evidence/cold-start.txt 2>&1 || true
+            sleep 35
+            adb exec-out screencap -p > /tmp/saber-evidence/01-cold.png
+            adb shell uiautomator dump /sdcard/cold.xml || true
+            adb pull /sdcard/cold.xml /tmp/saber-evidence/cold.xml || true
+            adb shell am force-stop test.share
+            adb shell am start -W -n test.share/.Main --es mode send --es file warm.pdf > /tmp/saber-evidence/send-start.txt 2>&1 || true
+            sleep 25
+            adb exec-out screencap -p > /tmp/saber-evidence/02-warm-send.png
+            adb shell uiautomator dump /sdcard/send.xml || true
+            adb pull /sdcard/send.xml /tmp/saber-evidence/send.xml || true
+            adb shell input tap 130 1594
+            adb shell input swipe 320 800 750 1000 600
+            sleep 12
+            adb exec-out screencap -p > /tmp/saber-evidence/03-stroke.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 6
+            adb exec-out screencap -p > /tmp/saber-evidence/04-back.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 8
+            adb exec-out screencap -p > /tmp/saber-evidence/05-home.png
+            adb shell uiautomator dump /sdcard/home.xml || true
+            adb pull /sdcard/home.xml /tmp/saber-evidence/home.xml || true
+            adb shell am force-stop org.saberstudent.notes
+            adb shell monkey -p org.saberstudent.notes 1 > /tmp/saber-evidence/restart.txt 2>&1 || true
+            sleep 18
+            adb exec-out screencap -p > /tmp/saber-evidence/06-restarted.png
+            adb shell uiautomator dump /sdcard/restarted.xml || true
+            adb pull /sdcard/restarted.xml /tmp/saber-evidence/restarted.xml || true
+            adb shell am force-stop test.share
+            adb shell am start -W -n test.share/.Main --es mode deny --es file denied.pdf > /tmp/saber-evidence/denied-start.txt 2>&1 || true
+            sleep 12
+            adb exec-out screencap -p > /tmp/saber-evidence/07-denied.png
+            adb logcat -d > /tmp/saber-evidence/logcat.txt
+            adb shell dumpsys activity activities > /tmp/saber-evidence/activity.txt
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-version-regression-evidence
+          path: /tmp/saber-evidence/
+          if-no-files-found: warn
+          retention-days: 7
