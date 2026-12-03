@@ -527,7 +527,7 @@ class EditorState extends State<Editor> {
   final Map<Stroke, int> _lastTouchErasureIndices = {};
   PointerDeviceKind? _drawPointerKind;
   Historic? _lastTouchGestureChange;
-  bool _redoWasPossibleBeforeTouch = false;
+  var _redoWasPossibleBeforeTouch = false;
 
   void _eraseStroke(EditorPage page, Stroke stroke) {
     _erasureIndices[stroke] = page.strokes.indexOf(stroke);
