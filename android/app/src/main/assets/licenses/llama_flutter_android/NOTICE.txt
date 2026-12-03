@@ -1,0 +1,1 @@
+llama_flutter_android 0.2.6: https://pub.dev/packages/llama_flutter_android, MIT. The plugin includes llama.cpp, MIT. A separately selected GGUF model has its own license and is not included. The study assistant currently accepts text supplied by the user and does not convert handwritten strokes into text.
