@@ -19,8 +19,19 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   var loading = false;
   var loaded = false;
   var generating = false;
+  var downloaded = false;
   double? downloadProgress;
   String? message;
+
+  @override
+  void initState() {
+    super.initState();
+    StudyModelDownload.isDownloaded().then((value) {
+      if (mounted) setState(() => downloaded = value);
+    }).catchError((Object error) {
+      if (mounted) setState(() => message = '模型检查失败：$error');
+    });
+  }
 
   Future<void> chooseModel() async {
     try {
@@ -87,7 +98,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       children: [
         const Text('在本机运行 GGUF 模型。请粘贴题目或笔记文字；生成内容需要核对。模型及输入不会由此功能上传。'),
         if (!loaded) TextButton(onPressed: loading ? null : chooseModel, child: const Text('选择本地 GGUF 模型')),
-        if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: const Text('下载推荐模型（约 1.12 GB）')),
+        if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐模型（约 1.12 GB）')),
         if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),
         if (loaded) const Text('模型已加载'),
         TextField(controller: input, maxLines: 6, decoration: const InputDecoration(labelText: '题目、错因或笔记文字')),

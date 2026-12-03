@@ -1,12 +1,13 @@
 name: Check Android Kotlin without packaging
 on:
   push:
-    branches: [codex/qoder-continuation]
+    branches: [codex/note-multimodal]
     paths:
       - '.github/workflows/student-android-source-check.yml'
       - 'android/app/src/main/kotlin/**'
       - 'android/app/src/test/**'
       - 'android/app/build.gradle.kts'
+      - 'patches/student-llama/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
   workflow_dispatch:
@@ -38,6 +39,7 @@ jobs:
           path: ~/.gradle/caches
           key: ${{ runner.os }}-saber-gradle-${{ github.run_id }}
       - run: flutter pub get --enforce-lockfile
+      - run: python3 patches/student-llama/apply_patch.py
       - name: Download Android compile dependencies
         shell: bash
         run: |
@@ -70,6 +72,7 @@ jobs:
           path: ~/.gradle/caches
           key: ${{ runner.os }}-saber-gradle-${{ github.run_id }}
       - run: flutter pub get --enforce-lockfile
+      - run: python3 patches/student-llama/apply_patch.py
       - name: Compile Android and test formula preprocessing
         shell: bash
         run: |

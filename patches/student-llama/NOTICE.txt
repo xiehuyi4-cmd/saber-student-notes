@@ -1,0 +1,2 @@
+Upstream: llama_flutter_android 0.2.6 (MIT), https://pub.dev/packages/llama_flutter_android/versions/0.2.6
+File jni_wrapper.cpp is adapted; preserve LICENSE. Changes: buffer token bytes across callbacks, convert standard UTF-8 to UTF-16 for JNI, retry long tokens, and remove logging of prompt text. Android compilation and output validation required. This patch does not add multimodal image support.
