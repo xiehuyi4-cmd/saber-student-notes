@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          flutter test test/student_eraser_regression_test.dart test/student_gesture_regression_test.dart test/tools_eraser_test.dart test/disable_eraser_after_use_test.dart test/canvas_backgrounds_test.dart test/student_study_prompts_test.dart test/data/student_ai/study_model_verified_test.dart test/student_study_note_save_test.dart test/student_region_dialog_test.dart test/student_formula_stroke_selection_test.dart test/student_vision_download_test.dart --timeout 2m --reporter expanded 2>&1 | tee student-test.log
+          flutter test test/student_eraser_regression_test.dart test/student_gesture_regression_test.dart test/tools_eraser_test.dart test/disable_eraser_after_use_test.dart test/canvas_backgrounds_test.dart test/student_study_prompts_test.dart test/data/student_ai/study_model_verified_test.dart test/student_study_note_save_test.dart test/student_region_dialog_test.dart test/student_formula_stroke_selection_test.dart test/student_vision_download_test.dart test/student_result_view_test.dart --timeout 2m --reporter expanded 2>&1 | tee student-test.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

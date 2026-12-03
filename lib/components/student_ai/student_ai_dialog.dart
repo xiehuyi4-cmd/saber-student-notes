@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/student_ai/study_result_view.dart';
 import 'package:saber/data/student_ai/study_engine.dart';
 import 'package:saber/data/student_ai/study_model_download.dart';
 import 'package:saber/data/student_ai/study_note_save.dart';
@@ -295,6 +296,11 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (loading) LinearProgressIndicator(value: downloadProgress),
         if (message != null) SelectableText(message!),
         TextField(controller: output, maxLines: 8, readOnly: true, decoration: const InputDecoration(labelText: '生成结果（请核对）')),
+        if (!loading && output.text.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('公式排版预览'),
+          StudyResultView(text: output.text),
+        ],
       ],
     ))),
     actions: [
