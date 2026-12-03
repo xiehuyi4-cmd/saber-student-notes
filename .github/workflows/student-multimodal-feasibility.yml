@@ -20,8 +20,7 @@ jobs:
         run: |
           sed -i '/^dependency_overrides:/a\  image: 4.10.2' pubspec.yaml
           flutter pub add llamadart:0.24.0
-          printf "\nimport 'package:llamadart/llamadart.dart';\n" >> /tmp/vision-import.txt
-          sed -i '1r /tmp/vision-import.txt' lib/main.dart
+          sed -i "/^import 'package:logging/i import 'package:llamadart/llamadart.dart';" lib/main.dart
           printf '\nvoid studentVisionCompileProbe() { LlamaEngine(LlamaBackend()).dispose(); }\n' >> lib/main.dart
       - name: Check existing source against resolved dependencies
         run: flutter analyze
