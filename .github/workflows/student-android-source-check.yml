@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/student-android-source-check.yml'
       - 'android/app/src/main/kotlin/**'
+      - 'android/app/src/test/**'
       - 'android/app/build.gradle.kts'
   workflow_dispatch:
 permissions:
@@ -35,4 +36,4 @@ jobs:
         run: |
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
           cd android
-          gradle :app:compileDebugKotlin --no-daemon --stacktrace
+          gradle :app:testDebugUnitTest --tests 'com.adilhanney.saber.formula.FormulaRecognizerPreprocessTest' --no-daemon --stacktrace
