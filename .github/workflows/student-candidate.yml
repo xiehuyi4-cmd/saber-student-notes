@@ -17,6 +17,8 @@ jobs:
           cache: false
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
+      - name: Student regression tests (eraser and pinch-zoom)
+        run: flutter test test/student_eraser_regression_test.dart test/student_gesture_regression_test.dart
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 50

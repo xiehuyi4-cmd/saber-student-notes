@@ -23,6 +23,12 @@ class Stroke {
   bool get isEmpty => points.isEmpty;
   int get length => points.length;
 
+  /// Whether the stroke's polygon forms a closed outline (e.g. shapes).
+  ///
+  /// Closed shapes additionally check the segment from the last polygon
+  /// vertex back to the first one for hit-testing (e.g. erasing).
+  bool get isPolygonClosed => false;
+
   int pageIndex;
   HasSize page;
   final ToolId toolId;

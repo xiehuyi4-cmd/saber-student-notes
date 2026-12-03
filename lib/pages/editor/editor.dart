@@ -519,6 +519,39 @@ class EditorState extends State<Editor> {
   int? dragPageIndex;
   PointerDeviceKind? currentPointerKind;
   double? currentPressure;
+
+  /// Original positions of strokes erased during the current eraser drag,
+  /// so an accidental erasure (e.g. a pinch-to-zoom gesture starting
+  /// with one finger) can be restored exactly.
+  final Map<Stroke, int> _erasureIndices = {};
+
+  void _eraseStroke(EditorPage page, Stroke stroke) {
+    _erasureIndices[stroke] = page.strokes.indexOf(stroke);
+    page.strokes.remove(stroke);
+  }
+
+  /// Restores strokes erased by the current eraser drag when the gesture
+  /// turns out to be a pinch-to-zoom instead of an intentional erasure.
+  void _cancelAccidentalErasure() {
+    if (currentTool is! Eraser) return;
+    final erased = (currentTool as Eraser).onDragEnd();
+    if (erased.isEmpty) return;
+    setState(() {
+      for (final stroke in erased) {
+        createPage(stroke.pageIndex);
+        final page = coreInfo.pages[stroke.pageIndex];
+        final index = _erasureIndices.remove(stroke);
+        if (index != null && index >= 0 && index <= page.strokes.length) {
+          page.strokes.insert(index, stroke);
+        } else {
+          page.strokes.add(stroke);
+        }
+        page.redrawStrokes();
+      }
+    });
+    _erasureIndices.clear();
+  }
+
   bool isDrawGesture(ScaleStartDetails details) {
     if (coreInfo.readOnly) return false;
 
@@ -532,11 +565,16 @@ class EditorState extends State<Editor> {
       return false;
     } else if (details.pointerCount >= 2) {
       // is a zoom gesture, remove accidental stroke
-      if (lastSeenPointerCount == 1 &&
-          stows.editorFingerDrawing.value &&
-          (currentTool is Pen || currentTool is Eraser)) {
-        final item = history.removeAccidentalStroke();
-        if (item != null) undo(item);
+      if (lastSeenPointerCount == 1 && stows.editorFingerDrawing.value) {
+        if (currentTool is Pen) {
+          final item = history.removeAccidentalStroke();
+          if (item != null) undo(item);
+        } else if (currentTool is Eraser) {
+          // The eraser removes strokes instead of adding one, so the
+          // accidental-stroke mechanism doesn't apply: restore whatever
+          // this drag has already erased instead of undoing older history.
+          _cancelAccidentalErasure();
+        }
       }
       lastSeenPointerCount = details.pointerCount;
       return false;
@@ -574,11 +612,12 @@ class EditorState extends State<Editor> {
         currentPressure,
       );
     } else if (currentTool is Eraser) {
+      _erasureIndices.clear();
       for (final stroke in (currentTool as Eraser).checkForOverlappingStrokes(
         position,
         page.strokes,
       )) {
-        page.strokes.remove(stroke);
+        _eraseStroke(page, stroke);
       }
       removeExcessPages();
     } else if (currentTool is Select) {
@@ -618,11 +657,14 @@ class EditorState extends State<Editor> {
       (currentTool as Pen).onDragUpdate(position, currentPressure);
       page.redrawStrokes();
     } else if (currentTool is Eraser) {
+      // A second finger turns this gesture into a pinch-to-zoom:
+      // stop erasing (already-erased strokes are restored in isDrawGesture).
+      if (lastSeenPointerCount >= 2) return;
       for (final stroke in (currentTool as Eraser).checkForOverlappingStrokes(
         position,
         page.strokes,
       )) {
-        page.strokes.remove(stroke);
+        _eraseStroke(page, stroke);
       }
       page.redrawStrokes();
       removeExcessPages();
@@ -788,6 +830,7 @@ class EditorState extends State<Editor> {
         }
         if (erased.isEmpty) return;
         history.recordChange(HistoricDelete(strokes: erased, images: []));
+        _erasureIndices.clear();
       } else if (currentTool is Select) {
         if (moveOffset == .zero) return;
         final select = currentTool as Select;

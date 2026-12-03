@@ -77,6 +77,9 @@ class RectangleStroke extends Stroke {
   @override
   int get length => 64;
 
+  @override
+  bool get isPolygonClosed => true;
+
   /// A list of points that form the rectangle's perimeter.
   /// Each side has 16/N points.
   @override

@@ -76,6 +76,9 @@ class CircleStroke extends Stroke {
   @override
   int get length => 24;
 
+  @override
+  bool get isPolygonClosed => true;
+
   /// A list of 24/N points that form a circle
   /// with [center] and [radius].
   @override
