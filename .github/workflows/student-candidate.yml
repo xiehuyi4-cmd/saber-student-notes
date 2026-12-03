@@ -1,7 +1,7 @@
-name: Student Android candidate
+name: Student release verification
 on:
   push:
-    branches: [codex/student-import-fix]
+    branches: [codex/release-verification]
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,10 +29,10 @@ jobs:
           flutter-version: '3.50.1'
           cache: false
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build apk --debug --target-platform android-arm64,android-x64 --split-per-abi
+      - run: flutter build apk --release --target-platform android-arm64,android-x64 --split-per-abi
       - uses: actions/upload-artifact@v4
         with:
-          name: student-candidate-debug-apks
-          path: build/app/outputs/flutter-apk/*-debug.apk
+          name: student-candidate-release-apks
+          path: build/app/outputs/flutter-apk/*-release.apk
           if-no-files-found: error
           retention-days: 7
