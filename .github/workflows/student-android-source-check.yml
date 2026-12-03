@@ -1,7 +1,7 @@
 name: Check Android Kotlin without packaging
 on:
   push:
-    branches: [codex/vision-note-149]
+    branches: [codex/student-limits-fix]
     paths:
       - '.github/workflows/student-android-source-check.yml'
       - 'android/app/src/main/kotlin/**'

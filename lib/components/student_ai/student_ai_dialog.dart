@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
+import 'package:saber/data/student_ai/custom_vision_model.dart';
 import 'package:saber/data/student_ai/recognition_quality.dart';
 import 'package:saber/data/student_ai/study_custom_model.dart';
 import 'package:saber/data/student_ai/study_engine.dart';
@@ -50,6 +51,15 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   Future<void> restoreModel() async {
     try {
       final preferred = await visionDownload.preferred();
+      if (preferred.startsWith('custom_vision:')) {
+        final files = await CustomVisionModel.load(preferred.substring('custom_vision:'.length));
+        if (!mounted) return;
+        if (files == null) throw StateError('本地图文模型文件不存在，请重新选择');
+        setState(() => message = '正在加载已保存的图文模型');
+        await model.loadModel(modelPath: files.model, projectorPath: files.projector);
+        if (mounted) setState(() { loaded = true; message = null; });
+        return;
+      }
       if (preferred == 'custom') {
         final custom = await StudyCustomModel.savedPath();
         if (!mounted) return;
@@ -144,6 +154,28 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       if (mounted) setState(() => message = visionDownload.cancelled ? '已暂停下载，下次可继续。' : '图文模型准备失败：$e');
     } finally {
       if (mounted) setState(() { loading = false; visionDownloading = false; downloadProgress = null; });
+    }
+  }
+
+  Future<void> chooseVision() async {
+    try {
+      final modelFile = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['gguf']);
+      if (modelFile?.path == null || !mounted) return;
+      setState(() => message = '请选择与模型配套的 mmproj 投影文件');
+      final projectorFile = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['gguf']);
+      if (projectorFile?.path == null || !mounted) return;
+      setState(() { loading = true; loaded = false; downloadProgress = 0; message = '正在复制并校验图文模型'; });
+      final files = await CustomVisionModel.importPair(modelFile!.path!, projectorFile!.path!, (value) {
+        if (mounted) setState(() => downloadProgress = value);
+      });
+      if (mounted) setState(() { downloadProgress = null; message = '正在加载本地图文模型'; });
+      await model.loadModel(modelPath: files.model, projectorPath: files.projector);
+      await visionDownload.setPreferred('custom_vision:${files.id}');
+      if (mounted) setState(() { loaded = true; message = null; });
+    } catch (e) {
+      if (mounted) setState(() => message = '本地图文模型导入失败：$e');
+    } finally {
+      if (mounted) setState(() { loading = false; downloadProgress = null; });
     }
   }
 
@@ -346,6 +378,10 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (widget.sourceImage != null) TextButton(
           onPressed: loading || model.hasVision ? null : loadVision,
           child: const Text('下载并加载图文模型（约 1.55 GB）'),
+        ),
+        if (widget.sourceImage != null) TextButton(
+          onPressed: loading ? null : chooseVision,
+          child: const Text('选择本地图文模型及配套投影文件'),
         ),
         if (model.hasVision) TextButton(
           onPressed: loading ? null : downloadModel,

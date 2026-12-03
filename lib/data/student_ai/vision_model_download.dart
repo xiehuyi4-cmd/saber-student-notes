@@ -25,7 +25,8 @@ class VisionModelDownload {
   }
 
   Future<void> setPreferred(String value) async {
-    if (!const {'vision', 'text', 'custom'}.contains(value)) throw ArgumentError.value(value);
+    if (!const {'vision', 'text', 'custom'}.contains(value) &&
+        !RegExp(r'^custom_vision:\d+$').hasMatch(value)) throw ArgumentError.value(value);
     final dir = await getApplicationSupportDirectory();
     await File('${dir.path}/student-model-choice').writeAsString(value, flush: true);
   }
