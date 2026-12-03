@@ -38,6 +38,7 @@ class VisionModelDownload {
     final paths = <String>[];
     for (final (name, size, hash) in _items) {
       final file = File('${dir.path}/$name');
+      if (Platform.isAndroid) await BackgroundModelDownload.promote(file, size, hash);
       if (!await StudyModelDownload.verified(file, expectedSize: size, expectedHash: hash)) return null;
       paths.add(file.path);
     }

@@ -13,12 +13,14 @@ class StudyModelDownload {
   static final uri = Uri.parse('https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf');
   static http.Client? _client;
   static var cancelled = false;
-  static void cancel() { cancelled = true; _client?.close(); if (Platform.isAndroid) BackgroundModelDownload.pause(); }
-  static void detach() { cancelled = true; _client?.close(); }
+  static int _generation = 0;
+  static void cancel() { cancelled = true; _generation++; _client?.close(); if (Platform.isAndroid) BackgroundModelDownload.pause(); }
+  static void detach() { cancelled = true; _generation++; _client?.close(); }
 
   static Future<bool> isDownloaded() async {
     final dir = await getApplicationSupportDirectory();
     final target = File('${dir.path}/qwen2.5-1.5b-instruct-q4_k_m.gguf');
+    if (Platform.isAndroid) await BackgroundModelDownload.promote(target, size, hash);
     return verified(target);
   }
 
@@ -46,6 +48,7 @@ class StudyModelDownload {
 
   static Future<String> download(void Function(double) progress) async {
     cancelled = false;
+    final generation = ++_generation;
     final dir = await getApplicationSupportDirectory();
     final target = File('${dir.path}/qwen2.5-1.5b-instruct-q4_k_m.gguf');
     final available = await verified(target);
@@ -66,7 +69,7 @@ class StudyModelDownload {
     if (Platform.isAndroid) {
       await BackgroundModelDownload.run(
         items: [(target: target, url: uri, size: size, hash: hash)],
-        progress: progress, shouldStop: () => cancelled,
+        progress: progress, shouldStop: () => cancelled || generation != _generation,
       );
       return target.path;
     }
