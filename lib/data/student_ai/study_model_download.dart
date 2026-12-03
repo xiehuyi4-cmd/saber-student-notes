@@ -12,7 +12,7 @@ class StudyModelDownload {
   static Future<String> download(void Function(double) progress) async {
     final dir = await getApplicationSupportDirectory();
     final target = File('${dir.path}/qwen2.5-1.5b-instruct-q4_k_m.gguf');
-    if (await target.exists() && await _valid(target)) return target.path;
+    if (target.existsSync() && await _valid(target)) return target.path;
     final temp = File('${target.path}.part');
     final client = http.Client();
     try {
@@ -31,12 +31,12 @@ class StudyModelDownload {
         await output.close();
       }
       if (!await _valid(temp)) throw const FormatException('模型完整性校验失败');
-      if (await target.exists()) await target.delete();
+      if (target.existsSync()) await target.delete();
       await temp.rename(target.path);
       return target.path;
     } finally {
       client.close();
-      if (await temp.exists()) await temp.delete();
+      if (temp.existsSync()) await temp.delete();
     }
   }
 
