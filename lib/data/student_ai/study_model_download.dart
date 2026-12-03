@@ -17,18 +17,18 @@ class StudyModelDownload {
 
   /// The marker is only an optimisation: a changed file is hashed again.
   static Future<bool> verified(File file, {int expectedSize = size, String expectedHash = hash}) async {
-    if (!await file.exists()) return false;
-    final stat = await file.stat();
+    if (!file.existsSync()) return false;
+    final stat = file.statSync();
     if (stat.size != expectedSize) return false;
     final marker = File('${file.path}.verified');
     final signature = '$expectedHash:${stat.size}:${stat.modified.microsecondsSinceEpoch}';
     try {
-      if (await marker.exists() && await marker.readAsString() == signature) {
+      if (marker.existsSync() && await marker.readAsString() == signature) {
         return true;
       }
       if (!await _valid(file, expectedSize: expectedSize, expectedHash: expectedHash)) return false;
       // Check that the file did not change while being hashed.
-      final after = await file.stat();
+      final after = file.statSync();
       if (after.size != stat.size || after.modified != stat.modified) return false;
       await marker.writeAsString(signature, flush: true);
       return true;

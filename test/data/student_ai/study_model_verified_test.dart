@@ -18,7 +18,7 @@ void main() {
     );
 
     expect(await check(), isTrue);
-    expect(await File('${model.path}.verified').exists(), isTrue);
+    expect(File('${model.path}.verified').existsSync(), isTrue);
     expect(await check(), isTrue);
     await model.writeAsString('wrong model');
     await model.setLastModified(DateTime.now().add(const Duration(seconds: 2)));
