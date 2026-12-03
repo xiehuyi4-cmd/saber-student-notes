@@ -1,0 +1,29 @@
+name: Build student ARM64 release
+on:
+  push:
+    branches: [codex/qoder-continuation]
+    paths:
+      - '.github/workflows/student-arm64-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Free disk on ephemeral runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saber-student-arm64-release
+          path: build/app/outputs/flutter-apk/*arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 7
