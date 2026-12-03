@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/student_ai/resumable_model_file.dart';
+import 'package:saber/data/student_ai/background_model_download.dart';
 import 'package:saber/data/student_ai/study_model_download.dart';
 
 /// Official Qwen3-VL-2B GGUF and its matched projector; both are Apache-2.0.
@@ -16,7 +17,8 @@ class VisionModelDownload {
   http.Client? _client;
   var cancelled = false;
 
-  void cancel() { cancelled = true; _client?.close(); }
+  void cancel() { cancelled = true; _client?.close(); if (Platform.isAndroid) BackgroundModelDownload.pause(); }
+  void detach() { cancelled = true; _client?.close(); }
 
   Future<String> preferred() async {
     final dir = await getApplicationSupportDirectory();
@@ -62,6 +64,16 @@ class VisionModelDownload {
       }
     }
     if (cancelled) throw StateError('下载已暂停');
+    if (Platform.isAndroid) {
+      await BackgroundModelDownload.run(
+        items: [for (final (name, size, hash) in _items) (
+          target: File('${dir.path}/$name'),
+          url: Uri.parse('https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/$_revision/$name'),
+          size: size, hash: hash,
+        )], progress: progress, shouldStop: () => cancelled,
+      );
+      return (model: '${dir.path}/${_items[0].$1}', projector: '${dir.path}/${_items[1].$1}');
+    }
     final client = http.Client();
     _client = client;
     final paths = <String>[];

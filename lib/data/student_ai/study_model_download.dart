@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/student_ai/resumable_model_file.dart';
+import 'package:saber/data/student_ai/background_model_download.dart';
 
 /// Optional official Qwen2.5 1.5B Q4 model, kept separately from the app.
 class StudyModelDownload {
@@ -12,7 +13,8 @@ class StudyModelDownload {
   static final uri = Uri.parse('https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf');
   static http.Client? _client;
   static var cancelled = false;
-  static void cancel() { cancelled = true; _client?.close(); }
+  static void cancel() { cancelled = true; _client?.close(); if (Platform.isAndroid) BackgroundModelDownload.pause(); }
+  static void detach() { cancelled = true; _client?.close(); }
 
   static Future<bool> isDownloaded() async {
     final dir = await getApplicationSupportDirectory();
@@ -61,6 +63,13 @@ class StudyModelDownload {
       }
     }
     if (cancelled) throw StateError('下载已暂停');
+    if (Platform.isAndroid) {
+      await BackgroundModelDownload.run(
+        items: [(target: target, url: uri, size: size, hash: hash)],
+        progress: progress, shouldStop: () => cancelled,
+      );
+      return target.path;
+    }
     final client = http.Client();
     _client = client;
     try {

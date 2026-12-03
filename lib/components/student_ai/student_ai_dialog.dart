@@ -130,7 +130,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       final path = await StudyModelDownload.download((value) {
         if (mounted) setState(() => downloadProgress = value);
       });
-      if (mounted) setState(() { textDownloading = false; message = '模型已准备，正在加载'; });
+      if (!mounted) return;
+      setState(() { textDownloading = false; message = '模型已准备，正在加载'; });
       await model.loadModel(modelPath: path);
       await visionDownload.setPreferred('text');
       if (mounted) setState(() => loaded = true);
@@ -147,7 +148,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       final files = await visionDownload.download((value) {
         if (mounted) setState(() => downloadProgress = value);
       });
-      if (mounted) setState(() { visionDownloading = false; downloadProgress = null; message = '正在加载图文模型'; });
+      if (!mounted) return;
+      setState(() { visionDownloading = false; downloadProgress = null; message = '正在加载图文模型'; });
       await model.loadModel(modelPath: files.model, projectorPath: files.projector);
       await visionDownload.setPreferred('vision');
       if (mounted) setState(() { loaded = true; message = null; });
@@ -403,13 +405,14 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   void dispose() {
     input.dispose();
     output.dispose();
-    visionDownload.cancel();
+    visionDownload.detach();
+    if (textDownloading) StudyModelDownload.detach();
     model.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(canPop: !loading, child: AlertDialog(
+  Widget build(BuildContext context) => PopScope(canPop: !loading || visionDownloading || textDownloading, child: AlertDialog(
     title: const Text('离线学习整理'),
     content: SizedBox(width: 620, child: SingleChildScrollView(child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -457,6 +460,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
             child: Text(candidate),
           ),
         ],
+        if (visionDownloading || textDownloading) const Text('可关闭窗口或切到后台继续下载；重新打开后可继续查看。'),
         if (visionDownloading) TextButton(onPressed: visionDownload.cancel, child: const Text('暂停下载')),
         if (textDownloading) const TextButton(onPressed: StudyModelDownload.cancel, child: Text('暂停文字模型下载')),
         TextButton(onPressed: loading ? null : chooseModel, child: Text(loaded ? '更换本地文字模型' : '选择本地 GGUF 模型')),
@@ -475,7 +479,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       ],
     ))),
     actions: [
-      TextButton(onPressed: loading ? null : () => Navigator.pop(context), child: const Text('关闭')),
+      TextButton(onPressed: loading && !visionDownloading && !textDownloading ? null : () => Navigator.pop(context), child: const Text('关闭')),
       if (generating) TextButton(onPressed: () { stopRequested = true; model.stop(); }, child: const Text('停止生成')),
       TextButton(onPressed: output.text.isEmpty ? null : () => Clipboard.setData(ClipboardData(text: output.text)), child: const Text('复制')),
       TextButton(onPressed: loading || output.text.isEmpty ? null : saveNote, child: const Text('保存到笔记')),
