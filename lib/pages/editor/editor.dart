@@ -1576,6 +1576,22 @@ class EditorState extends State<Editor> {
     }
   }
 
+  Future<Uint8List> captureStudyPage(int pageIndex) async {
+    final page = coreInfo.pages[pageIndex];
+    final ratio = (1600 / page.size.longestSide).clamp(0.1, 1.0);
+    final image = await EditorExporter.screenshotPage(
+      coreInfo: coreInfo, pageIndex: pageIndex,
+      rasterizeAllStrokes: true, pixelRatio: ratio,
+    );
+    try {
+      final bytes = await image.toByteData(format: .png);
+      if (bytes == null) throw StateError('页面截图编码失败');
+      return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    } finally {
+      image.dispose();
+    }
+  }
+
   Future<void> openStudentReview() async {
     final pageIndex = currentPageIndex;
     final page = coreInfo.pages[pageIndex];
@@ -1602,18 +1618,7 @@ class EditorState extends State<Editor> {
     Uint8List? sourceImage;
     var captureFailed = false;
     try {
-      final ratio = (1600 / page.size.longestSide).clamp(0.1, 1.0);
-      final image = await EditorExporter.screenshotPage(
-        coreInfo: coreInfo, pageIndex: pageIndex,
-        rasterizeAllStrokes: true, pixelRatio: ratio,
-      );
-      try {
-        final bytes = await image.toByteData(format: .png);
-        sourceImage = bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
-        captureFailed = sourceImage == null;
-      } finally {
-        image.dispose();
-      }
+      sourceImage = await captureStudyPage(pageIndex);
     } catch (_) {
       captureFailed = true;
     }
@@ -1646,6 +1651,8 @@ class EditorState extends State<Editor> {
         initialText: wholePage ? pieces.join('\n\n') : '',
         sourceImage: sourceImage,
         sourceReference: '${coreInfo.fileName} · 第 ${pageIndex + 1} 页',
+        pageCount: coreInfo.pages.length,
+        capturePage: captureStudyPage,
         formulaStrokes: selectedStrokes,
         sourceNotice: wholePage
             ? '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。'

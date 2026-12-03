@@ -12,12 +12,14 @@ import 'package:saber/data/student_ai/vision_model_download.dart';
 
 /// Text-only local study assistant. The original notes are never modified.
 class StudentAiDialog extends StatefulWidget {
-  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.formulaStrokes = const []});
+  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.formulaStrokes = const [], this.pageCount = 1, this.capturePage});
   final String initialText;
   final String? sourceNotice;
   final Uint8List? sourceImage;
   final String? sourceReference;
   final List<List<List<double>>> formulaStrokes;
+  final int pageCount;
+  final Future<Uint8List> Function(int pageIndex)? capturePage;
   @override
   State<StudentAiDialog> createState() => _StudentAiDialogState();
 }
@@ -176,6 +178,48 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     }
   }
 
+  Future<void> recognizeNotebook() async {
+    final capture = widget.capturePage;
+    if (capture == null || !model.hasVision) return;
+    setState(() { loading = true; generating = true; stopRequested = false; message = '正在读取笔记'; });
+    final pages = <String>[];
+    void appendPages() {
+      final existing = input.text.trim();
+      final readText = pages.join('\n\n');
+      if (readText.isNotEmpty) input.text = existing.isEmpty ? readText : '$existing\n\n【整本笔记识别，请核对】\n$readText';
+    }
+    try {
+      for (var i = 0; i < widget.pageCount && !stopRequested; i++) {
+        if (mounted) setState(() => message = '正在识别第 ${i + 1}/${widget.pageCount} 页');
+        final image = await capture(i);
+        if (stopRequested) break;
+        final buffer = StringBuffer();
+        await for (final token in model.generate(
+          image: image, maxTokens: 500,
+          prompt: '逐行转写图片里的笔记、题目和公式。不要补写看不清的部分；无法辨认的内容标为[待核对]。',
+        ).timeout(const Duration(minutes: 5))) {
+          if (!mounted || stopRequested) break;
+          buffer.write(token);
+        }
+        if (stopRequested) break;
+        final text = buffer.toString().trim();
+        pages.add('【第 ${i + 1} 页】\n${text.isEmpty || hasObviousRecognitionCorruption(text) ? '[识别失败，待核对]' : text}');
+      }
+      if (!mounted) return;
+      appendPages();
+      setState(() => message = stopRequested
+          ? '已停止；已识别 ${pages.length} 页，请核对后继续。'
+          : '已读取 ${pages.length} 页，请核对和修改后点击总结知识点。');
+    } catch (e) {
+      if (mounted) {
+        appendPages();
+        setState(() => message = '读取笔记失败（已保留 ${pages.length} 页）：$e');
+      }
+    } finally {
+      if (mounted) setState(() { loading = false; generating = false; });
+    }
+  }
+
   Future<void> assistFormula() async {
     const channel = MethodChannel('org.saberstudent.notes/formula');
     setState(() { loading = true; message = '正在准备公式辅助识别'; formulaCandidates = []; });
@@ -311,6 +355,11 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
           onPressed: loading ? null : recognizePageImage,
           child: const Text('识别选区文字和公式'),
         ),
+        if (widget.pageCount > 1 && widget.capturePage != null && model.hasVision)
+          TextButton(
+            onPressed: loading ? null : recognizeNotebook,
+            child: Text('读取整本笔记（${widget.pageCount} 页，结果需核对）'),
+          ),
         if (widget.formulaStrokes.isNotEmpty) ...[
           const Text('若选区仅为一条手写公式，可使用笔迹辅助识别；首次需下载约 35 MB，模型仅供非商业使用。'),
           TextButton(onPressed: loading ? null : assistFormula, child: const Text('提取选区公式候选')),
