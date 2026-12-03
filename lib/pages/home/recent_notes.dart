@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 
 import 'package:collapsible/collapsible.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -14,6 +15,7 @@ import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/components/home/welcome.dart';
+import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
@@ -136,7 +138,19 @@ class _RecentPageState extends State<RecentPage> {
                   bottom: 16,
                 ),
               ),
-              actions: const [HomeLayoutButton(), SyncingButton()],
+              actions: [
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                  IconButton(
+                    tooltip: '离线学习整理',
+                    icon: const Icon(Icons.auto_awesome),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => const StudentAiDialog(),
+                    ),
+                  ),
+                const HomeLayoutButton(),
+                const SyncingButton(),
+              ],
             ),
           ),
           if (failed) ...[

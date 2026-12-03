@@ -50,6 +50,7 @@ dependencies:
   path_to_regexp: ^0.4.0
 
   perfect_freehand: ^2.5.1
+  llama_flutter_android: 0.2.6
 
   path_provider: ^2.0.11
 
