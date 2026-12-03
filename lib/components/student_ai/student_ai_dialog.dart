@@ -46,6 +46,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         output.text += token;
       }
     } catch (e) {
+      await model.stop();
       if (mounted) setState(() => message = '生成失败：$e');
     } finally {
       if (mounted) setState(() { loading = false; generating = false; });
