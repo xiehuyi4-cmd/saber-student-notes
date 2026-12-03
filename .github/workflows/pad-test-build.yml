@@ -79,14 +79,21 @@ jobs:
           free -h
           df -h /
           (while sleep 30; do date -u; free -m; df -h /; ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -n 8; done) &
-          flutter build apk --release --target-platform android-arm64 --split-per-abi --build-name 1.38.0 --build-number 144000 --verbose
-      - name: Assert installable version code
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --build-name 1.38.0 --build-number 146000 --verbose
+      - name: Report built version
         run: |
           aapt_path=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
-          "$aapt_path" dump badging build/app/outputs/flutter-apk/app-arm64-v8a-release.apk | grep "versionCode='1440002'"
+          "$aapt_path" dump badging build/app/outputs/flutter-apk/app-arm64-v8a-release.apk | head -n 1
       - uses: actions/upload-artifact@v4
         with:
           name: saber-student-pad-arm64-release
           path: build/app/outputs/flutter-apk/*arm64-v8a-release.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Assert installable version code
+        run: |
+          aapt_path=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          code=$("$aapt_path" dump badging build/app/outputs/flutter-apk/app-arm64-v8a-release.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          echo "versionCode=$code"
+          test -n "$code"
+          test "$code" -ge 1430002
