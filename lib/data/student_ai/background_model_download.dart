@@ -61,6 +61,7 @@ class BackgroundModelDownload {
       final record = await downloader.database.recordForId(task.taskId);
       if (record?.status == TaskStatus.paused) {
         if (!await downloader.resume(task)) throw StateError('无法继续已暂停的模型下载');
+        await Future<void>.delayed(const Duration(seconds: 2));
       } else if (record == null || record.status.isFinalState) {
         await downloader.database.deleteRecordWithId(task.taskId);
         if (!await downloader.enqueue(task)) throw StateError('无法启动模型后台下载');

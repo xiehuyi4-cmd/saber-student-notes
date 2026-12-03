@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
-import 'package:saber/data/student_ai/resumable_model_file.dart';
 import 'package:saber/data/student_ai/background_model_download.dart';
+import 'package:saber/data/student_ai/resumable_model_file.dart';
 import 'package:saber/data/student_ai/study_model_download.dart';
 
 /// Official Qwen3-VL-2B GGUF and its matched projector; both are Apache-2.0.

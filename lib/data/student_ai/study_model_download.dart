@@ -3,8 +3,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
-import 'package:saber/data/student_ai/resumable_model_file.dart';
 import 'package:saber/data/student_ai/background_model_download.dart';
+import 'package:saber/data/student_ai/resumable_model_file.dart';
 
 /// Optional official Qwen2.5 1.5B Q4 model, kept separately from the app.
 class StudyModelDownload {
