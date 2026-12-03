@@ -1,32 +1,35 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:llamadart/llamadart.dart';
+import 'package:saber/data/student_ai/study_engine.dart';
 
 void main() {
   test('GGUF vision model reads an image on the local CPU', () async {
     final base = Platform.environment['VISION_MODEL']!;
     final projector = Platform.environment['VISION_PROJECTOR']!;
     final png = await File(Platform.environment['VISION_FIXTURE']!).readAsBytes();
-    final engine = LlamaEngine(LlamaBackend());
+    final engine = StudyEngine();
     try {
-      await engine.setModel(
-        LlamaModel(ModelSource.path(base), projector: ModelSource.path(projector)),
-        params: const ModelParams(contextSize: 4096, gpuLayers: 0, device: ComputeDevice.cpu, numberOfThreads: 4),
-      );
+      await engine.loadModel(modelPath: base, projectorPath: projector);
       final text = StringBuffer();
-      await for (final chunk in ChatSession(engine).create(
-        [LlamaImageContent(bytes: png), const LlamaTextContent('Read the equation in this image. Output only the equation.')],
-        params: const GenerationParams(maxTokens: 48, temp: 0),
-        enableThinking: false,
+      await for (final chunk in engine.generate(
+        image: png, prompt: 'Read the equation in this image. Output only the equation.', maxTokens: 48,
       ).timeout(const Duration(minutes: 10))) {
-        text.write(chunk.text);
+        text.write(chunk);
       }
       final answer = text.toString();
       expect(answer, contains('1'));
       expect(answer, contains('2'));
       expect(answer, isNot(contains('\uFFFD')));
       print('Vision smoke output: $answer');
+      final chinese = StringBuffer();
+      await for (final chunk in engine.generate(
+        prompt: '用中文简短介绍理论力学，包含数学符号和数字。', maxTokens: 120,
+      ).timeout(const Duration(minutes: 10))) {
+        chinese.write(chunk);
+      }
+      expect(chinese.toString().length, greaterThan(10));
+      expect(chinese.toString(), isNot(contains('\uFFFD')));
     } finally {
       await engine.dispose();
     }

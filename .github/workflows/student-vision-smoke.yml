@@ -21,8 +21,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libx11-dev pkg-config libsecret-1-dev python3-pil fonts-dejavu-core
       - name: Resolve experimental runtime
         run: |
-          sed -i '/^dependency_overrides:/a\  image: 4.10.2' pubspec.yaml
-          flutter pub add llamadart:0.24.0
+          flutter pub get
           cp experiments/vision_smoke.dart.txt test/vision_smoke_test.dart
       - name: Download and verify the two official model files
         run: |
