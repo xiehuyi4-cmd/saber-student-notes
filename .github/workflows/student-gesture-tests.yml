@@ -1,0 +1,30 @@
+name: Student gesture regression
+on:
+  push:
+    branches: [codex/stylus-gestures]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Focused gesture and eraser tests
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter test test/student_eraser_regression_test.dart test/student_gesture_regression_test.dart --reporter expanded 2>&1 | tee student-regression-tests.log
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-gesture-test-log
+          path: student-regression-tests.log
+          if-no-files-found: warn
+          retention-days: 7
