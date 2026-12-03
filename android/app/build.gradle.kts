@@ -32,6 +32,7 @@ android {
         // If you change this minSdk, also update patches/pre/remove_proprietary_dependencies.sh.
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
+        ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
