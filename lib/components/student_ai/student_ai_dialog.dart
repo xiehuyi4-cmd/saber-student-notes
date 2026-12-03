@@ -323,7 +323,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
           ),
         ],
         if (visionDownloading) TextButton(onPressed: visionDownload.cancel, child: const Text('暂停下载')),
-        if (textDownloading) TextButton(onPressed: StudyModelDownload.cancel, child: const Text('暂停文字模型下载')),
+        if (textDownloading) const TextButton(onPressed: StudyModelDownload.cancel, child: Text('暂停文字模型下载')),
         TextButton(onPressed: loading ? null : chooseModel, child: Text(loaded ? '更换本地文字模型' : '选择本地 GGUF 模型')),
         if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐模型（约 1.12 GB）')),
         if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),
