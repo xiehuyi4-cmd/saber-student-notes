@@ -1,0 +1,3 @@
+<resources>
+    <string name="student_shared_file_read_error">Could not read the shared file. Please share it again.</string>
+</resources>

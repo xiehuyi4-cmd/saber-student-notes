@@ -687,14 +687,17 @@ class EditorState extends State<Editor> {
       // A second finger turns this gesture into a pinch-to-zoom:
       // stop erasing (already-erased strokes are restored in isDrawGesture).
       if (lastSeenPointerCount >= 2) return;
-      for (final stroke in (currentTool as Eraser).checkForOverlappingStrokes(
+      final overlapping = (currentTool as Eraser).checkForOverlappingStrokes(
         position,
         page.strokes,
-      )) {
-        _eraseStroke(page, stroke);
+      );
+      if (overlapping.isNotEmpty) {
+        for (final stroke in overlapping) {
+          _eraseStroke(page, stroke);
+        }
+        page.redrawStrokes();
+        removeExcessPages();
       }
-      page.redrawStrokes();
-      removeExcessPages();
     } else if (currentTool is Select) {
       final select = currentTool as Select;
       if (select.doneSelecting) {

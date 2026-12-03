@@ -66,43 +66,25 @@ class Eraser extends Tool {
     Stroke stroke,
     double eraserSize,
   ) {
-    if (stroke.length <= 3) {
-      if (stroke.lowQualityPath.contains(eraserPos)) return true;
+    final path = stroke.lowQualityPath;
+    // Freehand polygons already describe the ink's outside edge. Outlined
+    // shapes instead use their centre line and need half the pen width.
+    final hitRadius = eraserSize +
+        (stroke.isPolygonClosed ? stroke.options.size / 2 : 0);
+    final bounds = path.getBounds().inflate(hitRadius);
+    if (eraserPos.dx < bounds.left || eraserPos.dx > bounds.right ||
+        eraserPos.dy < bounds.top || eraserPos.dy > bounds.bottom) {
+      return false;
     }
+    if (!stroke.isPolygonClosed && path.contains(eraserPos)) return true;
 
     final polygon = stroke.lowQualityPolygon;
     if (polygon.isEmpty) return false;
-
-    // The eraser hits a stroke when it overlaps the stroke's ink,
-    // so measure the distance to the stroke's polyline segments
-    // (not just its vertices) and account for the stroke's width.
-    // Vertex-only checks missed the inside of wide strokes and
-    // shape outlines between sampled vertices.
-    final sqrHitRadius = square(eraserSize + stroke.options.size / 2);
-
-    /// skip checking every few vertices for performance;
-    /// segments span the skipped vertices so the polyline stays covered
-    final int step =
-        switch (polygon.length) {
-              < 100 => 0,
-              < 1000 => 1,
-              _ => 2,
-            } +
-            1;
-
-    for (int i = 0; i < polygon.length; i += step) {
+    final sqrHitRadius = square(hitRadius);
+    for (int i = 0; i < polygon.length; i++) {
       final Offset a = polygon[i];
-      final Offset b = polygon[(i + step).clamp(0, polygon.length - 1)];
+      final Offset b = polygon[(i + 1) % polygon.length];
       if (sqrDistanceToSegment(eraserPos, a, b) <= sqrHitRadius) return true;
-    }
-
-    // Closed outlines (rectangle, circle) also have a segment
-    // connecting the last vertex back to the first one.
-    if (stroke.isPolygonClosed && polygon.length > 1) {
-      if (sqrDistanceToSegment(eraserPos, polygon.last, polygon.first) <=
-          sqrHitRadius) {
-        return true;
-      }
     }
     return false;
   }

@@ -33,6 +33,12 @@ void main() {
       Eraser().checkForOverlappingStrokes(const Offset(250, 100), [stroke]),
       contains(stroke),
     );
+    final outsideInk = Offset(250, stroke.lowQualityPath.getBounds().bottom + 20);
+    expect(
+      Eraser().checkForOverlappingStrokes(outsideInk, [stroke]),
+      isEmpty,
+      reason: 'A wide stroke should not be erased outside the eraser radius',
+    );
   });
 
   test('eraser hits between sampled vertices of a rectangle outline', () {
