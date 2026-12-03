@@ -1,0 +1,41 @@
+name: Test offline vision inference on Linux CPU
+on:
+  push:
+    branches: [codex/vision-note-149]
+    paths: [.github/workflows/student-vision-smoke.yml, experiments/vision_smoke.dart.txt]
+permissions:
+  contents: read
+jobs:
+  vision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Free space on disposable runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Install test dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libx11-dev pkg-config libsecret-1-dev python3-pil fonts-dejavu-core
+      - name: Resolve experimental runtime
+        run: |
+          sed -i '/^dependency_overrides:/a\  image: 4.10.2' pubspec.yaml
+          flutter pub add llamadart:0.24.0
+          cp experiments/vision_smoke.dart.txt test/vision_smoke_test.dart
+      - name: Download and verify the two official model files
+        run: |
+          base='https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/52d6c8ffea26cc873ac5ad116f8631268d7eb503'
+          curl --fail --location --retry 3 "$base/Qwen3VL-2B-Instruct-Q4_K_M.gguf" -o /tmp/vision-model.gguf
+          curl --fail --location --retry 3 "$base/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf" -o /tmp/vision-proj.gguf
+          echo '089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae  /tmp/vision-model.gguf' | sha256sum -c
+          echo 'f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82  /tmp/vision-proj.gguf' | sha256sum -c
+      - name: Generate a synthetic equation image
+        run: /usr/bin/python3 -c "from PIL import Image,ImageDraw,ImageFont; im=Image.new('RGB',(600,180),'white'); ImageDraw.Draw(im).text((20,30),'1 + 1 = 2',font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',80),fill='black'); im.save('/tmp/vision-equation.png')"
+      - name: Run actual local image inference
+        env:
+          VISION_MODEL: /tmp/vision-model.gguf
+          VISION_PROJECTOR: /tmp/vision-proj.gguf
+          VISION_FIXTURE: /tmp/vision-equation.png
+        run: flutter test test/vision_smoke_test.dart --reporter expanded
