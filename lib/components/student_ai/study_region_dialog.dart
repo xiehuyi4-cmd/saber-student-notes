@@ -24,7 +24,7 @@ class _StudyRegionDialogState extends State<StudyRegionDialog> {
   Offset? start;
   Offset? end;
   Size? displaySize;
-  bool busy = false;
+  var busy = false;
   String? error;
 
   @override

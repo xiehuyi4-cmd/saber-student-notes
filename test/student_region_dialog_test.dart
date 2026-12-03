@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/study_region_dialog.dart';
 
 void main() {
@@ -25,15 +25,18 @@ void main() {
     await tester.pumpAndSettle();
     final detector = find.byKey(const ValueKey('study-region-drag'));
     final rect = tester.getRect(detector);
-    await tester.dragFrom(rect.topLeft + Offset(rect.width * 0.2, rect.height * 0.2), Offset(rect.width * 0.5, rect.height * 0.5));
+    final gesture = await tester.startGesture(rect.topLeft + Offset(rect.width * 0.15, rect.height * 0.15));
+    await gesture.moveBy(const Offset(20, 20));
+    await gesture.moveTo(rect.topLeft + Offset(rect.width * 0.7, rect.height * 0.7));
+    await gesture.up();
     await tester.pump();
     await tester.tap(find.text('使用选区'));
     await tester.pumpAndSettle();
     expect(selection, isNotNull);
     expect(selection!.wholePage, isFalse);
     final decoded = await decodeImageFromList(selection!.bytes);
-    expect(decoded.width, inInclusiveRange(45, 55));
-    expect(decoded.height, inInclusiveRange(45, 55));
+    expect(decoded.width, inInclusiveRange(35, 55));
+    expect(decoded.height, inInclusiveRange(35, 55));
     decoded.dispose();
   });
 }

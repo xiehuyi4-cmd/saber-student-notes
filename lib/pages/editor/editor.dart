@@ -1607,7 +1607,8 @@ class EditorState extends State<Editor> {
         rasterizeAllStrokes: true, pixelRatio: ratio,
       );
       try {
-        sourceImage = (await image.toByteData(format: .png))?.buffer.asUint8List();
+        final bytes = await image.toByteData(format: .png);
+        sourceImage = bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
         captureFailed = sourceImage == null;
       } finally {
         image.dispose();
