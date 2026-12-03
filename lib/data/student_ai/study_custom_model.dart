@@ -41,6 +41,7 @@ class StudyCustomModel {
     final temp = File('${target.path}.part');
     try {
       await savedPath(); // Recover an interrupted replacement before copying.
+      await rollbackImport(); // Preserve the last confirmed model after a crash.
       final out = temp.openWrite();
       try {
         await out.addStream(source.openRead());
@@ -49,7 +50,6 @@ class StudyCustomModel {
       }
       if (temp.lengthSync() != length) throw const FileSystemException('模型复制不完整');
       final backup = File('${target.path}.previous');
-      if (backup.existsSync()) await backup.delete();
       if (target.existsSync()) await target.rename(backup.path);
       try {
         await temp.rename(target.path);
@@ -69,11 +69,12 @@ class StudyCustomModel {
     if (backup.existsSync()) await backup.delete();
   }
 
-  static Future<void> rollbackImport() async {
+  static Future<bool> rollbackImport() async {
     final target = await _target;
     final backup = File('${target.path}.previous');
-    if (!backup.existsSync()) return;
+    if (!backup.existsSync()) return false;
     if (target.existsSync()) await target.delete();
     await backup.rename(target.path);
+    return true;
   }
 }

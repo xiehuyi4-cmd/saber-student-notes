@@ -51,7 +51,13 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (!mounted) return;
         if (custom == null) throw StateError('已保存的本地模型不存在，请重新选择');
         setState(() => message = '正在加载已保存的本地模型');
-        await model.loadModel(modelPath: custom);
+        try {
+          await model.loadModel(modelPath: custom);
+        } catch (_) {
+          if (!await StudyCustomModel.rollbackImport()) rethrow;
+          await model.loadModel(modelPath: custom);
+        }
+        await StudyCustomModel.confirmImport();
         if (mounted) setState(() { loaded = true; message = null; });
         return;
       }
