@@ -16,6 +16,17 @@ class VisionModelDownload {
 
   void cancel() => _client?.close();
 
+  Future<bool> preferVision() async {
+    final dir = await getApplicationSupportDirectory();
+    final file = File('${dir.path}/student-model-choice');
+    return !file.existsSync() || (await file.readAsString()) != 'text';
+  }
+
+  Future<void> setPreferred({required bool vision}) async {
+    final dir = await getApplicationSupportDirectory();
+    await File('${dir.path}/student-model-choice').writeAsString(vision ? 'vision' : 'text', flush: true);
+  }
+
   Future<({String model, String projector})?> cached() async {
     final dir = await getApplicationSupportDirectory();
     final paths = <String>[];

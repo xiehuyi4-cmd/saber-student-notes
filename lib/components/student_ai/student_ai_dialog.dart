@@ -44,7 +44,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
 
   Future<void> restoreModel() async {
     try {
-      final vision = await visionDownload.cached();
+      final vision = await visionDownload.preferVision() ? await visionDownload.cached() : null;
       if (!mounted) return;
       if (vision != null) {
         setState(() => message = '已下载图文模型，正在加载…');
@@ -75,8 +75,9 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     try {
       final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['gguf']);
       if (file?.path == null || !mounted) return;
-      setState(() { loading = true; message = null; });
+      setState(() { loading = true; loaded = false; message = null; });
       await model.loadModel(modelPath: file!.path!);
+      await visionDownload.setPreferred(vision: false);
       if (mounted) setState(() => loaded = true);
     } catch (e) {
       if (mounted) setState(() => message = '模型加载失败：$e');
@@ -86,13 +87,14 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   }
 
   Future<void> downloadModel() async {
-    setState(() { loading = true; message = null; downloadProgress = 0; });
+    setState(() { loading = true; loaded = false; message = null; downloadProgress = 0; });
     try {
       final path = await StudyModelDownload.download((value) {
         if (mounted) setState(() => downloadProgress = value);
       });
       if (mounted) setState(() => message = '下载完成，正在加载模型');
       await model.loadModel(modelPath: path);
+      await visionDownload.setPreferred(vision: false);
       if (mounted) setState(() => loaded = true);
     } catch (e) {
       if (mounted) setState(() => message = '下载或加载失败：$e');
@@ -109,6 +111,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       });
       if (mounted) setState(() { visionDownloading = false; downloadProgress = null; message = '正在加载图文模型'; });
       await model.loadModel(modelPath: files.model, projectorPath: files.projector);
+      await visionDownload.setPreferred(vision: true);
       if (mounted) setState(() { loaded = true; message = null; });
     } catch (e) {
       if (mounted) setState(() => message = '图文模型准备失败：$e');
@@ -272,6 +275,10 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (widget.sourceImage != null) TextButton(
           onPressed: loading || model.hasVision ? null : loadVision,
           child: const Text('下载并加载图文模型（约 1.55 GB）'),
+        ),
+        if (model.hasVision) TextButton(
+          onPressed: loading ? null : downloadModel,
+          child: const Text('切回已下载文字模型（如未下载需约 1.12 GB）'),
         ),
         if (widget.sourceImage != null && model.hasVision) TextButton(
           onPressed: loading ? null : recognizePageImage,
