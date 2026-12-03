@@ -7,7 +7,9 @@ import 'package:saber/data/student_ai/study_prompts.dart';
 
 /// Text-only local study assistant. The original notes are never modified.
 class StudentAiDialog extends StatefulWidget {
-  const new({super.key});
+  const new({super.key, this.initialText = '', this.sourceNotice});
+  final String initialText;
+  final String? sourceNotice;
   @override
   State<StudentAiDialog> createState() => _StudentAiDialogState();
 }
@@ -26,6 +28,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   @override
   void initState() {
     super.initState();
+    input.text = widget.initialText;
     restoreModel();
   }
 
@@ -117,6 +120,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         const Text('在本机运行 GGUF 模型。请粘贴题目或笔记文字；生成内容需要核对。模型及输入不会由此功能上传。'),
+        if (widget.sourceNotice != null) Text(widget.sourceNotice!),
         if (!loaded) TextButton(onPressed: loading ? null : chooseModel, child: const Text('选择本地 GGUF 模型')),
         if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐模型（约 1.12 GB）')),
         if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),

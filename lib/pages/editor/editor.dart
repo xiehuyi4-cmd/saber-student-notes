@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as flutter_quill;
@@ -23,6 +23,7 @@ import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
+import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
@@ -1573,6 +1574,38 @@ class EditorState extends State<Editor> {
     }
   }
 
+  Future<void> openStudentReview() async {
+    final page = coreInfo.pages[currentPageIndex];
+    final pieces = <String>[];
+    final typedText = page.quill.controller.document.toPlainText().trim();
+    if (typedText.isNotEmpty) pieces.add(typedText);
+    var pdfFailed = false;
+    for (final image in [?page.backgroundImage, ...page.images]) {
+      if (image is! PdfEditorImage) continue;
+      try {
+        final document = await coreInfo.assetCache.pdfDocumentCache.load(
+          image.pdfFile?.path ?? 'inline_pdf_${image.id}.pdf',
+          pdfBytes: image.pdfBytes,
+        );
+        final extracted = await document.pages[image.pdfPage].loadText();
+        final text = extracted?.fullText.trim() ?? '';
+        if (text.isNotEmpty) pieces.add(text);
+      } catch (_) {
+        pdfFailed = true;
+      }
+    }
+    if (!mounted) return;
+    final warning = pdfFailed ? '部分 PDF 文字提取失败。' : '';
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => StudentAiDialog(
+        initialText: pieces.join('\n\n'),
+        sourceNotice: '${warning}已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。',
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -1879,6 +1912,12 @@ class EditorState extends State<Editor> {
                   triggerSave: saveToFile,
                 ),
                 actions: [
+                  if (!kIsWeb && Platform.isAndroid)
+                    IconButton(
+                      icon: const Icon(Icons.auto_awesome),
+                      tooltip: '整理本页学习内容',
+                      onPressed: openStudentReview,
+                    ),
                   IconButton(
                     icon: const AdaptiveIcon(
                       icon: Icons.insert_page_break,
