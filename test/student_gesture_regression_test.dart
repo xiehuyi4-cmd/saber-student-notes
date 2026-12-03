@@ -57,7 +57,8 @@ void main() {
       pointer: 12,
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump();
+    // The second finger may stay still briefly before the pinch moves.
+    await tester.pump(const Duration(milliseconds: 120));
     await first.moveBy(const Offset(-40, -20));
     await second.moveBy(const Offset(40, 20));
     await tester.pump(const Duration(milliseconds: 30));
@@ -91,7 +92,7 @@ void main() {
       pointer: 22,
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
     await touch.moveBy(const Offset(-40, -20));
     await other.moveBy(const Offset(40, 20));
     await tester.pump(const Duration(milliseconds: 30));
