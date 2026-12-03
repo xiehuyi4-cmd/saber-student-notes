@@ -17,7 +17,7 @@ void main() {
   setUpAll(() => FileManager.init(shouldWatchRootDirectory: false));
 
   test('saved note reopens with source image and generated text', () async {
-    final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X3kAAAAASUVORK5CYII=');
+    final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFUlEQVR4nGP8//8/AzbAhFV00EoAAFbUAw037MyjAAAAAElFTkSuQmCC');
     final path = await saveStudyNote(input: '原题 x+1=2', result: '解得 x=1', sourceImage: png);
     final note = await EditorCoreInfo.loadFromFilePath(path);
     try {
