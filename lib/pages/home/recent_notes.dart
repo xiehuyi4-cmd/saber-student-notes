@@ -145,6 +145,7 @@ class _RecentPageState extends State<RecentPage> {
                     icon: const Icon(Icons.auto_awesome),
                     onPressed: () => showDialog<void>(
                       context: context,
+                      barrierDismissible: false,
                       builder: (_) => const StudentAiDialog(),
                     ),
                   ),

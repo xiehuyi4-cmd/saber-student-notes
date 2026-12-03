@@ -12,13 +12,35 @@ class StudyModelDownload {
   static Future<bool> isDownloaded() async {
     final dir = await getApplicationSupportDirectory();
     final target = File('${dir.path}/qwen2.5-1.5b-instruct-q4_k_m.gguf');
-    return target.existsSync() && await _valid(target);
+    return verified(target);
+  }
+
+  /// The marker is only an optimisation: a changed file is hashed again.
+  static Future<bool> verified(File file, {int expectedSize = size, String expectedHash = hash}) async {
+    if (!await file.exists()) return false;
+    final stat = await file.stat();
+    if (stat.size != expectedSize) return false;
+    final marker = File('${file.path}.verified');
+    final signature = '$expectedHash:${stat.size}:${stat.modified.microsecondsSinceEpoch}';
+    try {
+      if (await marker.exists() && await marker.readAsString() == signature) {
+        return true;
+      }
+      if (!await _valid(file, expectedSize: expectedSize, expectedHash: expectedHash)) return false;
+      // Check that the file did not change while being hashed.
+      final after = await file.stat();
+      if (after.size != stat.size || after.modified != stat.modified) return false;
+      await marker.writeAsString(signature, flush: true);
+      return true;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   static Future<String> download(void Function(double) progress) async {
     final dir = await getApplicationSupportDirectory();
     final target = File('${dir.path}/qwen2.5-1.5b-instruct-q4_k_m.gguf');
-    if (target.existsSync() && await _valid(target)) return target.path;
+    if (await verified(target)) return target.path;
     final temp = File('${target.path}.part');
     final client = http.Client();
     try {
@@ -44,6 +66,7 @@ class StudyModelDownload {
       if (!await _valid(temp)) throw const FormatException('模型完整性校验失败');
       if (target.existsSync()) await target.delete();
       await temp.rename(target.path);
+      if (!await verified(target)) throw const FormatException('模型校验标记保存失败');
       return target.path;
     } finally {
       client.close();
@@ -51,6 +74,6 @@ class StudyModelDownload {
     }
   }
 
-  static Future<bool> _valid(File file) async =>
-      await file.length() == size && (await sha256.bind(file.openRead()).first).toString() == hash;
+  static Future<bool> _valid(File file, {int expectedSize = size, String expectedHash = hash}) async =>
+      await file.length() == expectedSize && (await sha256.bind(file.openRead()).first).toString() == expectedHash;
 }

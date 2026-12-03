@@ -16,7 +16,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   final input = TextEditingController();
   final output = TextEditingController();
   final model = LlamaController();
-  var loading = false;
+  var loading = true;
   var loaded = false;
   var generating = false;
   var downloaded = false;
@@ -26,11 +26,28 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   @override
   void initState() {
     super.initState();
-    StudyModelDownload.isDownloaded().then((value) {
-      if (mounted) setState(() => downloaded = value);
-    }).catchError((Object error) {
-      if (mounted) setState(() => message = '模型检查失败：$error');
-    });
+    restoreModel();
+  }
+
+  Future<void> restoreModel() async {
+    try {
+      final available = await StudyModelDownload.isDownloaded();
+      if (!mounted) return;
+      setState(() {
+        downloaded = available;
+        if (available) message = '已下载模型，正在加载…';
+      });
+      if (available) {
+        final path = await StudyModelDownload.download((_) {});
+        if (!mounted) return;
+        await model.loadModel(modelPath: path, threads: 4, contextSize: 2048, gpuLayers: 0);
+        if (mounted) setState(() { loaded = true; message = null; });
+      }
+    } catch (e) {
+      if (mounted) setState(() => message = '模型检查或加载失败：$e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
   }
 
   Future<void> chooseModel() async {
@@ -91,7 +108,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => PopScope(canPop: !loading, child: AlertDialog(
     title: const Text('离线学习整理'),
     content: SizedBox(width: 620, child: SingleChildScrollView(child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -114,5 +131,5 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.mistakeReview), child: const Text('整理错题')),
       TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.knowledgeSummary), child: const Text('总结知识点')),
     ],
-  );
+  ));
 }
