@@ -135,7 +135,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       } else if (recognized.isEmpty || recognized.contains('\uFFFD')) {
         setState(() => message = '识别结果不完整，请重新框选或手动填写。');
       } else {
-        input.text = recognized;
+        final existing = input.text.trim();
+        input.text = existing.isEmpty ? recognized : '$existing\n\n【图片识别，请核对】\n$recognized';
         setState(() => message = '识别完成，请对照原图核对并修改文字后再整理。');
       }
     } catch (e) {

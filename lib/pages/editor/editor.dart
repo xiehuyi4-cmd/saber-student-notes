@@ -1651,7 +1651,7 @@ class EditorState extends State<Editor> {
         formulaStrokes: selectedStrokes,
         sourceNotice: wholePage
             ? '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。'
-            : '已保存选区图片；请确认并填写选区中的文字。',
+            : '已选取图片；请识别并核对选区中的文字。',
       ),
     );
   }
