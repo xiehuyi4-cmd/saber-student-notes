@@ -28,7 +28,7 @@ class StudyCustomModel {
     final length = source.lengthSync();
     if (length < 4) throw const FormatException('模型文件过小');
     final header = await source.openRead(0, 4).expand((b) => b).toList();
-    if (header.toString() != [71, 71, 85, 70].toString()) {
+    if (header.length != 4 || header[0] != 71 || header[1] != 71 || header[2] != 85 || header[3] != 70) {
       throw const FormatException('文件不是 GGUF 模型');
     }
     if (Platform.isAndroid) {
