@@ -1645,6 +1645,7 @@ class EditorState extends State<Editor> {
       builder: (_) => StudentAiDialog(
         initialText: wholePage ? pieces.join('\n\n') : '',
         sourceImage: sourceImage,
+        sourceReference: '${coreInfo.fileName} · 第 ${pageIndex + 1} 页',
         formulaStrokes: selectedStrokes,
         sourceNotice: wholePage
             ? '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。'

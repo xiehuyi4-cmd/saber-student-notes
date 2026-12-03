@@ -12,10 +12,11 @@ import 'package:saber/data/student_ai/vision_model_download.dart';
 
 /// Text-only local study assistant. The original notes are never modified.
 class StudentAiDialog extends StatefulWidget {
-  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.formulaStrokes = const []});
+  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.formulaStrokes = const []});
   final String initialText;
   final String? sourceNotice;
   final Uint8List? sourceImage;
+  final String? sourceReference;
   final List<List<List<double>>> formulaStrokes;
   @override
   State<StudentAiDialog> createState() => _StudentAiDialogState();
@@ -266,7 +267,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   Future<void> saveNote() async {
     setState(() { loading = true; message = null; });
     try {
-      final path = await saveStudyNote(input: input.text, result: output.text, sourceImage: widget.sourceImage);
+      final source = widget.sourceReference == null ? input.text : '来源：${widget.sourceReference}\n\n${input.text}';
+      final path = await saveStudyNote(input: source, result: output.text, sourceImage: widget.sourceImage);
       if (mounted) setState(() => message = '已保存到笔记：$path');
     } catch (e) {
       if (mounted) setState(() => message = '保存失败：$e');
@@ -292,6 +294,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       children: [
         const Text('在本机运行 GGUF 模型。请粘贴题目或笔记文字；生成内容需要核对。模型及输入不会由此功能上传。'),
         if (widget.sourceNotice != null) Text(widget.sourceNotice!),
+        if (widget.sourceReference != null) Text('来源：${widget.sourceReference}'),
         if (widget.sourceImage != null) ...[
           const Text('请对照图片核对识别文字；保存时会保留该图片。'),
           Image.memory(widget.sourceImage!, height: 150, fit: BoxFit.contain),
