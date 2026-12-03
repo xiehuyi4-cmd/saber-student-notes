@@ -4,6 +4,8 @@ on:
     branches: [codex/qoder-continuation]
     paths:
       - '.github/workflows/student-android-source-check.yml'
+      - 'android/app/src/main/kotlin/**'
+      - 'android/app/build.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +24,8 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.5.0'

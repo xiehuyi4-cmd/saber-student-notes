@@ -70,6 +70,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10")
     implementation("com.google.android.material:material:1.14.0")
 }

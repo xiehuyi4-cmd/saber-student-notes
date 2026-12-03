@@ -23,6 +23,11 @@ class Stroke {
   bool get isEmpty => points.isEmpty;
   int get length => points.length;
 
+  /// A detached copy of the ink path for optional on-device recognition.
+  List<List<double>> get recognitionPoints => [
+    for (final p in points) if (p.isFinite) [p.x, p.y],
+  ];
+
   /// Whether the stroke's polygon forms a closed outline (e.g. shapes).
   ///
   /// Closed shapes additionally check the segment from the last polygon

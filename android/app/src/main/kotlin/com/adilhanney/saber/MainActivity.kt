@@ -18,6 +18,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+import com.adilhanney.saber.formula.FormulaModelFiles
+import com.adilhanney.saber.formula.FormulaRecognizer
 
 class MainActivity: FlutterActivity() {
     private val importExecutor = Executors.newSingleThreadExecutor()
@@ -35,6 +37,31 @@ class MainActivity: FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/formula")
+            .setMethodCallHandler { call, result ->
+                if (call.method !in listOf("available", "download", "recognize")) {
+                    result.notImplemented()
+                } else {
+                    importExecutor.execute {
+                        try {
+                            val value: Any = when (call.method) {
+                                "available" -> FormulaModelFiles.available(applicationContext)
+                                "download" -> { FormulaModelFiles.download(applicationContext); true }
+                                else -> {
+                                    check(FormulaModelFiles.available(applicationContext)) { "Model not installed or failed integrity check" }
+                                    val raw = call.argument<List<List<List<Double>>>>("strokes") ?: emptyList()
+                                    require(raw.size <= 200 && raw.sumOf { it.size } <= 50000)
+                                    val strokes = raw.map { line -> line.map { p -> require(p.size == 2); p[0].toFloat() to p[1].toFloat() } }
+                                    FormulaRecognizer.recognize(applicationContext, strokes).map { it.first }
+                                }
+                            }
+                            Handler(Looper.getMainLooper()).post { result.success(value) }
+                        } catch (e: Exception) {
+                            Handler(Looper.getMainLooper()).post { result.error("formula_failed", e.message, null) }
+                        }
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/import")
             .setMethodCallHandler { call, result ->
                 if (call.method != "copyContentUri") {
