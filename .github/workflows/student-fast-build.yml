@@ -1,6 +1,9 @@
 name: Build student ARM64 directly
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/student-limits-fix]
+    paths: [.github/workflows/student-fast-build.yml]
 permissions:
   contents: read
 jobs:
