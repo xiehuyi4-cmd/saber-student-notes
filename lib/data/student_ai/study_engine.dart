@@ -4,8 +4,8 @@ import 'package:llamadart/llamadart.dart';
 
 /// Single local engine for text GGUF and optional image-capable GGUF.
 class StudyEngine {
-  final LlamaEngine _engine = LlamaEngine(LlamaBackend());
-  bool hasVision = false;
+  final _engine = LlamaEngine(LlamaBackend());
+  var hasVision = false;
 
   Future<void> loadModel({required String modelPath, String? projectorPath}) async {
     hasVision = false;
