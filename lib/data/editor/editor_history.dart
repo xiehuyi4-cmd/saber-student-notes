@@ -102,6 +102,17 @@ class EditorHistory {
     return _past.lastOrNull == _lastSaved;
   }
 
+  /// Discard only the exact change created by the rejected touch gesture.
+  bool discardLastGestureChange(
+    Historic expected, {
+    required bool redoWasPossible,
+  }) {
+    if (_past.isEmpty || !identical(_past.last, expected)) return false;
+    _past.removeLast();
+    _isRedoPossible = redoWasPossible;
+    return true;
+  }
+
   /// Removes the last history item due to a rejected stroke.
   /// This does essentially the opposite of [recordChange].
   Historic? removeAccidentalStroke() {

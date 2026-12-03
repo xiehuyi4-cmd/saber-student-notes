@@ -524,6 +524,10 @@ class EditorState extends State<Editor> {
   /// so an accidental erasure (e.g. a pinch-to-zoom gesture starting
   /// with one finger) can be restored exactly.
   final Map<Stroke, int> _erasureIndices = {};
+  final Map<Stroke, int> _lastTouchErasureIndices = {};
+  PointerDeviceKind? _drawPointerKind;
+  Historic? _lastTouchGestureChange;
+  bool _redoWasPossibleBeforeTouch = false;
 
   void _eraseStroke(EditorPage page, Stroke stroke) {
     _erasureIndices[stroke] = page.strokes.indexOf(stroke);
@@ -536,11 +540,17 @@ class EditorState extends State<Editor> {
     if (currentTool is! Eraser) return;
     final erased = (currentTool as Eraser).onDragEnd();
     if (erased.isEmpty) return;
+    _restoreErasedStrokes(erased, _erasureIndices);
+    _erasureIndices.clear();
+  }
+
+  void _restoreErasedStrokes(List<Stroke> erased, Map<Stroke, int> indices) {
     setState(() {
-      for (final stroke in erased) {
+      // Each index was captured after earlier removals, so restore in reverse.
+      for (final stroke in erased.reversed) {
         createPage(stroke.pageIndex);
         final page = coreInfo.pages[stroke.pageIndex];
-        final index = _erasureIndices.remove(stroke);
+        final index = indices[stroke];
         if (index != null && index >= 0 && index <= page.strokes.length) {
           page.strokes.insert(index, stroke);
         } else {
@@ -549,7 +559,28 @@ class EditorState extends State<Editor> {
         page.redrawStrokes();
       }
     });
-    _erasureIndices.clear();
+  }
+
+  void _rejectLastTouchGesture() {
+    final change = _lastTouchGestureChange;
+    if (change == null) {
+      if (_drawPointerKind == PointerDeviceKind.touch) {
+        _cancelAccidentalErasure();
+      }
+      return;
+    }
+    if (!history.discardLastGestureChange(
+      change,
+      redoWasPossible: _redoWasPossibleBeforeTouch,
+    )) return;
+    _lastTouchGestureChange = null;
+    if (change is HistoricDelete) {
+      _restoreErasedStrokes(change.strokes, _lastTouchErasureIndices);
+      _lastTouchErasureIndices.clear();
+      autosaveAfterDelay();
+    } else {
+      undo(change);
+    }
   }
 
   bool isDrawGesture(ScaleStartDetails details) {
@@ -566,15 +597,7 @@ class EditorState extends State<Editor> {
     } else if (details.pointerCount >= 2) {
       // is a zoom gesture, remove accidental stroke
       if (lastSeenPointerCount == 1 && stows.editorFingerDrawing.value) {
-        if (currentTool is Pen) {
-          final item = history.removeAccidentalStroke();
-          if (item != null) undo(item);
-        } else if (currentTool is Eraser) {
-          // The eraser removes strokes instead of adding one, so the
-          // accidental-stroke mechanism doesn't apply: restore whatever
-          // this drag has already erased instead of undoing older history.
-          _cancelAccidentalErasure();
-        }
+        _rejectLastTouchGesture();
       }
       lastSeenPointerCount = details.pointerCount;
       return false;
@@ -602,6 +625,10 @@ class EditorState extends State<Editor> {
   void onDrawStart(ScaleStartDetails details) {
     final page = coreInfo.pages[dragPageIndex!];
     final position = page.renderBox!.globalToLocal(details.focalPoint);
+    _drawPointerKind = currentPointerKind;
+    _lastTouchGestureChange = null;
+    _lastTouchErasureIndices.clear();
+    _redoWasPossibleBeforeTouch = history.canRedo;
     history.canRedo = false;
 
     if (currentTool is Pen) {
@@ -820,7 +847,11 @@ class EditorState extends State<Editor> {
 
         createPage(newStroke.pageIndex);
         page.insertStroke(newStroke);
-        history.recordChange(HistoricAdd(strokes: [newStroke], images: []));
+        final change = HistoricAdd(strokes: [newStroke], images: []);
+        history.recordChange(change);
+        if (_drawPointerKind == PointerDeviceKind.touch) {
+          _lastTouchGestureChange = change;
+        }
       } else if (currentTool is Eraser) {
         final erased = (currentTool as Eraser).onDragEnd();
         if (stylusButtonWasPressed || stows.disableEraserAfterUse.value) {
@@ -829,7 +860,12 @@ class EditorState extends State<Editor> {
           currentTool = _lastNonEraserTool;
         }
         if (erased.isEmpty) return;
-        history.recordChange(HistoricDelete(strokes: erased, images: []));
+        final change = HistoricDelete(strokes: erased, images: []);
+        history.recordChange(change);
+        if (_drawPointerKind == PointerDeviceKind.touch) {
+          _lastTouchGestureChange = change;
+          _lastTouchErasureIndices.addAll(_erasureIndices);
+        }
         _erasureIndices.clear();
       } else if (currentTool is Select) {
         if (moveOffset == .zero) return;
@@ -878,6 +914,8 @@ class EditorState extends State<Editor> {
     _lastSeenPointerCountTimer?.cancel();
     _lastSeenPointerCountTimer = Timer(const Duration(milliseconds: 10), () {
       lastSeenPointerCount = 0;
+      _lastTouchGestureChange = null;
+      _lastTouchErasureIndices.clear();
     });
   }
 

@@ -6,6 +6,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/eraser.dart';
+import 'package:saber/data/tools/pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -66,5 +67,38 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(editor.coreInfo.pages.first.strokes, contains(original));
+
+    // The accidental erasure must not consume the previous drawing's undo.
+    editor.undo();
+    await tester.pump();
+    expect(editor.coreInfo.pages.first.strokes, isEmpty);
+    editor.redo();
+    await tester.pump();
+    expect(editor.coreInfo.pages.first.strokes, contains(original));
+
+    // A pinch that starts with one moving finger must not leave extra ink.
+    editor.currentTool = Pen.currentPen;
+    await tester.pump(const Duration(milliseconds: 30));
+    final touch = await tester.startGesture(
+      start + const Offset(0, 100),
+      pointer: 21,
+      kind: PointerDeviceKind.touch,
+    );
+    await touch.moveBy(const Offset(35, 0));
+    await tester.pump(const Duration(milliseconds: 30));
+    final other = await tester.startGesture(
+      start + const Offset(140, 140),
+      pointer: 22,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    await touch.moveBy(const Offset(-40, -20));
+    await other.moveBy(const Offset(40, 20));
+    await tester.pump(const Duration(milliseconds: 30));
+    await touch.up();
+    await other.up();
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(tester.takeException(), isNull);
+    expect(editor.coreInfo.pages.first.strokes, [original]);
   });
 }
