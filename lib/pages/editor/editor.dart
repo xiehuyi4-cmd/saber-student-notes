@@ -1575,7 +1575,8 @@ class EditorState extends State<Editor> {
   }
 
   Future<void> openStudentReview() async {
-    final page = coreInfo.pages[currentPageIndex];
+    final pageIndex = currentPageIndex;
+    final page = coreInfo.pages[pageIndex];
     final pieces = <String>[];
     final typedText = page.quill.controller.document.toPlainText().trim();
     if (typedText.isNotEmpty) pieces.add(typedText);
@@ -1596,13 +1597,32 @@ class EditorState extends State<Editor> {
         pdfFailed = true;
       }
     }
+    Uint8List? sourceImage;
+    var captureFailed = false;
+    try {
+      final ratio = (1600 / page.size.longestSide).clamp(0.1, 1.0);
+      final image = await EditorExporter.screenshotPage(
+        coreInfo: coreInfo, pageIndex: pageIndex,
+        rasterizeAllStrokes: true, pixelRatio: ratio,
+      );
+      try {
+        sourceImage = (await image.toByteData(format: .png))?.buffer.asUint8List();
+        captureFailed = sourceImage == null;
+      } finally {
+        image.dispose();
+      }
+    } catch (_) {
+      captureFailed = true;
+    }
     if (!mounted) return;
-    final warning = pdfFailed ? '部分 PDF 文字提取失败。' : '';
+    final warning = '${pdfFailed ? '部分 PDF 文字提取失败。' : ''}'
+        '${captureFailed ? '原页截图失败。' : ''}';
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => StudentAiDialog(
         initialText: pieces.join('\n\n'),
+        sourceImage: sourceImage,
         sourceNotice: '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。',
       ),
     );

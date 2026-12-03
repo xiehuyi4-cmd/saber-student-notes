@@ -1,15 +1,19 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/student_ai/study_model_download.dart';
+import 'package:saber/data/student_ai/study_note_save.dart';
 import 'package:saber/data/student_ai/study_prompts.dart';
 
 /// Text-only local study assistant. The original notes are never modified.
 class StudentAiDialog extends StatefulWidget {
-  const new({super.key, this.initialText = '', this.sourceNotice});
+  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage});
   final String initialText;
   final String? sourceNotice;
+  final Uint8List? sourceImage;
   @override
   State<StudentAiDialog> createState() => _StudentAiDialogState();
 }
@@ -150,6 +154,18 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     return result.toString();
   }
 
+  Future<void> saveNote() async {
+    setState(() { loading = true; message = null; });
+    try {
+      final path = await saveStudyNote(input: input.text, result: output.text, sourceImage: widget.sourceImage);
+      if (mounted) setState(() => message = '已保存到笔记：$path');
+    } catch (e) {
+      if (mounted) setState(() => message = '保存失败：$e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
   @override
   void dispose() {
     input.dispose();
@@ -166,6 +182,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       children: [
         const Text('在本机运行 GGUF 模型。请粘贴题目或笔记文字；生成内容需要核对。模型及输入不会由此功能上传。'),
         if (widget.sourceNotice != null) Text(widget.sourceNotice!),
+        if (widget.sourceImage != null) const Text('保存时将同时保留原页截图。'),
         if (!loaded) TextButton(onPressed: loading ? null : chooseModel, child: const Text('选择本地 GGUF 模型')),
         if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐模型（约 1.12 GB）')),
         if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),
@@ -180,8 +197,10 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       TextButton(onPressed: loading ? null : () => Navigator.pop(context), child: const Text('关闭')),
       if (generating) TextButton(onPressed: () { stopRequested = true; model.stop(); }, child: const Text('停止生成')),
       TextButton(onPressed: output.text.isEmpty ? null : () => Clipboard.setData(ClipboardData(text: output.text)), child: const Text('复制')),
+      TextButton(onPressed: loading || output.text.isEmpty ? null : saveNote, child: const Text('保存到笔记')),
       TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.mistakeReview), child: const Text('整理错题')),
       TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.knowledgeSummary), child: const Text('总结知识点')),
     ],
   ));
 }
+
