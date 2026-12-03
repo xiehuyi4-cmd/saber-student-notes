@@ -68,7 +68,7 @@ class SelectionBar extends StatelessWidget {
 }
 
 class _FormulaDialog extends StatefulWidget {
-  const _FormulaDialog({required this.strokes});
+  const new({required this.strokes});
   final List<List<List<double>>> strokes;
   @override
   State<_FormulaDialog> createState() => _FormulaDialogState();
@@ -76,8 +76,8 @@ class _FormulaDialog extends StatefulWidget {
 
 class _FormulaDialogState extends State<_FormulaDialog> {
   static const _channel = MethodChannel('org.saberstudent.notes/formula');
-  bool busy = false;
-  bool installed = false;
+  var busy = false;
+  var installed = false;
   String? error;
   List<String> results = [];
 
