@@ -187,6 +187,9 @@ dev_dependencies:
   sentry_dart_plugin: ^3.1.1
 
 dependency_overrides:
+  # Android 16 KiB page-size alignment for irondash native asset.
+  irondash_engine_context:
+    path: packages/irondash_engine_context
   # Saber PDF/Nextcloud dependencies currently require archive <4.1; the
   # GGUF-only runtime does not use llamadart's LiteRT image embedding path.
   image: 4.10.2

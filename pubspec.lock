@@ -855,12 +855,11 @@ packages:
     source: hosted
     version: "0.20.3"
   irondash_engine_context:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: irondash_engine_context
-      sha256: eccd423b2e6b821338fc3c0bf4d12192cff7a4a3f5c66c6abc704f25aa3886b1
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/irondash_engine_context"
+      relative: true
+    source: path
     version: "0.6.0-dev.0"
   irondash_message_channel:
     dependency: transitive

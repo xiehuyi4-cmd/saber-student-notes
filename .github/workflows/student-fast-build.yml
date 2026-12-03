@@ -33,6 +33,7 @@ jobs:
             ~/.gradle/caches
           key: ${{ runner.os }}-pad-vision-${{ github.run_id }}
           restore-keys: ${{ runner.os }}-pad-vision-
+      # The vendored irondash hook embeds the 16 KiB linker flags.
       - run: flutter pub get --enforce-lockfile
       - name: Build ARM64 release
         env:
