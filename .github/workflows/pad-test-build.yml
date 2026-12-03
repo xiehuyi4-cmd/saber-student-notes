@@ -89,14 +89,17 @@ jobs:
           export READELF_PATH=$(command -v readelf)
           python3 -c 'import glob,os,subprocess; fs=glob.glob("/tmp/student-apk-libs/lib/arm64-v8a/*.so"); assert fs; bad=[]; [(bad.append((f,line)) if int(line.split()[-1],16)<16384 else None) for f in fs for line in subprocess.check_output([os.environ["READELF_PATH"],"-lW",f],text=True).splitlines() if line.strip().startswith("LOAD ")]; print("Checked",len(fs),"libraries; misaligned:",bad); assert not bad'
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: saber-student-pad-arm64-release
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
       - name: Archive exact source revision
+        if: always()
         run: git archive --format=zip --output=student-source.zip HEAD
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: saber-student-source
           path: student-source.zip
