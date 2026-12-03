@@ -13,7 +13,7 @@ import 'package:saber/data/student_ai/vision_model_download.dart';
 
 /// Text-only local study assistant. The original notes are never modified.
 class StudentAiDialog extends StatefulWidget {
-  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.formulaStrokes = const [], this.pageCount = 1, this.capturePage});
+  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.formulaStrokes = const [], this.pageCount = 1, this.capturePage, this.captureDateRange});
   final String initialText;
   final String? sourceNotice;
   final Uint8List? sourceImage;
@@ -21,6 +21,7 @@ class StudentAiDialog extends StatefulWidget {
   final List<List<List<double>>> formulaStrokes;
   final int pageCount;
   final Future<Uint8List> Function(int pageIndex)? capturePage;
+  final Stream<({String reference, Uint8List image})> Function(DateTimeRange range)? captureDateRange;
   @override
   State<StudentAiDialog> createState() => _StudentAiDialogState();
 }
@@ -252,6 +253,51 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     }
   }
 
+  Future<void> recognizeDateRange() async {
+    final capture = widget.captureDateRange;
+    if (capture == null || !model.hasVision) return;
+    final now = DateTime.now();
+    final range = await showDateRangePicker(
+      context: context, firstDate: DateTime(2000), lastDate: now,
+      helpText: '按笔记文件最后修改日期筛选（包含子文件夹）',
+    );
+    if (range == null || !mounted) return;
+    setState(() { loading = true; generating = true; stopRequested = false;
+      message = '按文件最后修改时间读取已保存笔记'; });
+    final pages = <String>[];
+    void appendPages() {
+      if (pages.isEmpty) return;
+      final existing = input.text.trim();
+      input.text = [if (existing.isNotEmpty) existing, '【按文件修改日期识别，请逐页核对】', ...pages].join('\n\n');
+    }
+    try {
+      await for (final page in capture(range)) {
+        if (!mounted || stopRequested) break;
+        setState(() => message = '正在识别 ${page.reference}（已完成 ${pages.length} 页）');
+        final buffer = StringBuffer();
+        await for (final token in model.generate(
+          image: page.image, maxTokens: 500,
+          prompt: '逐行转写图片里的笔记、题目和公式。不要补写看不清的部分；无法辨认的内容标为[待核对]。',
+        ).timeout(const Duration(minutes: 5))) {
+          if (!mounted || stopRequested) break;
+          buffer.write(token);
+        }
+        if (stopRequested || !mounted) break;
+        final text = buffer.toString().trim();
+        pages.add('【${page.reference}】\n${text.isEmpty || hasObviousRecognitionCorruption(text) ? '[识别失败，待核对]' : text}');
+      }
+      if (!mounted) return;
+      appendPages();
+      setState(() => message = stopRequested ? '已停止，保留 ${pages.length} 页。'
+          : pages.isEmpty ? '所选日期没有已保存的笔记。'
+          : '已读取 ${pages.length} 页，请核对后总结。日期为文件最后修改日期。');
+    } catch (e) {
+      if (mounted) { appendPages(); setState(() => message = '读取失败，已保留 ${pages.length} 页：$e'); }
+    } finally {
+      if (mounted) setState(() { loading = false; generating = false; });
+    }
+  }
+
   Future<void> assistFormula() async {
     const channel = MethodChannel('org.saberstudent.notes/formula');
     setState(() { loading = true; message = '正在准备公式辅助识别'; formulaCandidates = []; });
@@ -396,6 +442,10 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
             onPressed: loading ? null : recognizeNotebook,
             child: Text('读取整本笔记（${widget.pageCount} 页，结果需核对）'),
           ),
+        if (widget.captureDateRange != null && model.hasVision) TextButton(
+          onPressed: loading ? null : recognizeDateRange,
+          child: const Text('按文件最后修改日期读取笔记（含子文件夹）'),
+        ),
         if (widget.formulaStrokes.isNotEmpty) ...[
           const Text('若选区仅为一条手写公式，可使用笔迹辅助识别；首次需下载约 35 MB，模型仅供非商业使用。'),
           TextButton(onPressed: loading ? null : assistFormula, child: const Text('提取选区公式候选')),

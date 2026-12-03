@@ -1592,6 +1592,42 @@ class EditorState extends State<Editor> {
     }
   }
 
+  /// Read saved notes whose file modification dates fall in the selected range.
+  /// The range describes files, not the time individual strokes were written.
+  Stream<({String reference, Uint8List image})> captureStudyDateRange(DateTimeRange range) async* {
+    final paths = await FileManager.getAllFiles(includeExtensions: true);
+    final endExclusive = DateTime(range.end.year, range.end.month, range.end.day + 1);
+    for (final path in paths) {
+      final extension = path.endsWith(Editor.extension) ? Editor.extension
+          : path.endsWith(Editor.extensionOldJson) ? Editor.extensionOldJson : null;
+      if (extension == null) continue;
+      final notePath = path.substring(0, path.length - extension.length);
+      if (Editor.isReservedPath(notePath)) continue;
+      if (extension == Editor.extensionOldJson && FileManager.doesFileExist(notePath + Editor.extension)) continue;
+      final modified = FileManager.lastModified(path);
+      if (modified.isBefore(range.start) || !modified.isBefore(endExclusive)) continue;
+      final info = await EditorCoreInfo.loadFromFilePath(notePath);
+      try {
+        for (var index = 0; index < info.pages.length; index++) {
+          final ratio = (1600 / info.pages[index].size.longestSide).clamp(0.1, 2.0);
+          final image = await EditorExporter.screenshotPage(
+            coreInfo: info, pageIndex: index, rasterizeAllStrokes: true, pixelRatio: ratio,
+          );
+          try {
+            final bytes = await image.toByteData(format: .png);
+            if (bytes == null) throw StateError('页面截图编码失败：$notePath');
+            yield (reference: '$notePath · 第 ${index + 1} 页',
+              image: bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        }
+      } finally {
+        info.dispose();
+      }
+    }
+  }
+
   Future<void> openStudentReview() async {
     final pageIndex = currentPageIndex;
     final page = coreInfo.pages[pageIndex];
@@ -1653,6 +1689,7 @@ class EditorState extends State<Editor> {
         sourceReference: '${coreInfo.fileName} · 第 ${pageIndex + 1} 页',
         pageCount: coreInfo.pages.length,
         capturePage: (index) => captureStudyPage(index),
+        captureDateRange: captureStudyDateRange,
         formulaStrokes: selectedStrokes,
         sourceNotice: wholePage
             ? '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。'
