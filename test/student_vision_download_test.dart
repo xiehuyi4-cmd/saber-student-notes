@@ -40,4 +40,22 @@ void main() {
     ), throwsFormatException);
     expect(await target.readAsString(), 'previous');
   });
+
+  test('restarts safely when the server ignores the range header', () async {
+    final dir = await Directory.systemTemp.createTemp('vision-restart-');
+    addTearDown(() => dir.delete(recursive: true));
+    final target = File('${dir.path}/model.gguf');
+    final bytes = utf8.encode('complete-model');
+    await File('${target.path}.part').writeAsString('old');
+    final client = MockClient((request) async {
+      expect(request.headers['Range'], 'bytes=3-');
+      return http.Response.bytes(bytes, 200);
+    });
+    addTearDown(client.close);
+    await VisionModelDownload.downloadOne(
+      client: client, target: target, url: Uri.parse('https://example.org/model'),
+      size: bytes.length, hash: sha256.convert(bytes).toString(), onBytes: (_) {},
+    );
+    expect(await target.readAsBytes(), bytes);
+  });
 }

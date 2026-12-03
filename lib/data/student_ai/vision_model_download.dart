@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/student_ai/resumable_model_file.dart';
 import 'package:saber/data/student_ai/study_model_download.dart';
 
 /// Official Qwen3-VL-2B GGUF and its matched projector; both are Apache-2.0.
@@ -81,49 +82,12 @@ class VisionModelDownload {
     }
   }
 
-  /// Download one verified file, retaining a partial file after interruption.
+  /// Exposed for retry and integrity regression tests.
   static Future<void> downloadOne({
     required http.Client client, required File target, required Uri url,
     required int size, required String hash, required void Function(int) onBytes,
-  }) async {
-    final partial = File('${target.path}.part');
-    var existing = partial.existsSync() ? partial.lengthSync() : 0;
-    final complete = existing == size &&
-        await StudyModelDownload.verified(partial, expectedSize: size, expectedHash: hash);
-    if (!complete) {
-      if (existing >= size) existing = 0;
-      final request = http.Request('GET', url);
-      if (existing > 0) request.headers['Range'] = 'bytes=$existing-';
-      final response = await client.send(request).timeout(const Duration(seconds: 45));
-      if (response.statusCode == 200) {
-        existing = 0;
-      } else if (response.statusCode != 206 ||
-          !(response.headers['content-range'] ?? '').startsWith('bytes $existing-')) {
-        throw HttpException('模型下载服务器返回 HTTP ${response.statusCode}');
-      }
-      final output = partial.openWrite(mode: existing == 0 ? FileMode.write : FileMode.append);
-      var received = existing;
-      var lastPercent = -1;
-      try {
-        await output.addStream(response.stream.timeout(const Duration(minutes: 2)).map((chunk) {
-          received += chunk.length;
-          if (received > size) throw const FormatException('模型文件大小异常');
-          final percent = received * 100 ~/ size;
-          if (percent != lastPercent) { lastPercent = percent; onBytes(received); }
-          return chunk;
-        }));
-      } finally {
-        await output.close();
-      }
-      if (!await StudyModelDownload.verified(partial, expectedSize: size, expectedHash: hash)) {
-        throw const FormatException('模型完整性校验失败，下次重试将重新下载');
-      }
-    }
-    if (target.existsSync()) await target.delete();
-    await partial.rename(target.path);
-    final oldMarker = File('${partial.path}.verified');
-    final newMarker = File('${target.path}.verified');
-    if (newMarker.existsSync()) await newMarker.delete();
-    if (oldMarker.existsSync()) await oldMarker.rename(newMarker.path);
-  }
+  }) => downloadModelFile(
+    client: client, target: target, url: url, size: size, onBytes: onBytes,
+    verify: (file) => StudyModelDownload.verified(file, expectedSize: size, expectedHash: hash),
+  );
 }

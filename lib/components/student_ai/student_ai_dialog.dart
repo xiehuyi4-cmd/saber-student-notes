@@ -32,6 +32,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   var downloaded = false;
   var stopRequested = false;
   var visionDownloading = false;
+  var textDownloading = false;
   double? downloadProgress;
   String? message;
   List<String> formulaCandidates = [];
@@ -110,19 +111,19 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   }
 
   Future<void> downloadModel() async {
-    setState(() { loading = true; loaded = false; message = null; downloadProgress = 0; });
+    setState(() { loading = true; loaded = false; textDownloading = true; message = null; downloadProgress = 0; });
     try {
       final path = await StudyModelDownload.download((value) {
         if (mounted) setState(() => downloadProgress = value);
       });
-      if (mounted) setState(() => message = '下载完成，正在加载模型');
+      if (mounted) setState(() { textDownloading = false; message = '模型已准备，正在加载'; });
       await model.loadModel(modelPath: path);
       await visionDownload.setPreferred('text');
       if (mounted) setState(() => loaded = true);
     } catch (e) {
       if (mounted) setState(() => message = '下载或加载失败：$e');
     } finally {
-      if (mounted) setState(() { loading = false; downloadProgress = null; });
+      if (mounted) setState(() { loading = false; textDownloading = false; downloadProgress = null; });
     }
   }
 
@@ -319,6 +320,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
           ),
         ],
         if (visionDownloading) TextButton(onPressed: visionDownload.cancel, child: const Text('暂停下载')),
+        if (textDownloading) TextButton(onPressed: StudyModelDownload.cancel, child: const Text('暂停文字模型下载')),
         TextButton(onPressed: loading ? null : chooseModel, child: Text(loaded ? '更换本地文字模型' : '选择本地 GGUF 模型')),
         if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐模型（约 1.12 GB）')),
         if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),

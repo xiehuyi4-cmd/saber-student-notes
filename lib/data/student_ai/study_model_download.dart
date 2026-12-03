@@ -1,13 +1,17 @@
 import 'dart:io';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/student_ai/resumable_model_file.dart';
 
 /// Optional official Qwen2.5 1.5B Q4 model, kept separately from the app.
 class StudyModelDownload {
   static const size = 1117320736;
   static const hash = '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e';
   static final uri = Uri.parse('https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf');
+  static http.Client? _client;
+  static void cancel() => _client?.close();
 
   static Future<bool> isDownloaded() async {
     final dir = await getApplicationSupportDirectory();
@@ -42,35 +46,25 @@ class StudyModelDownload {
     final target = File('${dir.path}/qwen2.5-1.5b-instruct-q4_k_m.gguf');
     if (await verified(target)) return target.path;
     final temp = File('${target.path}.part');
-    final client = http.Client();
-    try {
-      final response = await client.send(http.Request('GET', uri)).timeout(const Duration(seconds: 30));
-      if (response.statusCode != 200) throw HttpException('HTTP ${response.statusCode}');
-      final output = temp.openWrite();
-      var received = 0;
-      var lastPercent = -1;
-      try {
-        await output.addStream(response.stream.timeout(const Duration(minutes: 2)).map((chunk) {
-          received += chunk.length;
-          if (received > size) throw const FormatException('模型文件大小异常');
-          final percent = received * 100 ~/ size;
-          if (percent != lastPercent) {
-            lastPercent = percent;
-            progress(received / size);
-          }
-          return chunk;
-        }));
-      } finally {
-        await output.close();
+    final partialLength = temp.existsSync() ? temp.lengthSync() : 0;
+    final partialVerified = partialLength == size && await verified(temp);
+    final remaining = partialVerified ? 0 : (partialLength < size ? size - partialLength : size);
+    if (remaining > 0 && Platform.isAndroid) {
+      const channel = MethodChannel('org.saberstudent.notes/storage');
+      final free = await channel.invokeMethod<int>('availableBytes');
+      if (free != null && free < remaining + 200 * 1024 * 1024) {
+        throw const FileSystemException('存储空间不足：请先释放足够空间再下载文字模型');
       }
-      if (!await _valid(temp)) throw const FormatException('模型完整性校验失败');
-      if (target.existsSync()) await target.delete();
-      await temp.rename(target.path);
-      if (!await verified(target)) throw const FormatException('模型校验标记保存失败');
+    }
+    final client = http.Client();
+    _client = client;
+    try {
+      await downloadModelFile(client: client, target: target, url: uri, size: size,
+        verify: verified, onBytes: (count) => progress(count / size));
       return target.path;
     } finally {
+      _client = null;
       client.close();
-      if (temp.existsSync()) await temp.delete();
     }
   }
 
