@@ -30,7 +30,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.5.0'
-          cache-read-only: false
+          cache-disabled: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: ${{ runner.os }}-saber-gradle-${{ github.run_id }}
       - run: flutter pub get --enforce-lockfile
       - name: Download Android compile dependencies
         shell: bash
@@ -58,7 +62,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.5.0'
-          cache-read-only: false
+          cache-disabled: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: ${{ runner.os }}-saber-gradle-${{ github.run_id }}
       - run: flutter pub get --enforce-lockfile
       - name: Compile Android and test formula preprocessing
         shell: bash
