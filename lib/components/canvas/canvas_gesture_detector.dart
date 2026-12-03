@@ -26,6 +26,7 @@ class CanvasGestureDetector extends StatefulWidget {
     required this.onDrawUpdate,
     required this.onDrawEnd,
     required this.updatePointerData,
+    required this.onContactCountChanged,
     required this.onHovering,
     required this.onHoveringEnd,
     required this.onStylusButtonChanged,
@@ -52,6 +53,7 @@ class CanvasGestureDetector extends StatefulWidget {
   /// The [pressure] value is normalized into a range of 0 to 1.
   final void Function(PointerDeviceKind kind, double? pressure)
   updatePointerData;
+  final ValueChanged<int> onContactCountChanged;
   final VoidCallback onHovering;
   final VoidCallback onHoveringEnd;
   final ValueChanged<bool> onStylusButtonChanged;
@@ -144,6 +146,7 @@ class CanvasGestureDetector extends StatefulWidget {
 }
 
 class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
+  final Set<int> _activeContacts = {};
   late var containerBounds = const BoxConstraints();
 
   /// If zooming is locked, this is the zoom level.
@@ -407,6 +410,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   }
 
   void _listenerPointerEvent(PointerEvent event) {
+    if (event is PointerDownEvent && _activeContacts.add(event.pointer)) {
+      widget.onContactCountChanged(_activeContacts.length);
+    }
     final isStylus =
         event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus;
@@ -465,6 +471,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   }
 
   void _listenerPointerUpEvent(PointerEvent event) {
+    if (_activeContacts.remove(event.pointer)) {
+      widget.onContactCountChanged(_activeContacts.length);
+    }
     widget.updatePointerData(event.kind, null);
     if (stylusButtonWasPressed) {
       stylusButtonWasPressed = false;
@@ -482,6 +491,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
           onPointerDown: _listenerPointerEvent,
           onPointerMove: _listenerPointerEvent,
           onPointerUp: _listenerPointerUpEvent,
+          onPointerCancel: _listenerPointerUpEvent,
           onPointerHover: _listenerPointerHoverEvent,
           child: GestureDetector(
             child: LayoutBuilder(

@@ -167,6 +167,7 @@ class EditorState extends State<Editor> {
 
   // used to prevent accidentally drawing when pinch zooming
   var lastSeenPointerCount = 0;
+  var _activeContactCount = 0;
   Timer? _lastSeenPointerCountTimer;
 
   ValueNotifier<QuillStruct?> quillFocus = ValueNotifier(null);
@@ -913,7 +914,19 @@ class EditorState extends State<Editor> {
   }
 
   void onInteractionEnd(ScaleEndDetails details) {
-    // reset after 1ms to keep track of the same gesture only
+    if (_activeContactCount == 0) _scheduleGestureReset();
+  }
+
+  void onContactCountChanged(int count) {
+    _activeContactCount = count;
+    if (count == 0) {
+      _scheduleGestureReset();
+    } else {
+      _lastSeenPointerCountTimer?.cancel();
+    }
+  }
+
+  void _scheduleGestureReset() {
     _lastSeenPointerCountTimer?.cancel();
     _lastSeenPointerCountTimer = Timer(const Duration(milliseconds: 10), () {
       lastSeenPointerCount = 0;
@@ -1573,6 +1586,7 @@ class EditorState extends State<Editor> {
       filePath: coreInfo.filePath,
       isDrawGesture: isDrawGesture,
       onInteractionEnd: onInteractionEnd,
+      onContactCountChanged: onContactCountChanged,
       onDrawStart: onDrawStart,
       onDrawUpdate: onDrawUpdate,
       onDrawEnd: onDrawEnd,
