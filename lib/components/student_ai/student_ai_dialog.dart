@@ -84,6 +84,9 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     try {
       final prompt = makeStudyPrompt(task, input.text);
       setState(() { loading = true; generating = true; message = null; output.clear(); });
+      // Each study task has its own source. Do not let a previous question
+      // remain in the native KV cache and influence this answer.
+      await model.clearContext();
       await for (final token in model.generateChat(
         messages: [ChatMessage(role: 'user', content: prompt)],
         template: 'chatml', maxTokens: 700, temperature: 0.2,
