@@ -1,0 +1,24 @@
+name: Resolve student app dependencies
+on:
+  push:
+    branches: [codex/vision-note-149]
+    paths: [.github/workflows/student-lock-refresh.yml, pubspec.yaml]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - run: flutter pub get
+      - uses: actions/upload-artifact@v4
+        with:
+          name: student-resolved-lock
+          path: pubspec.lock
+          if-no-files-found: error
+          retention-days: 3

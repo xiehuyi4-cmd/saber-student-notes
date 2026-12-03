@@ -5,9 +5,10 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 class StudyRegionSelection {
-  const new(this.bytes, {required this.wholePage});
+  const new(this.bytes, {required this.wholePage, required this.pageFraction});
   final Uint8List bytes;
   final bool wholePage;
+  final Rect pageFraction;
 }
 
 /// Lets the user choose a rectangular part of a page rendered without UI.
@@ -69,6 +70,7 @@ class _StudyRegionDialogState extends State<StudyRegionDialog> {
           if (data == null) throw StateError('截图编码失败');
           if (mounted) Navigator.pop(context, StudyRegionSelection(
             data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), wholePage: false,
+            pageFraction: Rect.fromLTRB(rect.left / size.width, rect.top / size.height, rect.right / size.width, rect.bottom / size.height),
           ));
         } finally {
           cropped.dispose();
@@ -122,7 +124,7 @@ class _StudyRegionDialogState extends State<StudyRegionDialog> {
     ),
     actions: [
       TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('取消')),
-      TextButton(onPressed: busy ? null : () => Navigator.pop(context, StudyRegionSelection(widget.png, wholePage: true)), child: const Text('使用整页')),
+      TextButton(onPressed: busy ? null : () => Navigator.pop(context, StudyRegionSelection(widget.png, wholePage: true, pageFraction: const Rect.fromLTWH(0, 0, 1, 1))), child: const Text('使用整页')),
       TextButton(onPressed: busy || start == null || end == null ? null : crop, child: const Text('使用选区')),
     ],
   );

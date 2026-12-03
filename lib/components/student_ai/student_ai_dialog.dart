@@ -1,17 +1,19 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/student_ai/study_engine.dart';
 import 'package:saber/data/student_ai/study_model_download.dart';
 import 'package:saber/data/student_ai/study_note_save.dart';
 import 'package:saber/data/student_ai/study_prompts.dart';
+import 'package:saber/data/student_ai/vision_model_download.dart';
 
 /// Text-only local study assistant. The original notes are never modified.
 class StudentAiDialog extends StatefulWidget {
-  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage});
+  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.formulaStrokes = const []});
   final String initialText;
   final String? sourceNotice;
   final Uint8List? sourceImage;
+  final List<List<List<double>>> formulaStrokes;
   @override
   State<StudentAiDialog> createState() => _StudentAiDialogState();
 }
@@ -19,14 +21,17 @@ class StudentAiDialog extends StatefulWidget {
 class _StudentAiDialogState extends State<StudentAiDialog> {
   final input = TextEditingController();
   final output = TextEditingController();
-  final model = LlamaController();
+  final model = StudyEngine();
+  final visionDownload = VisionModelDownload();
   var loading = true;
   var loaded = false;
   var generating = false;
   var downloaded = false;
   var stopRequested = false;
+  var visionDownloading = false;
   double? downloadProgress;
   String? message;
+  List<String> formulaCandidates = [];
 
   @override
   void initState() {
@@ -37,6 +42,14 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
 
   Future<void> restoreModel() async {
     try {
+      final vision = await visionDownload.cached();
+      if (!mounted) return;
+      if (vision != null) {
+        setState(() => message = '已下载图文模型，正在加载…');
+        await model.loadModel(modelPath: vision.model, projectorPath: vision.projector);
+        if (mounted) setState(() { loaded = true; message = null; });
+        return;
+      }
       final available = await StudyModelDownload.isDownloaded();
       if (!mounted) return;
       setState(() {
@@ -46,7 +59,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       if (available) {
         final path = await StudyModelDownload.download((_) {});
         if (!mounted) return;
-        await model.loadModel(modelPath: path, threads: 4, contextSize: 2048, gpuLayers: 0);
+        await model.loadModel(modelPath: path);
         if (mounted) setState(() { loaded = true; message = null; });
       }
     } catch (e) {
@@ -61,7 +74,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['gguf']);
       if (file?.path == null || !mounted) return;
       setState(() { loading = true; message = null; });
-      await model.loadModel(modelPath: file!.path!, threads: 4, contextSize: 2048, gpuLayers: 0);
+      await model.loadModel(modelPath: file!.path!);
       if (mounted) setState(() => loaded = true);
     } catch (e) {
       if (mounted) setState(() => message = '模型加载失败：$e');
@@ -77,12 +90,82 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (mounted) setState(() => downloadProgress = value);
       });
       if (mounted) setState(() => message = '下载完成，正在加载模型');
-      await model.loadModel(modelPath: path, threads: 4, contextSize: 2048, gpuLayers: 0);
+      await model.loadModel(modelPath: path);
       if (mounted) setState(() => loaded = true);
     } catch (e) {
       if (mounted) setState(() => message = '下载或加载失败：$e');
     } finally {
       if (mounted) setState(() { loading = false; downloadProgress = null; });
+    }
+  }
+
+  Future<void> loadVision() async {
+    setState(() { loading = true; loaded = false; visionDownloading = true; downloadProgress = 0; message = '正在准备图文模型'; });
+    try {
+      final files = await visionDownload.download((value) {
+        if (mounted) setState(() => downloadProgress = value);
+      });
+      if (mounted) setState(() { visionDownloading = false; downloadProgress = null; message = '正在加载图文模型'; });
+      await model.loadModel(modelPath: files.model, projectorPath: files.projector);
+      if (mounted) setState(() { loaded = true; message = null; });
+    } catch (e) {
+      if (mounted) setState(() => message = '图文模型准备失败：$e');
+    } finally {
+      if (mounted) setState(() { loading = false; visionDownloading = false; downloadProgress = null; });
+    }
+  }
+
+  Future<void> recognizePageImage() async {
+    final image = widget.sourceImage;
+    if (image == null || !model.hasVision) return;
+    setState(() { loading = true; generating = true; stopRequested = false; message = '正在识别图片，请稍候'; });
+    try {
+      final buffer = StringBuffer();
+      const prompt = '逐行转写图片中可见的题目、手写内容和公式。不要解题，不要补写看不清的内容，'
+          '无法辨认的字符标为[待核对]。保留数字、单位和数学符号。';
+      await for (final token in model.generate(prompt: prompt, maxTokens: 700, image: image)
+          .timeout(const Duration(minutes: 5))) {
+        if (!mounted || stopRequested) break;
+        buffer.write(token);
+      }
+      if (!mounted) return;
+      final recognized = buffer.toString().trim();
+      if (stopRequested) {
+        setState(() => message = '已停止识别');
+      } else if (recognized.isEmpty || recognized.contains('\uFFFD')) {
+        setState(() => message = '识别结果不完整，请重新框选或手动填写。');
+      } else {
+        input.text = recognized;
+        setState(() => message = '识别完成，请对照原图核对并修改文字后再整理。');
+      }
+    } catch (e) {
+      if (mounted) setState(() => message = '识别失败：$e');
+    } finally {
+      if (mounted) setState(() { loading = false; generating = false; });
+    }
+  }
+
+  Future<void> assistFormula() async {
+    const channel = MethodChannel('org.saberstudent.notes/formula');
+    setState(() { loading = true; message = '正在准备公式辅助识别'; formulaCandidates = []; });
+    try {
+      if (!(await channel.invokeMethod<bool>('available') ?? false)) {
+        if (mounted) setState(() => message = '正在下载公式辅助模型（约 35 MB，非商业许可）');
+        final success = await channel.invokeMethod<bool>('download') ?? false;
+        if (!success) throw StateError('模型下载未完成');
+      }
+      if (mounted) setState(() => message = '正在识别所选笔迹');
+      final raw = await channel.invokeListMethod<String>('recognize', {'strokes': widget.formulaStrokes}) ?? [];
+      final candidates = raw.where((s) => s.trim().isNotEmpty && s.length <= 300 &&
+          !s.contains('\uFFFD') && !RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]').hasMatch(s)).toList();
+      if (mounted) setState(() {
+        formulaCandidates = candidates;
+        message = candidates.isEmpty ? '未得到可用候选，请重新框选单个公式或手动填写。' : '请选择并核对候选公式；结果不会自动写入。';
+      });
+    } catch (e) {
+      if (mounted) setState(() => message = '公式辅助识别失败：$e');
+    } finally {
+      if (mounted) setState(() => loading = false);
     }
   }
 
@@ -138,12 +221,10 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
 
   Future<String> generate(StudyTask task, String source, {required int maxTokens, bool showTokens = false}) async {
     final prompt = makeStudyPrompt(task, source);
-    await model.clearContext();
     if (stopRequested) return '';
     final result = StringBuffer();
-    await for (final token in model.generateChat(
-      messages: [ChatMessage(role: 'user', content: prompt)],
-      template: 'chatml', maxTokens: maxTokens, temperature: 0.2,
+    await for (final token in model.generate(
+      prompt: prompt, maxTokens: maxTokens,
     ).timeout(const Duration(minutes: 3))) {
       if (!mounted || stopRequested) break;
       result.write(token);
@@ -168,6 +249,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   void dispose() {
     input.dispose();
     output.dispose();
+    visionDownload.cancel();
     model.dispose();
     super.dispose();
   }
@@ -180,7 +262,30 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       children: [
         const Text('在本机运行 GGUF 模型。请粘贴题目或笔记文字；生成内容需要核对。模型及输入不会由此功能上传。'),
         if (widget.sourceNotice != null) Text(widget.sourceNotice!),
-        if (widget.sourceImage != null) const Text('保存时将同时保留原页截图。'),
+        if (widget.sourceImage != null) ...[
+          const Text('请对照图片核对识别文字；保存时会保留该图片。'),
+          Image.memory(widget.sourceImage!, height: 150, fit: BoxFit.contain),
+        ],
+        if (widget.sourceImage != null) TextButton(
+          onPressed: loading || model.hasVision ? null : loadVision,
+          child: const Text('下载并加载图文模型（约 1.55 GB）'),
+        ),
+        if (widget.sourceImage != null && model.hasVision) TextButton(
+          onPressed: loading ? null : recognizePageImage,
+          child: const Text('识别选区文字和公式'),
+        ),
+        if (widget.formulaStrokes.isNotEmpty) ...[
+          const Text('若选区仅为一条手写公式，可使用笔迹辅助识别；首次需下载约 35 MB，模型仅供非商业使用。'),
+          TextButton(onPressed: loading ? null : assistFormula, child: const Text('提取选区公式候选')),
+          for (final candidate in formulaCandidates) TextButton(
+            onPressed: loading ? null : () {
+              input.text = '${input.text}\n$candidate'.trim();
+              setState(() => message = '候选已加入，请核对公式。');
+            },
+            child: Text(candidate),
+          ),
+        ],
+        if (visionDownloading) TextButton(onPressed: visionDownload.cancel, child: const Text('暂停下载')),
         if (!loaded) TextButton(onPressed: loading ? null : chooseModel, child: const Text('选择本地 GGUF 模型')),
         if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐模型（约 1.12 GB）')),
         if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),

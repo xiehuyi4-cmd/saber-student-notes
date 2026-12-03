@@ -1,0 +1,4 @@
+llamadart 0.24.0, copyright Jhin Lee, MIT: https://github.com/leehack/llamadart
+GGUF runtime uses llama.cpp, MIT: https://github.com/ggml-org/llama.cpp
+Qwen3-VL-2B-Instruct and its GGUF model/projector: Apache License 2.0, https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF
+The optional formula model has separate CC BY-NC-SA 4.0 terms; see ../formula-model/.

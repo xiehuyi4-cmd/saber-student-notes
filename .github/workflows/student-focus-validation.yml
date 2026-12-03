@@ -20,8 +20,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libgtk-3-dev libx11-dev pkg-config libsecret-1-dev
       - run: flutter pub get --enforce-lockfile
-      - name: Test JNI UTF-8 stream handling
-        run: python3 patches/student-llama/test_utf8.py
       - run: flutter analyze
       - name: Exercise eraser, pinch and existing eraser tests
         shell: bash

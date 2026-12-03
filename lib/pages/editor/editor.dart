@@ -1618,6 +1618,7 @@ class EditorState extends State<Editor> {
     }
     if (!mounted) return;
     var wholePage = true;
+    var selectedStrokes = <List<List<double>>>[];
     if (sourceImage != null) {
       final selected = await showDialog<StudyRegionSelection>(
         context: context, barrierDismissible: false,
@@ -1626,6 +1627,18 @@ class EditorState extends State<Editor> {
       if (!mounted || selected == null) return;
       sourceImage = selected.bytes;
       wholePage = selected.wholePage;
+      if (!wholePage) {
+        final fraction = selected.pageFraction;
+        final bounds = Rect.fromLTRB(
+          fraction.left * page.size.width, fraction.top * page.size.height,
+          fraction.right * page.size.width, fraction.bottom * page.size.height,
+        );
+        selectedStrokes = page.strokes.map((s) => s.recognitionPoints).where((points) {
+          if (points.isEmpty) return false;
+          final inside = points.where((p) => bounds.contains(Offset(p[0], p[1]))).length;
+          return inside / points.length >= 0.7;
+        }).toList();
+      }
     }
     final warning = '${pdfFailed ? '部分 PDF 文字提取失败。' : ''}'
         '${captureFailed ? '原页截图失败。' : ''}';
@@ -1635,6 +1648,7 @@ class EditorState extends State<Editor> {
       builder: (_) => StudentAiDialog(
         initialText: wholePage ? pieces.join('\n\n') : '',
         sourceImage: sourceImage,
+        formulaStrokes: selectedStrokes,
         sourceNotice: wholePage
             ? '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。'
             : '已保存选区图片；请确认并填写选区中的文字。',

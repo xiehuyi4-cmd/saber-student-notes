@@ -30,19 +30,15 @@ jobs:
         with:
           path: |
             ~/.gradle/caches
-            ~/.pub-cache/hosted/pub.dev/llama_flutter_android-0.2.6/android/.cxx
-            build/llama_flutter_android
-          key: ${{ runner.os }}-pad-utf8-${{ hashFiles('patches/student-llama/jni_wrapper.cpp') }}-${{ github.run_id }}
-          restore-keys: ${{ runner.os }}-pad-utf8-${{ hashFiles('patches/student-llama/jni_wrapper.cpp') }}-
+          key: ${{ runner.os }}-pad-vision-${{ github.run_id }}
+          restore-keys: ${{ runner.os }}-pad-vision-
       - run: flutter pub get --enforce-lockfile
-      - run: python3 patches/student-llama/apply_patch.py
       - name: Prepare Gradle dependencies
         shell: bash
         run: |
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
           cd android
           gradle :app:dependencies --configuration releaseCompileClasspath --no-daemon
-          gradle :llama_flutter_android:externalNativeBuildRelease --no-daemon --max-workers=2 --no-watch-fs
   build:
     needs: prepare
     runs-on: ubuntu-latest
@@ -68,12 +64,9 @@ jobs:
         with:
           path: |
             ~/.gradle/caches
-            ~/.pub-cache/hosted/pub.dev/llama_flutter_android-0.2.6/android/.cxx
-            build/llama_flutter_android
-          key: ${{ runner.os }}-pad-utf8-${{ hashFiles('patches/student-llama/jni_wrapper.cpp') }}-${{ github.run_id }}
-          restore-keys: ${{ runner.os }}-pad-utf8-${{ hashFiles('patches/student-llama/jni_wrapper.cpp') }}-
+          key: ${{ runner.os }}-pad-vision-${{ github.run_id }}
+          restore-keys: ${{ runner.os }}-pad-vision-
       - run: flutter pub get --enforce-lockfile
-      - run: python3 patches/student-llama/apply_patch.py
       - name: Build ARM64 release
         run: |
           free -h
