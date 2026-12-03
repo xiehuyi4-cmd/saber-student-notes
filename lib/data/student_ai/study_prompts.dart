@@ -2,6 +2,18 @@
 /// inference and never send notes to a remote service.
 enum StudyTask { mistakeReview, knowledgeSummary }
 
+/// Split on Unicode scalar boundaries so a surrogate pair is never torn apart.
+List<String> splitStudySource(String text, {int maxRunes = 400}) {
+  if (maxRunes <= 0) throw ArgumentError.value(maxRunes, 'maxRunes');
+  final runes = text.trim().runes.toList();
+  final chunks = <String>[];
+  for (var start = 0; start < runes.length; start += maxRunes) {
+    final end = (start + maxRunes).clamp(0, runes.length);
+    chunks.add(String.fromCharCodes(runes.sublist(start, end)));
+  }
+  return chunks;
+}
+
 String makeStudyPrompt(StudyTask task, String source) {
   final text = source.trim();
   if (text.isEmpty) throw ArgumentError('Source text must not be empty');

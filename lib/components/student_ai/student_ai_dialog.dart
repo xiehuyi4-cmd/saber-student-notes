@@ -22,6 +22,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   var loaded = false;
   var generating = false;
   var downloaded = false;
+  var stopRequested = false;
   double? downloadProgress;
   String? message;
 
@@ -85,24 +86,68 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
 
   Future<void> run(StudyTask task) async {
     try {
-      final prompt = makeStudyPrompt(task, input.text);
+      final source = input.text.trim();
+      if (source.isEmpty) throw ArgumentError('请先输入或读取学习资料');
       setState(() { loading = true; generating = true; message = null; output.clear(); });
-      // Each study task has its own source. Do not let a previous question
-      // remain in the native KV cache and influence this answer.
-      await model.clearContext();
-      await for (final token in model.generateChat(
-        messages: [ChatMessage(role: 'user', content: prompt)],
-        template: 'chatml', maxTokens: 700, temperature: 0.2,
-      ).timeout(const Duration(minutes: 3))) {
-        if (!mounted) break;
-        output.text += token;
+      stopRequested = false;
+      final chunks = splitStudySource(source);
+      if (task != StudyTask.knowledgeSummary || chunks.length <= 1) {
+        if (source.runes.length > 400) {
+          throw ArgumentError('错题材料过长，请只保留一道题及相关条件');
+        }
+        await generate(task, source, maxTokens: 700, showTokens: true);
+      } else {
+        var summaries = <String>[];
+        for (var i = 0; i < chunks.length && !stopRequested; i++) {
+          if (mounted) setState(() => message = '正在整理第 ${i + 1}/${chunks.length} 段');
+          final part = await generate(task, chunks[i], maxTokens: 160);
+          if (part.trim().isEmpty && !stopRequested) throw StateError('模型未返回第 ${i + 1} 段结果');
+          if (part.trim().isNotEmpty) summaries.add(part.trim());
+        }
+        if (stopRequested) {
+          if (mounted) setState(() => message = '已停止');
+          return;
+        }
+        // Keep partial summaries if a reduction would not reduce the number
+        // of chunks; never loop forever or silently drop source material.
+        while (summaries.length > 1 && !stopRequested) {
+          final groups = splitStudySource(summaries.join('\n\n'), maxRunes: 900);
+          if (groups.length >= summaries.length) break;
+          final reduced = <String>[];
+          for (var i = 0; i < groups.length && !stopRequested; i++) {
+            if (mounted) setState(() => message = '正在合并第 ${i + 1}/${groups.length} 组要点');
+            final part = await generate(task, groups[i], maxTokens: 250);
+            if (part.trim().isEmpty && !stopRequested) throw StateError('模型未返回合并结果');
+            if (part.trim().isNotEmpty) reduced.add(part.trim());
+          }
+          if (reduced.isEmpty) break;
+          summaries = reduced;
+        }
+        if (!stopRequested) output.text = summaries.join('\n\n');
       }
+      if (mounted) setState(() => message = stopRequested ? '已停止' : null);
     } catch (e) {
       await model.stop();
       if (mounted) setState(() => message = '生成失败：$e');
     } finally {
       if (mounted) setState(() { loading = false; generating = false; });
     }
+  }
+
+  Future<String> generate(StudyTask task, String source, {required int maxTokens, bool showTokens = false}) async {
+    final prompt = makeStudyPrompt(task, source);
+    await model.clearContext();
+    if (stopRequested) return '';
+    final result = StringBuffer();
+    await for (final token in model.generateChat(
+      messages: [ChatMessage(role: 'user', content: prompt)],
+      template: 'chatml', maxTokens: maxTokens, temperature: 0.2,
+    ).timeout(const Duration(minutes: 3))) {
+      if (!mounted || stopRequested) break;
+      result.write(token);
+      if (showTokens) output.text += token;
+    }
+    return result.toString();
   }
 
   @override
@@ -133,7 +178,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     ))),
     actions: [
       TextButton(onPressed: loading ? null : () => Navigator.pop(context), child: const Text('关闭')),
-      if (generating) TextButton(onPressed: () => model.stop(), child: const Text('停止生成')),
+      if (generating) TextButton(onPressed: () { stopRequested = true; model.stop(); }, child: const Text('停止生成')),
       TextButton(onPressed: output.text.isEmpty ? null : () => Clipboard.setData(ClipboardData(text: output.text)), child: const Text('复制')),
       TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.mistakeReview), child: const Text('整理错题')),
       TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.knowledgeSummary), child: const Text('总结知识点')),
