@@ -16,15 +16,16 @@ class VisionModelDownload {
 
   void cancel() => _client?.close();
 
-  Future<bool> preferVision() async {
+  Future<String> preferred() async {
     final dir = await getApplicationSupportDirectory();
     final file = File('${dir.path}/student-model-choice');
-    return !file.existsSync() || (await file.readAsString()) != 'text';
+    return file.existsSync() ? await file.readAsString() : 'vision';
   }
 
-  Future<void> setPreferred({required bool vision}) async {
+  Future<void> setPreferred(String value) async {
+    if (!const {'vision', 'text', 'custom'}.contains(value)) throw ArgumentError.value(value);
     final dir = await getApplicationSupportDirectory();
-    await File('${dir.path}/student-model-choice').writeAsString(vision ? 'vision' : 'text', flush: true);
+    await File('${dir.path}/student-model-choice').writeAsString(value, flush: true);
   }
 
   Future<({String model, String projector})?> cached() async {

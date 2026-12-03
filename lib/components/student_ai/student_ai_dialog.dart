@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
 import 'package:saber/data/student_ai/recognition_quality.dart';
+import 'package:saber/data/student_ai/study_custom_model.dart';
 import 'package:saber/data/student_ai/study_engine.dart';
 import 'package:saber/data/student_ai/study_model_download.dart';
 import 'package:saber/data/student_ai/study_note_save.dart';
@@ -44,7 +45,17 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
 
   Future<void> restoreModel() async {
     try {
-      final vision = await visionDownload.preferVision() ? await visionDownload.cached() : null;
+      final preferred = await visionDownload.preferred();
+      if (preferred == 'custom') {
+        final custom = await StudyCustomModel.savedPath();
+        if (!mounted) return;
+        if (custom == null) throw StateError('已保存的本地模型不存在，请重新选择');
+        setState(() => message = '正在加载已保存的本地模型');
+        await model.loadModel(modelPath: custom);
+        if (mounted) setState(() { loaded = true; message = null; });
+        return;
+      }
+      final vision = preferred == 'vision' ? await visionDownload.cached() : null;
       if (!mounted) return;
       if (vision != null) {
         setState(() => message = '已下载图文模型，正在加载…');
@@ -72,14 +83,20 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   }
 
   Future<void> chooseModel() async {
+    var imported = false;
     try {
       final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['gguf']);
       if (file?.path == null || !mounted) return;
-      setState(() { loading = true; loaded = false; message = null; });
-      await model.loadModel(modelPath: file!.path!);
-      await visionDownload.setPreferred(vision: false);
+      setState(() { loading = true; loaded = false; message = '正在保存本地模型，请稍候'; });
+      final path = await StudyCustomModel.importModel(file!.path!);
+      imported = true;
+      if (mounted) setState(() => message = '正在加载本地模型');
+      await model.loadModel(modelPath: path);
+      await visionDownload.setPreferred('custom');
+      await StudyCustomModel.confirmImport();
       if (mounted) setState(() => loaded = true);
     } catch (e) {
+      if (imported) await StudyCustomModel.rollbackImport();
       if (mounted) setState(() => message = '模型加载失败：$e');
     } finally {
       if (mounted) setState(() => loading = false);
@@ -94,7 +111,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       });
       if (mounted) setState(() => message = '下载完成，正在加载模型');
       await model.loadModel(modelPath: path);
-      await visionDownload.setPreferred(vision: false);
+      await visionDownload.setPreferred('text');
       if (mounted) setState(() => loaded = true);
     } catch (e) {
       if (mounted) setState(() => message = '下载或加载失败：$e');
@@ -111,7 +128,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       });
       if (mounted) setState(() { visionDownloading = false; downloadProgress = null; message = '正在加载图文模型'; });
       await model.loadModel(modelPath: files.model, projectorPath: files.projector);
-      await visionDownload.setPreferred(vision: true);
+      await visionDownload.setPreferred('vision');
       if (mounted) setState(() { loaded = true; message = null; });
     } catch (e) {
       if (mounted) setState(() => message = '图文模型准备失败：$e');
@@ -296,7 +313,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
           ),
         ],
         if (visionDownloading) TextButton(onPressed: visionDownload.cancel, child: const Text('暂停下载')),
-        if (!loaded) TextButton(onPressed: loading ? null : chooseModel, child: const Text('选择本地 GGUF 模型')),
+        TextButton(onPressed: loading ? null : chooseModel, child: Text(loaded ? '更换本地文字模型' : '选择本地 GGUF 模型')),
         if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐模型（约 1.12 GB）')),
         if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),
         if (loaded) const Text('模型已加载'),
