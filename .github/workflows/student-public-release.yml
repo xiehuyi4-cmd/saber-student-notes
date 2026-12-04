@@ -1,7 +1,7 @@
 name: Build public signed ARM64 release
 on:
   push:
-    branches: [codex/student-limits-fix]
+    branches: [main, codex/student-limits-fix]
     paths: ['.github/workflows/student-public-release.yml']
   workflow_dispatch:
     inputs:
