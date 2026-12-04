@@ -1671,7 +1671,7 @@ class EditorState extends State<Editor> {
         captureDateRange: captureStudyDateRange,
         formulaStrokes: selectedStrokes,
         sourceNotice: wholePage
-            ? '$warning已读取本页 PDF 文字层和输入文字；手写与图片暂未读取，请核对并补充。'
+            ? '$warning已读取文字层。点击扫描可识别手写和图片，结果请对照原页核对。'
             : '已选取图片；请识别并核对选区中的文字。',
       ),
     );

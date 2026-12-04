@@ -358,7 +358,14 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       appendPages();
       setState(() => message = stopRequested ? '已停止，保留 ${pages.length} 页。'
           : pages.isEmpty ? '所选日期没有已保存的笔记。'
-          : '已读取 ${pages.length} 页，请核对后总结。日期为文件最后修改日期。');
+          : '已读取 ${pages.length} 页，正在总结。日期为文件最后修改日期。');
+      if (!stopRequested && pages.isNotEmpty) {
+        setState(() { loading = false; generating = false; });
+        await run(StudyTask.knowledgeSummary);
+        if (mounted && !stopRequested && message == null && output.text.isNotEmpty) {
+          setState(() => message = '已读取 ${pages.length} 页并生成总结，请核对。日期为文件最后修改日期。');
+        }
+      }
     } catch (e) {
       if (mounted) { appendPages(); setState(() => message = '读取失败，已保留 ${pages.length} 页：$e'); }
     } finally {
@@ -560,6 +567,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (loaded) const Text('模型已加载'),
         ExpansionTile(title: const Text('查看和修改扫描识别文字'), children: [
           TextField(controller: input, maxLines: 6, decoration: const InputDecoration(labelText: '识别文字（请核对）')),
+          TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.mistakeReview), child: const Text('按已校对文字整理错题')),
+          TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.knowledgeSummary), child: const Text('按已校对文字总结知识点')),
         ]),
         if (loading) LinearProgressIndicator(value: downloadProgress),
         if (message != null) SelectableText(message!),
