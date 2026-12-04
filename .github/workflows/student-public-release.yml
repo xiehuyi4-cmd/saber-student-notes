@@ -1,5 +1,8 @@
 name: Build public signed ARM64 release
 on:
+  push:
+    branches: [codex/student-limits-fix]
+    paths: ['.github/workflows/student-public-release.yml']
   workflow_dispatch:
     inputs:
       build_number:
@@ -27,7 +30,7 @@ jobs:
           [ -z "$KEY_PASSWORD" ] && missing="$missing ANDROID_KEY_PASSWORD"
           if [ -n "$missing" ]; then
             echo "::error::Missing required GitHub Actions Secrets:$missing"
-            echo "请在仓库 Settings -> Secrets and variables -> Actions 中配置这 4 个正式签名密钥，切勿使用公开测试签名对外发布。"
+            echo "璇峰湪浠撳簱 Settings -> Secrets and variables -> Actions 涓厤缃繖 4 涓寮忕鍚嶅瘑閽ワ紝鍒囧嬁浣跨敤鍏紑娴嬭瘯绛惧悕瀵瑰鍙戝竷銆?
             exit 1
           fi
       - name: Free disk on ephemeral runner
