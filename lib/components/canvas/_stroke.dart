@@ -53,7 +53,7 @@ class Stroke {
 
   Path? _lowQualityPath, _highQualityPath;
   Path get lowQualityPath =>
-      _lowQualityPath ??= getPath(lowQualityPolygon, smooth: false);
+      _lowQualityPath ??= getPath(lowQualityPolygon);
   Path get highQualityPath => _highQualityPath ??= getPath(highQualityPolygon);
 
   void shift(Offset offset) {
@@ -269,7 +269,7 @@ class Stroke {
   /// in [polygon] for performance.
   @protected
   Path getPath(List<Offset> polygon, {bool smooth = true}) {
-    if (smooth && options.isComplete) {
+    if (smooth && options.isComplete && polygon.isNotEmpty) {
       return smoothPathFromPolygon(polygon);
     }
 
