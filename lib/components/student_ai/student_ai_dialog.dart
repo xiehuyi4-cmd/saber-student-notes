@@ -14,7 +14,7 @@ import 'package:saber/data/student_ai/vision_model_download.dart';
 
 /// On-device note scanning and study assistant. Source notes are not modified.
 class StudentAiDialog extends StatefulWidget {
-  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.formulaStrokes = const [], this.pageCount = 1, this.capturePage, this.captureDateRange, this.testEngine, this.skipModelRestore = false});
+  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.sourcePageIndex = 0, this.formulaStrokes = const [], this.pageCount = 1, this.capturePage, this.captureDateRange, this.testEngine, this.skipModelRestore = false});
   @visibleForTesting
   final StudyEngine? testEngine;
   @visibleForTesting
@@ -23,6 +23,7 @@ class StudentAiDialog extends StatefulWidget {
   final String? sourceNotice;
   final Uint8List? sourceImage;
   final String? sourceReference;
+  final int sourcePageIndex;
   final List<List<List<double>>> formulaStrokes;
   final int pageCount;
   final Future<Uint8List> Function(int pageIndex)? capturePage;
@@ -295,7 +296,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (text.isEmpty || hasObviousRecognitionCorruption(text)) {
           throw StateError('第 ${i + 1} 页识别失败，请重新选择清晰区域');
         }
-        pages.add('【第 ${i + 1} 页，请核对】\n$text');
+        final actualPage = allPages && widget.capturePage != null ? i + 1 : widget.sourcePageIndex + 1;
+        pages.add('【第 $actualPage 页，请核对】\n$text');
       }
       if (!mounted) return;
       if (stopRequested) {
@@ -307,7 +309,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       input.text = pages.join('\n\n');
       setState(() { loading = false; generating = false; message = '扫描完成，正在整理'; });
       await run(task);
-      if (mounted && output.text.isNotEmpty) {
+      if (mounted && !stopRequested && message == null && output.text.isNotEmpty) {
         setState(() => message = '已扫描并生成结果，请对照原笔记核对；可以保存为新笔记。');
       }
     } catch (e) {
@@ -502,6 +504,11 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
             icon: const Icon(Icons.document_scanner_outlined),
             label: Text(model.hasVision ? '扫描本页并整理错题' : '准备图文模型并扫描本页错题'),
           ),
+          if (widget.pageCount > 1 && widget.capturePage != null) TextButton.icon(
+            onPressed: loading ? null : () => scanAndRun(StudyTask.mistakeReview, allPages: true),
+            icon: const Icon(Icons.library_books_outlined),
+            label: const Text('扫描整本并整理错题'),
+          ),
           FilledButton.tonalIcon(
             onPressed: loading ? null : () => scanAndRun(StudyTask.knowledgeSummary, allPages: widget.pageCount > 1),
             icon: const Icon(Icons.auto_stories_outlined),
@@ -570,8 +577,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       if (generating) TextButton(onPressed: () { stopRequested = true; model.stop(); }, child: const Text('停止生成')),
       TextButton(onPressed: output.text.isEmpty ? null : () => Clipboard.setData(ClipboardData(text: output.text)), child: const Text('复制')),
       TextButton(onPressed: loading || output.text.isEmpty ? null : saveNote, child: const Text('保存到笔记')),
-      TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.mistakeReview), child: const Text('整理错题')),
-      TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.knowledgeSummary), child: const Text('总结知识点')),
+      if (widget.sourceImage == null) TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.mistakeReview), child: const Text('整理错题')),
+      if (widget.sourceImage == null) TextButton(onPressed: !loaded || loading ? null : () => run(StudyTask.knowledgeSummary), child: const Text('总结知识点')),
     ],
   ));
 }

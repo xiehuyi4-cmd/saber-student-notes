@@ -1687,6 +1687,7 @@ class EditorState extends State<Editor> {
         initialText: wholePage ? pieces.join('\n\n') : '',
         sourceImage: sourceImage,
         sourceReference: '${coreInfo.fileName} · 第 ${pageIndex + 1} 页',
+        sourcePageIndex: pageIndex,
         pageCount: coreInfo.pages.length,
         capturePage: (index) => captureStudyPage(index),
         captureDateRange: captureStudyDateRange,

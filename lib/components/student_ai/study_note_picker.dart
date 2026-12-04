@@ -74,7 +74,7 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
       await showDialog<void>(
         context: context, barrierDismissible: false,
         builder: (_) => StudentAiDialog(
-          sourceImage: selectedPage, sourceReference: '$path · 第 ${pageIndex + 1} 页',
+          sourceImage: selectedPage, sourceReference: '$path · 第 ${pageIndex + 1} 页', sourcePageIndex: pageIndex,
           pageCount: core.pages.length, capturePage: capture,
           sourceNotice: '已选中笔记，扫描时会读取手写、图片及 PDF 页面；识别结果需要核对。',
         ),
