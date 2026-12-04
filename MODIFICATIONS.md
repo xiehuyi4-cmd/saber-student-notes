@@ -1,7 +1,8 @@
 # Modifications Notice (GPL-3.0 Section 5(a))
 
-This repository contains a modified version of **Saber** (upstream v1.38.0, originally created by Adil Hanney and contributors, licensed under GNU General Public License v3.0 — see [LICENSE.md](LICENSE.md)).
+This repository contains a modified version of **Saber** (upstream v1.38.0, originally created by [Adil Hanney](https://github.com/adil192) and contributors at <https://github.com/saber-notes/saber>, licensed under GNU General Public License v3.0 — see [LICENSE.md](LICENSE.md)).
 
+- **Upstream repository**: <https://github.com/saber-notes/saber> (based on tag `v1.38.0`)
 - **Date of modifications**: 2026-12-03 to 2026-12-04
 - **Modified by**: `xiehuyi4-cmd` (private personal build)
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)

@@ -1,3 +1,6 @@
+> **Notice (Modified Fork / GPL-3.0)**  
+> This is a personal modified build based on upstream **Saber v1.38.0** (<https://github.com/saber-notes/saber>, created by Adil Hanney & contributors, licensed under [GPL-3.0](LICENSE.md)). It is **not** an official Saber release. See [MODIFICATIONS.md](MODIFICATIONS.md) for the full list and dates of changes.
+
 # <img src="https://github.com/saber-notes/saber/raw/main/assets/icon/icon.png" width="30" height="30" alt="Logo"> Saber
 
 [<img src='https://github.com/saber-notes/saber/blob/main/assets_raw/badges/google-play-badge.svg'

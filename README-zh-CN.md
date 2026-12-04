@@ -1,3 +1,6 @@
+> **来源与修改声明（GPL-3.0）**  
+> 本仓库是基于上游开源项目 **Saber v1.38.0**（原仓库：<https://github.com/saber-notes/saber>，原作者：Adil Hanney 及贡献者，协议：[GPL-3.0](LICENSE.md)）的个人修改版，**非官方发布版本**。完整修改内容与修改日期见 [MODIFICATIONS.md](MODIFICATIONS.md)。
+
 # <img src="https://github.com/saber-notes/saber/raw/main/assets/icon/icon.png" width="30" height="30" alt="Logo"> Saber
 
 [<img src='https://github.com/saber-notes/saber/blob/main/assets_raw/badges/google-play-badge.svg'
