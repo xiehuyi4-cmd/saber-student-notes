@@ -295,7 +295,7 @@ class CanvasPainter extends CustomPainter {
 
   static const _zoomThreshold = 0.9;
   Path _selectPath(Stroke stroke) => switch (currentScale) {
-    < _zoomThreshold => stroke.lowQualityPath,
+    < _zoomThreshold => stroke.lowQualityDisplayPath,
     _ => stroke.highQualityPath,
   };
 }

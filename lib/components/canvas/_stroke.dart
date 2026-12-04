@@ -51,9 +51,12 @@ class Stroke {
   List<Offset> get highQualityPolygon =>
       _highQualityPolygon ??= getPolygon(quality: .high);
 
-  Path? _lowQualityPath, _highQualityPath;
+  Path? _lowQualityPath, _lowQualityDisplayPath, _highQualityPath;
   Path get lowQualityPath =>
-      _lowQualityPath ??= getPath(lowQualityPolygon);
+      _lowQualityPath ??= getPath(lowQualityPolygon, smooth: false);
+  /// Smoothed display path for completed strokes at lower zoom levels.
+  Path get lowQualityDisplayPath =>
+      _lowQualityDisplayPath ??= getPath(lowQualityPolygon);
   Path get highQualityPath => _highQualityPath ??= getPath(highQualityPolygon);
 
   void shift(Offset offset) {
@@ -63,6 +66,7 @@ class Stroke {
     _lowQualityPolygon?.shift(offset);
     _highQualityPolygon?.shift(offset);
     _lowQualityPath = _lowQualityPath?.shift(offset);
+    _lowQualityDisplayPath = _lowQualityDisplayPath?.shift(offset);
     _highQualityPath = _highQualityPath?.shift(offset);
   }
 
@@ -70,6 +74,7 @@ class Stroke {
     _lowQualityPolygon = null;
     _highQualityPolygon = null;
     _lowQualityPath = null;
+    _lowQualityDisplayPath = null;
     _highQualityPath = null;
   }
 

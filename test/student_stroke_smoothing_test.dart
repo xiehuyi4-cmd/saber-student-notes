@@ -21,8 +21,10 @@ void main() {
     expect(polygon.length, greaterThan(3));
     final smoothed = Stroke.smoothPathFromPolygon(polygon).computeMetrics().first.length;
     final straight = (Path()..addPolygon(polygon, true)).computeMetrics().first.length;
-    final rendered = stroke.lowQualityPath.computeMetrics().first.length;
+    final rendered = stroke.lowQualityDisplayPath.computeMetrics().first.length;
+    final eraserPath = stroke.lowQualityPath.computeMetrics().first.length;
     expect(rendered, closeTo(smoothed, 0.01));
     expect((rendered - straight).abs(), greaterThan(0.01));
+    expect(eraserPath, closeTo(straight, 0.01));
   });
 }
