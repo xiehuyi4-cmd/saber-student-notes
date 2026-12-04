@@ -14,7 +14,7 @@ import 'utils/test_mock_channel_handlers.dart';
 import 'package:saber/data/student_ai/study_engine.dart';
 
 class FakeVisionEngine extends StudyEngine {
-  FakeVisionEngine({this.bad = false}) { hasVision = true; }
+  new({this.bad = false}) { hasVision = true; }
   final bool bad;
   var scanned = 0;
   var generated = 0;
@@ -22,7 +22,7 @@ class FakeVisionEngine extends StudyEngine {
   Stream<String> generate({required String prompt, required int maxTokens, Uint8List? image}) async* {
     if (image != null) {
       scanned++;
-      yield bad ? '\uFFFD\uFFFD\uFFFD' : '题目 ${scanned}：1 + 1 = 2';
+      yield bad ? '\uFFFD\uFFFD\uFFFD' : '题目 $scanned：1 + 1 = 2';
     } else {
       generated++;
       yield '知识点和解析：1 + 1 = 2';
