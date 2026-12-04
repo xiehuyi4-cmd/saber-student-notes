@@ -15,7 +15,7 @@ import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/components/home/welcome.dart';
-import 'package:saber/components/student_ai/student_ai_dialog.dart';
+import 'package:saber/components/student_ai/study_note_picker.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
@@ -146,7 +146,7 @@ class _RecentPageState extends State<RecentPage> {
                     onPressed: () => showDialog<void>(
                       context: context,
                       barrierDismissible: false,
-                      builder: (_) => const StudentAiDialog(),
+                      builder: (_) => const StudyNotePicker(),
                     ),
                   ),
                 const HomeLayoutButton(),

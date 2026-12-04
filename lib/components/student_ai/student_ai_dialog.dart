@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
@@ -11,9 +12,13 @@ import 'package:saber/data/student_ai/study_note_save.dart';
 import 'package:saber/data/student_ai/study_prompts.dart';
 import 'package:saber/data/student_ai/vision_model_download.dart';
 
-/// Text-only local study assistant. The original notes are never modified.
+/// On-device note scanning and study assistant. Source notes are not modified.
 class StudentAiDialog extends StatefulWidget {
-  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.formulaStrokes = const [], this.pageCount = 1, this.capturePage, this.captureDateRange});
+  const new({super.key, this.initialText = '', this.sourceNotice, this.sourceImage, this.sourceReference, this.formulaStrokes = const [], this.pageCount = 1, this.capturePage, this.captureDateRange, this.testEngine, this.skipModelRestore = false});
+  @visibleForTesting
+  final StudyEngine? testEngine;
+  @visibleForTesting
+  final bool skipModelRestore;
   final String initialText;
   final String? sourceNotice;
   final Uint8List? sourceImage;
@@ -29,7 +34,7 @@ class StudentAiDialog extends StatefulWidget {
 class _StudentAiDialogState extends State<StudentAiDialog> {
   final input = TextEditingController();
   final output = TextEditingController();
-  final model = StudyEngine();
+  late final StudyEngine model = widget.testEngine ?? StudyEngine();
   final visionDownload = VisionModelDownload();
   var loading = true;
   var loaded = false;
@@ -46,7 +51,12 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   void initState() {
     super.initState();
     input.text = widget.initialText;
-    restoreModel();
+    if (widget.skipModelRestore) {
+      loading = false;
+      loaded = true;
+    } else {
+      restoreModel();
+    }
   }
 
   Future<void> restoreModel() async {
@@ -255,6 +265,61 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     }
   }
 
+  /// Scan the selected page or each page and immediately generate a result.
+  Future<void> scanAndRun(StudyTask task, {required bool allPages}) async {
+    if (widget.sourceImage == null) return;
+    if (!model.hasVision) {
+      await loadVision();
+      if (!mounted || !model.hasVision) return;
+    }
+    setState(() { loading = true; generating = true; stopRequested = false;
+      message = '正在扫描笔记'; output.clear(); });
+    final pages = <String>[];
+    try {
+      final count = allPages && widget.capturePage != null ? widget.pageCount : 1;
+      for (var i = 0; i < count; i++) {
+        if (!mounted || stopRequested) break;
+        setState(() => message = '正在扫描第 ${i + 1}/$count 页');
+        final image = allPages && widget.capturePage != null
+            ? await widget.capturePage!(i) : widget.sourceImage!;
+        final buffer = StringBuffer();
+        await for (final token in model.generate(
+          image: image, maxTokens: 700,
+          prompt: '逐行转写图片里的笔记、题目、手写内容和公式。不要解题或补写看不清的内容；无法辨认的内容标为[待核对]。保留数字、符号和单位。',
+        ).timeout(const Duration(minutes: 5))) {
+          if (!mounted || stopRequested) break;
+          buffer.write(token);
+        }
+        if (!mounted || stopRequested) break;
+        final text = buffer.toString().trim();
+        if (text.isEmpty || hasObviousRecognitionCorruption(text)) {
+          throw StateError('第 ${i + 1} 页识别失败，请重新选择清晰区域');
+        }
+        pages.add('【第 ${i + 1} 页，请核对】\n$text');
+      }
+      if (!mounted) return;
+      if (stopRequested) {
+        input.text = pages.join('\n\n');
+        setState(() => message = '已停止扫描，保留已读取的 ${pages.length} 页');
+        return;
+      }
+      if (pages.isEmpty) throw StateError('没有读取到可整理的内容');
+      input.text = pages.join('\n\n');
+      setState(() { loading = false; generating = false; message = '扫描完成，正在整理'; });
+      await run(task);
+      if (mounted && output.text.isNotEmpty) {
+        setState(() => message = '已扫描并生成结果，请对照原笔记核对；可以保存为新笔记。');
+      }
+    } catch (e) {
+      if (mounted) {
+        if (pages.isNotEmpty) input.text = pages.join('\n\n');
+        setState(() => message = '扫描未完成，已保留 ${pages.length} 页：$e');
+      }
+    } finally {
+      if (mounted) setState(() { loading = false; generating = false; });
+    }
+  }
+
   Future<void> recognizeDateRange() async {
     final capture = widget.captureDateRange;
     if (capture == null || !model.hasVision) return;
@@ -331,10 +396,15 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       setState(() { loading = true; generating = true; message = null; output.clear(); });
       stopRequested = false;
       final chunks = splitStudySource(source);
-      if (task != StudyTask.knowledgeSummary || chunks.length <= 1) {
-        if (source.runes.length > 800 && task == StudyTask.mistakeReview) {
-          throw ArgumentError('错题材料过长，请只保留一道题及相关条件');
+      if (task == StudyTask.mistakeReview && source.runes.length > 800) {
+        final sections = splitStudySource(source, maxRunes: 800);
+        for (var i = 0; i < sections.length && !stopRequested; i++) {
+          if (mounted) setState(() => message = '正在整理第 ${i + 1}/${sections.length} 段错题');
+          final part = await generate(task, sections[i], maxTokens: 700);
+          if (part.trim().isEmpty && !stopRequested) throw StateError('第 ${i + 1} 段没有生成结果');
+          if (part.trim().isNotEmpty) output.text += '【第 ${i + 1} 段】\n$part\n\n';
         }
+      } else if (task != StudyTask.knowledgeSummary || chunks.length <= 1) {
         await generate(task, source, maxTokens: 700, showTokens: true);
       } else {
         var summaries = <String>[];
@@ -417,12 +487,27 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     content: SizedBox(width: 620, child: SingleChildScrollView(child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text('在本机运行 GGUF 模型。请粘贴题目或笔记文字；生成内容需要核对。模型及输入不会由此功能上传。'),
+        Text(widget.sourceImage == null
+            ? '在本机运行模型，整理学习资料。'
+            : '直接扫描所选笔记的手写、图片与 PDF，再生成整理结果。请对照原笔记核对。'),
         if (widget.sourceNotice != null) Text(widget.sourceNotice!),
         if (widget.sourceReference != null) Text('来源：${widget.sourceReference}'),
         if (widget.sourceImage != null) ...[
           const Text('请对照图片核对识别文字；保存时会保留该图片。'),
           Image.memory(widget.sourceImage!, height: 150, fit: BoxFit.contain),
+        ],
+        if (widget.sourceImage != null) ...[
+          FilledButton.icon(
+            onPressed: loading ? null : () => scanAndRun(StudyTask.mistakeReview, allPages: false),
+            icon: const Icon(Icons.document_scanner_outlined),
+            label: Text(model.hasVision ? '扫描本页并整理错题' : '准备图文模型并扫描本页错题'),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: loading ? null : () => scanAndRun(StudyTask.knowledgeSummary, allPages: widget.pageCount > 1),
+            icon: const Icon(Icons.auto_stories_outlined),
+            label: Text(widget.pageCount > 1 ? '扫描整本并总结知识点（${widget.pageCount} 页）' : '扫描本页并总结知识点'),
+          ),
+          if (!model.hasVision) const Text('首次扫描需要下载图文模型（约 1.55 GB），也可以选择已下载的本地图文模型。'),
         ],
         if (widget.sourceImage != null) TextButton(
           onPressed: loading || model.hasVision ? null : loadVision,
@@ -432,7 +517,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
           onPressed: loading ? null : chooseVision,
           child: const Text('选择本地图文模型及配套投影文件'),
         ),
-        if (model.hasVision) TextButton(
+        if (model.hasVision && widget.sourceImage == null) TextButton(
           onPressed: loading ? null : downloadModel,
           child: const Text('切回已下载文字模型（如未下载需约 1.12 GB）'),
         ),
@@ -463,11 +548,13 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (visionDownloading || textDownloading) const Text('可关闭窗口或切到后台继续下载；重新打开后可继续查看。'),
         if (visionDownloading) TextButton(onPressed: visionDownload.cancel, child: const Text('暂停下载')),
         if (textDownloading) const TextButton(onPressed: StudyModelDownload.cancel, child: Text('暂停文字模型下载')),
-        TextButton(onPressed: loading ? null : chooseModel, child: Text(loaded ? '更换本地文字模型' : '选择本地 GGUF 模型')),
-        if (!loaded) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐模型（约 1.12 GB）')),
-        if (!loaded) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),
+        if (widget.sourceImage == null) TextButton(onPressed: loading ? null : chooseModel, child: Text(loaded ? '更换本地文字模型' : '选择本地 GGUF 模型')),
+        if (!loaded && widget.sourceImage == null) TextButton(onPressed: loading ? null : downloadModel, child: Text(downloaded ? '加载已下载模型' : '下载推荐文字模型（约 1.12 GB）')),
+        if (!loaded && widget.sourceImage == null) const Text('推荐模型为 Qwen2.5-1.5B-Instruct，Apache-2.0；首次下载需要网络和足够存储空间。'),
         if (loaded) const Text('模型已加载'),
-        TextField(controller: input, maxLines: 6, decoration: const InputDecoration(labelText: '题目、错因或笔记文字')),
+        ExpansionTile(title: const Text('查看和修改扫描识别文字'), children: [
+          TextField(controller: input, maxLines: 6, decoration: const InputDecoration(labelText: '识别文字（请核对）')),
+        ]),
         if (loading) LinearProgressIndicator(value: downloadProgress),
         if (message != null) SelectableText(message!),
         TextField(controller: output, maxLines: 8, readOnly: true, decoration: const InputDecoration(labelText: '生成结果（请核对）')),
