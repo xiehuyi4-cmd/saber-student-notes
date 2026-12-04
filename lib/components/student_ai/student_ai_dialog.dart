@@ -10,7 +10,7 @@ import 'package:saber/data/student_ai/study_prompts.dart';
 /// Offline mistake/knowledge clipper with optional BYOK multimodal AI analysis.
 /// Source notes are never modified.
 class StudentAiDialog extends StatefulWidget {
-  const StudentAiDialog({
+  const new({
     super.key,
     this.initialText = '',
     this.sourceNotice,
@@ -53,10 +53,10 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
   final output = TextEditingController();
   late final StudyAiClient client = widget.testClient ?? StudyAiClient();
 
-  StudyAiConfig config = const StudyAiConfig();
-  String category = '错题本';
-  String selectedSubject = '数学';
-  final Set<String> selectedTags = <String>{};
+  var config = const StudyAiConfig();
+  var category = '错题本';
+  var selectedSubject = '数学';
+  final selectedTags = <String>{};
 
   late final List<Uint8List> batchImages = [
     if (widget.sourceImage != null && widget.sourceImage!.isNotEmpty)

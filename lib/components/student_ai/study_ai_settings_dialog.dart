@@ -3,7 +3,7 @@ import 'package:saber/data/student_ai/study_ai_config.dart';
 
 /// Dialog for configuring an optional user-owned (BYOK) OpenAI-compatible AI API.
 class StudyAiSettingsDialog extends StatefulWidget {
-  const StudyAiSettingsDialog({super.key, required this.initialConfig});
+  const new({super.key, required this.initialConfig});
 
   final StudyAiConfig initialConfig;
 
@@ -12,13 +12,13 @@ class StudyAiSettingsDialog extends StatefulWidget {
 }
 
 class _StudyAiSettingsDialogState extends State<StudyAiSettingsDialog> {
-  late final TextEditingController baseUrlController = TextEditingController(
+  late final baseUrlController = TextEditingController(
     text: widget.initialConfig.baseUrl,
   );
-  late final TextEditingController apiKeyController = TextEditingController(
+  late final apiKeyController = TextEditingController(
     text: widget.initialConfig.apiKey,
   );
-  late final TextEditingController modelController = TextEditingController(
+  late final modelController = TextEditingController(
     text: widget.initialConfig.model,
   );
   late var supportsVision = widget.initialConfig.supportsVision;

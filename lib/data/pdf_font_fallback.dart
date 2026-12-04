@@ -92,7 +92,7 @@ final _cjkAliasLowerSet = _cjkFontAliases.map((e) => e.toLowerCase()).toSet();
 
 Future<void>? _configureFuture;
 String? _resolvedCjkFontPath;
-final Set<String> _registeredFaces = <String>{};
+final _registeredFaces = <String>{};
 
 /// 去除 PDF 子集字体的 6 字母前缀，例如 `AAAAAA+SimSun` -> `SimSun`。
 String stripPdfFontSubsetPrefix(String face) =>

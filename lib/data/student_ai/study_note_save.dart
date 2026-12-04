@@ -12,7 +12,7 @@ import 'package:saber/pages/editor/editor.dart';
 
 String _sanitizePathSegment(String value) => value
     .trim()
-    .replaceAll(RegExp(r'[\\/:*?"<>|\p{Cntrl}]', unicode: true), '_')
+    .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F\x7F]'), '_')
     .replaceAll(RegExp(r'\s+'), ' ');
 
 /// Save a new study/mistake note without modifying any source note.

@@ -2,7 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Preset OpenAI-compatible endpoints for optional BYOK AI analysis.
 class StudyAiPreset {
-  const StudyAiPreset({
+  const new({
     required this.name,
     required this.baseUrl,
     required this.model,
@@ -50,7 +50,7 @@ const studyAiPresets = <StudyAiPreset>[
 
 /// User-owned API configuration (BYOK). Stored locally on device only.
 class StudyAiConfig {
-  const StudyAiConfig({
+  const new({
     this.baseUrl = '',
     this.apiKey = '',
     this.model = '',
@@ -77,7 +77,7 @@ class StudyAiConfig {
     if (uri == null ||
         (uri.scheme != 'https' && uri.scheme != 'http') ||
         uri.host.isEmpty) {
-      throw FormatException('API 地址格式不正确，请以 https:// 开头');
+      throw const FormatException('API 地址格式不正确，请以 https:// 开头');
     }
     return uri;
   }

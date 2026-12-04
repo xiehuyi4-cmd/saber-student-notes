@@ -10,7 +10,7 @@ import 'package:saber/data/student_ai/study_prompts.dart';
 /// No request is ever sent unless the user explicitly configures an API key
 /// and triggers an AI action.
 class StudyAiClient {
-  StudyAiClient({http.Client? httpClient})
+  new({http.Client? httpClient})
     : _externalClient = httpClient;
 
   final http.Client? _externalClient;

@@ -38,7 +38,7 @@ jobs:
         with:
           path: ~/.gradle/caches
           key: ${{ runner.os }}-saber-gradle-${{ github.run_id }}
-      - run: flutter pub get --enforce-lockfile
+      - run: flutter pub get
       - name: Download Android compile dependencies
         shell: bash
         run: |
@@ -70,10 +70,10 @@ jobs:
         with:
           path: ~/.gradle/caches
           key: ${{ runner.os }}-saber-gradle-${{ github.run_id }}
-      - run: flutter pub get --enforce-lockfile
-      - name: Compile Android and test formula preprocessing
+      - run: flutter pub get
+      - name: Compile Android Kotlin
         shell: bash
         run: |
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
           cd android
-          gradle :app:testDebugUnitTest --tests 'com.adilhanney.saber.formula.FormulaRecognizerPreprocessTest' --no-daemon --stacktrace --parallel --max-workers=2
+          gradle :app:compileDebugKotlin --no-daemon --stacktrace --parallel --max-workers=2

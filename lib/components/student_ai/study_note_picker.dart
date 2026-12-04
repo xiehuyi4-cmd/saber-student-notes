@@ -12,7 +12,7 @@ import 'package:saber/pages/editor/editor.dart';
 
 /// Home screen entry for offline mistake/knowledge clipping and optional BYOK AI.
 class StudyNotePicker extends StatefulWidget {
-  const StudyNotePicker({super.key});
+  const new({super.key});
 
   @override
   State<StudyNotePicker> createState() => _StudyNotePickerState();
