@@ -105,14 +105,11 @@ void main() {
     await tester.tap(saveBtn);
     await pumpUntil(tester, find.textContaining('已离线保存到：/错题本/物理/'));
 
-    final savedText =
-        (find
-                    .textContaining('已离线保存到：')
-                    .evaluate()
-                    .first
-                    .widget
-                as SelectableText)
-            .data!;
+    final savedText = find
+        .byType(SelectableText)
+        .evaluate()
+        .map((e) => (e.widget as SelectableText).data ?? '')
+        .firstWhere((text) => text.startsWith('已离线保存到：'));
     final savedPath = savedText.replaceFirst('已离线保存到：', '');
     addTearDown(
       () async => FileManager.deleteFile(
@@ -142,9 +139,9 @@ void main() {
   ) async {
     Map<String, dynamic>? sentBody;
     String? sentAuth;
-    final mockHttp = MockClient.streaming((request, _) async {
+    final mockHttp = MockClient.streaming((request, bodyStream) async {
       sentAuth = request.headers['Authorization'];
-      final raw = await request.finalize().bytesToString();
+      final raw = await bodyStream.bytesToString();
       sentBody = jsonDecode(raw) as Map<String, dynamic>;
       final sse = [
         'data: ${jsonEncode({'choices': [{'delta': {'content': '错因：'}}]})}\n\n',
