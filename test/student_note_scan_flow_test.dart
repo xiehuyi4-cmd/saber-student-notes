@@ -32,6 +32,22 @@ class FakeVisionEngine extends StudyEngine {
   Future<void> dispose() async {}
 }
 
+/// Alternates real async time (file I/O, image decoding) with frame pumps.
+/// pumpAndSettle cannot be used here: it never lets real I/O finish, and the
+/// note picker intentionally keeps a progress bar visible while dialogs open.
+Future<void> pumpUntil(WidgetTester tester, Finder finder, {int maxTries = 200}) async {
+  for (var i = 0; i < maxTries; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 50));
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  final texts = [
+    for (final e in find.byType(Text).evaluate()) (e.widget as Text).data ?? (e.widget as Text).textSpan?.toPlainText(),
+    for (final e in find.byType(SelectableText).evaluate()) (e.widget as SelectableText).data,
+  ];
+  fail('Timed out waiting for $finder. Visible text: $texts');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setupMockPathProvider();
@@ -44,18 +60,13 @@ void main() {
     final path = await tester.runAsync(() => saveStudyNote(input: '测试题', result: '测试解答', sourceImage: png));
     addTearDown(() async => FileManager.deleteFile('$path${Editor.extension}', alsoUpload: false));
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: StudyNotePicker())));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
-    await tester.pumpAndSettle();
-    expect(find.text(path!), findsOneWidget);
+    await pumpUntil(tester, find.text(path!));
+    expect(find.text(path), findsOneWidget);
     await tester.tap(find.text(path));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
-    await tester.pumpAndSettle();
+    await pumpUntil(tester, find.text('第 1 页'));
     expect(find.text('第 1 页'), findsOneWidget);
     await tester.tap(find.text('第 1 页'));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
-    await tester.pumpAndSettle();
+    await pumpUntil(tester, find.textContaining('扫描本页错题'));
     expect(find.textContaining('扫描本页错题'), findsOneWidget);
     expect(find.textContaining('扫描整本并总结知识点'), findsOneWidget);
   });
@@ -71,7 +82,7 @@ void main() {
     final scan = find.text('扫描整本并总结知识点（2 页）');
     await tester.ensureVisible(scan);
     await tester.tap(scan);
-    await tester.pumpAndSettle();
+    await pumpUntil(tester, find.textContaining('已扫描并生成结果'));
     expect(captured, [0, 1]);
     expect(model.scanned, 2);
     expect(model.generated, greaterThanOrEqualTo(1));
@@ -88,7 +99,7 @@ void main() {
     final scan = find.text('扫描本页并整理错题');
     await tester.ensureVisible(scan);
     await tester.tap(scan);
-    await tester.pumpAndSettle();
+    await pumpUntil(tester, find.textContaining('扫描未完成'));
     expect(model.scanned, 1);
     expect(model.generated, 0);
     expect(find.textContaining('扫描未完成'), findsOneWidget);
