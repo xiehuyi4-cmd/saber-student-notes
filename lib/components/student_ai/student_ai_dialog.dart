@@ -286,7 +286,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         final buffer = StringBuffer();
         await for (final token in model.generate(
           image: image, maxTokens: 700,
-          prompt: '逐行转写图片里的笔记、题目、手写内容和公式。不要解题或补写看不清的内容；无法辨认的内容标为[待核对]。保留数字、符号和单位。',
+          prompt: '逐行转写图片里的笔记、题目、手写内容和公式。保留可见的叉号、批改或纠正标记，并指出标记对应的内容；看不清则写[标记待核对]。不要解题或补写看不清的内容；无法辨认的内容标为[待核对]。保留数字、符号和单位。',
         ).timeout(const Duration(minutes: 5))) {
           if (!mounted || stopRequested) break;
           buffer.write(token);
