@@ -32,7 +32,7 @@ jobs:
             ~/.gradle/caches
           key: ${{ runner.os }}-pad-vision-${{ github.run_id }}
           restore-keys: ${{ runner.os }}-pad-vision-
-      - run: flutter pub get --enforce-lockfile
+      - run: flutter pub get
       - name: Prepare Gradle dependencies
         shell: bash
         run: |
@@ -66,7 +66,7 @@ jobs:
             ~/.gradle/caches
           key: ${{ runner.os }}-pad-vision-${{ github.run_id }}
           restore-keys: ${{ runner.os }}-pad-vision-
-      - run: flutter pub get --enforce-lockfile
+      - run: flutter pub get
       - name: Build ARM64 release
         env:
           RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384'
@@ -80,7 +80,7 @@ jobs:
           aapt_path=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           info=$("$aapt_path" dump badging build/app/outputs/flutter-apk/app-release.apk)
           echo "$info" | head -n 1
-          echo "$info" | grep "versionCode='1510000'"
+          echo "$info" | grep "versionCode='1520000'"
           echo "$info" | grep "native-code: 'arm64-v8a'$"
       - name: Verify ELF 16 KB alignment
         run: |

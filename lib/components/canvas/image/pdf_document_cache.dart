@@ -19,13 +19,14 @@ class PdfDocumentCache {
   }) async {
     // 首次打开 PDF 前确保中文字体回退已配置，否则非嵌入中文字体无法显示。
     await configurePdfFontFallback();
-    final document = pdfBytes == null
+    final document = await (pdfBytes == null
         ? PdfDocument.openFile(filePath, useProgressiveLoading: true)
         : PdfDocument.openData(
             pdfBytes,
             useProgressiveLoading: true,
             sourceName: filePath,
-          );
+          ));
+    attachPdfMissingFontFallback(document);
     _cache[filePath] = document;
     return document;
   }

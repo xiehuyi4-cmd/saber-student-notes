@@ -15,7 +15,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 1.38.0+1510000
+version: 1.38.0+1520000
 
 environment:
   sdk: ^3.14.0
@@ -50,7 +50,6 @@ dependencies:
   path_to_regexp: ^0.4.0
 
   perfect_freehand: ^2.5.1
-  llamadart: 0.24.0
   flutter_math_fork: 0.7.4
 
   path_provider: ^2.0.11
@@ -190,9 +189,6 @@ dependency_overrides:
   # Android 16 KiB page-size alignment for irondash native asset.
   irondash_engine_context:
     path: packages/irondash_engine_context
-  # Saber PDF/Nextcloud dependencies currently require archive <4.1; the
-  # GGUF-only runtime does not use llamadart's LiteRT image embedding path.
-  image: 4.10.2
   # https://github.com/GregoryConrad/native_toolchain_rust/issues/103
   native_toolchain_rust:
     git:
@@ -213,11 +209,6 @@ dependency_overrides:
       url: https://github.com/ThexXTURBOXx/flutter_web_auth_2
       ref: ecee5824947c35e89f2116f74dfeec6c903d9383
       path: flutter_web_auth_2_desktop_webview_stub
-
-hooks:
-  user_defines:
-    llamadart:
-      llamadart_native_runtimes: [llama_cpp]
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

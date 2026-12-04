@@ -54,7 +54,63 @@ const _cjkFontCandidates = <String>[
   '/system/fonts/NotoSansCJKsc-Regular.otf',
 ];
 
+const _cjkFaceKeywords = <String>[
+  'song',
+  'hei',
+  'kai',
+  'fang',
+  'ming',
+  'yahei',
+  'cjk',
+  'sourcehan',
+  'notosanssc',
+  'notosanstc',
+  'notoserifsc',
+  'misans',
+  'pingfang',
+  'hiragino',
+  'yuanti',
+  'lishu',
+  'youyuan',
+  'dengxian',
+  'gb2312',
+  'gb18030',
+  'big5',
+  'simsun',
+  'simhei',
+  'simkai',
+  'simfang',
+  'fzss',
+  'fzht',
+  'fzkt',
+  'fzfs',
+];
+
+final _subsetPrefixPattern = RegExp(r'^[A-Za-z]{6}\+');
+final _cjkIdeographPattern = RegExp(r'[\u3400-\u9FFF\uF900-\uFAFF]');
+final _cjkAliasLowerSet = _cjkFontAliases.map((e) => e.toLowerCase()).toSet();
+
 Future<void>? _configureFuture;
+String? _resolvedCjkFontPath;
+final Set<String> _registeredFaces = <String>{};
+
+/// 去除 PDF 子集字体的 6 字母前缀，例如 `AAAAAA+SimSun` -> `SimSun`。
+String stripPdfFontSubsetPrefix(String face) =>
+    face.trim().replaceFirst(_subsetPrefixPattern, '');
+
+/// 判断字体名是否可能是中文字体（支持子集前缀与常见中文字体关键字）。
+bool isLikelyCjkFontFace(String face) {
+  final stripped = stripPdfFontSubsetPrefix(face);
+  if (stripped.isEmpty) return false;
+  if (_cjkIdeographPattern.hasMatch(stripped)) return true;
+  final lower = stripped.toLowerCase();
+  if (_cjkAliasLowerSet.contains(lower)) return true;
+  final compact = lower.replaceAll(RegExp(r'[\s\-_,]+'), '');
+  for (final keyword in _cjkFaceKeywords) {
+    if (compact.contains(keyword)) return true;
+  }
+  return false;
+}
 
 /// 配置 PDF 渲染的中文字体回退，仅在 Android 上生效。
 ///
@@ -62,6 +118,46 @@ Future<void>? _configureFuture;
 /// 打开 PDF 前 await 此函数可确保字体映射已就绪。
 Future<void> configurePdfFontFallback() {
   return _configureFuture ??= _configure();
+}
+
+/// 监听已打开的 PDF 文档缺失字体事件，动态把带子集前缀或未预设的
+/// 中文字体名（如 `AAAAAA+SimSun`）映射到系统 CJK 字体。
+void attachPdfMissingFontFallback(PdfDocument document) {
+  if (!Platform.isAndroid) return;
+  final cjkFont = _resolvedCjkFontPath;
+  if (cjkFont == null) return;
+
+  document.events.listen((event) {
+    if (event is! PdfDocumentMissingFontsEvent) return;
+    final pending = <String>[];
+    for (final missing in event.missingFonts) {
+      final face = missing.face.trim();
+      if (face.isEmpty || _registeredFaces.contains(face)) continue;
+      final charsetLower = missing.charset.name.toLowerCase();
+      final isCjkCharset = charsetLower.contains('chinese') ||
+          charsetLower.contains('gb') ||
+          charsetLower.contains('big5');
+      if (isCjkCharset || isLikelyCjkFontFace(face)) {
+        _registeredFaces.add(face);
+        pending.add(face);
+      }
+    }
+    if (pending.isEmpty) return;
+    unawaited(_registerDynamicFaces(pending, cjkFont));
+  });
+}
+
+Future<void> _registerDynamicFaces(List<String> faces, String cjkFont) async {
+  final fonts = PdfrxEntryFunctions.instance;
+  for (final face in faces) {
+    try {
+      await fonts.addFontFile(face: face, filePath: cjkFont);
+      _log.info('PdfFontFallback: 动态注册缺失中文字体 $face -> $cjkFont');
+    } catch (e) {
+      _registeredFaces.remove(face);
+      _log.warning('PdfFontFallback: 动态注册缺失字体 $face 失败: $e');
+    }
+  }
 }
 
 Future<void> _configure() async {
@@ -101,6 +197,7 @@ Future<void> _configure() async {
       return;
     }
     cjkFont = found;
+    _resolvedCjkFontPath = cjkFont;
     _log.info('PdfFontFallback: 步骤3 找到系统 CJK 字体: $cjkFont');
   } catch (e) {
     _log.warning('PdfFontFallback: 步骤3 查找系统 CJK 字体失败: $e');
@@ -113,6 +210,7 @@ Future<void> _configure() async {
   for (final alias in _cjkFontAliases) {
     try {
       await fonts.addFontFile(face: alias, filePath: cjkFont);
+      _registeredFaces.add(alias);
       succeeded++;
     } catch (e) {
       failed++;

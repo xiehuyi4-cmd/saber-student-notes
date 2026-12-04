@@ -1,0 +1,219 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:saber/data/student_ai/study_ai_config.dart';
+import 'package:saber/data/student_ai/study_prompts.dart';
+
+/// OpenAI-compatible multimodal/text chat client for user-configured BYOK APIs.
+/// No request is ever sent unless the user explicitly configures an API key
+/// and triggers an AI action.
+class StudyAiClient {
+  StudyAiClient({http.Client? httpClient})
+    : _externalClient = httpClient;
+
+  final http.Client? _externalClient;
+  http.Client? _activeClient;
+  var _cancelled = false;
+
+  void cancel() {
+    _cancelled = true;
+    if (_externalClient == null) {
+      _activeClient?.close();
+      _activeClient = null;
+    }
+  }
+
+  void dispose() => cancel();
+
+  /// Builds the user prompt for either multimodal image analysis or text-only.
+  static String buildPrompt({
+    required StudyTask task,
+    required String text,
+    required bool hasImages,
+  }) {
+    final trimmed = text.trim();
+    if (!hasImages) {
+      return makeStudyPrompt(task, trimmed);
+    }
+    final instructions = switch (task) {
+      StudyTask.mistakeReview =>
+        '请仔细查看图片中的题目、手写过程和批改/叉号标记，用简体中文整理错题：'
+            '1. 题目原文（看不清的字标为[待核对]）；'
+            '2. 已知条件与考察知识点；'
+            '3. 错误原因分析（如果图中未明确标出错处，标明[需自查错因]）；'
+            '4. 完整规范的正确解题步骤；'
+            '5. 易错提醒与复练建议。',
+      StudyTask.knowledgeSummary =>
+        '请仔细查看图片中的笔记、题目和公式，用简体中文总结知识点：'
+            '1. 核心概念与定义；'
+            '2. 关键公式及符号含义；'
+            '3. 适用条件与解题套路；'
+            '4. 常见易错点。看不清的地方标为[待核对]，不要编造内容。',
+    };
+    final extra = trimmed.isEmpty ? '' : '\n\n【补充文字说明】\n$trimmed';
+    return '你是大学生学习助手。仅依据用户提供的图片与文字资料回答。\n'
+        '$instructions\n'
+        r'数学公式请用 $...$（行内）或 $$...$$（独立）包围，不要用代码块包裹公式。'
+        '$extra';
+  }
+
+  /// Sends a streaming OpenAI-compatible `/chat/completions` request.
+  Stream<String> generate({
+    required StudyAiConfig config,
+    required StudyTask task,
+    String text = '',
+    List<Uint8List> images = const [],
+  }) async* {
+    if (!config.isConfigured) {
+      throw StateError('请先点击“配置 AI 接口”填写 API 地址、Key 和模型名称');
+    }
+    final nonEmptyImages = images.where((e) => e.isNotEmpty).toList();
+    if (nonEmptyImages.isNotEmpty && !config.supportsVision && text.trim().isEmpty) {
+      throw StateError(
+        '当前配置的模型未开启识图，请在“配置 AI 接口”中开启“支持识图”并选择多模态模型（如通义千问 VL / GPT-4o / Gemini），或先输入文字。',
+      );
+    }
+    final sendImages = config.supportsVision ? nonEmptyImages : const <Uint8List>[];
+    final prompt = buildPrompt(
+      task: task,
+      text: text,
+      hasImages: sendImages.isNotEmpty,
+    );
+
+    final dynamic userContent = sendImages.isEmpty
+        ? prompt
+        : <Map<String, dynamic>>[
+            {'type': 'text', 'text': prompt},
+            for (final bytes in sendImages)
+              {
+                'type': 'image_url',
+                'image_url': {
+                  'url': 'data:image/png;base64,${base64Encode(bytes)}',
+                },
+              },
+          ];
+
+    final uri = config.endpointUri;
+    final body = jsonEncode({
+      'model': config.model.trim(),
+      'stream': true,
+      'temperature': 0.2,
+      'messages': [
+        {'role': 'user', 'content': userContent},
+      ],
+    });
+
+    _cancelled = false;
+    final client = _externalClient ?? http.Client();
+    _activeClient = client;
+    try {
+      final request = http.Request('POST', uri)
+        ..headers['Authorization'] = 'Bearer ${config.apiKey.trim()}'
+        ..headers['Content-Type'] = 'application/json'
+        ..headers['Accept'] = 'text/event-stream, application/json'
+        ..body = body;
+
+      final response = await client.send(request).timeout(const Duration(seconds: 60));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final errorBody = await response.stream.bytesToString();
+        throw StateError(_formatHttpError(response.statusCode, errorBody));
+      }
+
+      final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+      if (contentType.contains('application/json')) {
+        final raw = await response.stream.bytesToString();
+        final parsed = _extractNonStreamText(raw);
+        if (parsed.isNotEmpty) yield parsed;
+        return;
+      }
+
+      final lines = response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+      await for (final line in lines.timeout(const Duration(seconds: 90))) {
+        if (_cancelled) break;
+        final trimmed = line.trim();
+        if (trimmed.isEmpty || !trimmed.startsWith('data:')) continue;
+        final payload = trimmed.substring(5).trim();
+        if (payload == '[DONE]') break;
+        final chunk = _extractDeltaText(payload);
+        if (chunk.isNotEmpty) yield chunk;
+      }
+    } finally {
+      if (_externalClient == null) {
+        client.close();
+      }
+      if (identical(_activeClient, client)) {
+        _activeClient = null;
+      }
+    }
+  }
+
+  static String _extractDeltaText(String jsonLine) {
+    try {
+      final decoded = jsonDecode(jsonLine);
+      if (decoded is! Map<String, dynamic>) return '';
+      final choices = decoded['choices'];
+      if (choices is! List || choices.isEmpty) return '';
+      final first = choices.first;
+      if (first is! Map<String, dynamic>) return '';
+      final delta = first['delta'];
+      if (delta is Map<String, dynamic>) {
+        final content = delta['content'];
+        if (content is String) return content;
+      }
+      final message = first['message'];
+      if (message is Map<String, dynamic>) {
+        final content = message['content'];
+        if (content is String) return content;
+      }
+    } catch (_) {
+      // Ignore malformed keep-alive or partial SSE metadata frames.
+    }
+    return '';
+  }
+
+  static String _extractNonStreamText(String rawJson) {
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic>) return '';
+      final choices = decoded['choices'];
+      if (choices is! List || choices.isEmpty) return '';
+      final message = (choices.first as Map<String, dynamic>)['message'];
+      if (message is Map<String, dynamic> && message['content'] is String) {
+        return message['content'] as String;
+      }
+    } catch (_) {
+      // Fall through to empty string.
+    }
+    return '';
+  }
+
+  static String _formatHttpError(int statusCode, String body) {
+    String detail = '';
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        final err = decoded['error'];
+        if (err is Map<String, dynamic> && err['message'] is String) {
+          detail = '：${err['message']}';
+        } else if (decoded['message'] is String) {
+          detail = '：${decoded['message']}';
+        }
+      }
+    } catch (_) {
+      final snippet = body.trim();
+      if (snippet.isNotEmpty) {
+        detail = '：${snippet.length > 160 ? snippet.substring(0, 160) : snippet}';
+      }
+    }
+    return switch (statusCode) {
+      401 || 403 => 'API Key 无效或无权限（HTTP $statusCode）$detail',
+      404 => '接口地址或模型名称不存在（HTTP 404）$detail',
+      429 => '请求过于频繁或额度不足（HTTP 429）$detail',
+      _ => '接口返回错误（HTTP $statusCode）$detail',
+    };
+  }
+}

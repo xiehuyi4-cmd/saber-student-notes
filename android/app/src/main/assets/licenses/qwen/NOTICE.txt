@@ -1,3 +1,0 @@
-Qwen2.5-1.5B-Instruct-GGUF, Copyright Qwen team, Apache License 2.0.
-Source: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
-The model is downloaded separately after user action; it is not bundled with this application. The app verifies the SHA-256 of the official Q4_K_M file.

@@ -42,7 +42,6 @@ import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
-import 'package:saber/data/student_ai/formula_stroke_selection.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
@@ -1582,30 +1581,8 @@ class EditorState extends State<Editor> {
 
   /// Read saved notes whose file modification dates fall in the selected range.
   /// The range describes files, not the time individual strokes were written.
-  Stream<({String reference, Uint8List image})> captureStudyDateRange(DateTimeRange range) async* {
-    final paths = await FileManager.getAllFiles(includeExtensions: true);
-    final endExclusive = DateTime(range.end.year, range.end.month, range.end.day + 1);
-    for (final path in paths) {
-      final extension = path.endsWith(Editor.extension) ? Editor.extension
-          : path.endsWith(Editor.extensionOldJson) ? Editor.extensionOldJson : null;
-      if (extension == null) continue;
-      final notePath = path.substring(0, path.length - extension.length);
-      if (Editor.isReservedPath(notePath)) continue;
-      if (extension == Editor.extensionOldJson && FileManager.doesFileExist(notePath + Editor.extension)) continue;
-      final modified = FileManager.lastModified(path);
-      if (modified.isBefore(range.start) || !modified.isBefore(endExclusive)) continue;
-      final info = await EditorCoreInfo.loadFromFilePath(notePath);
-      try {
-        for (var index = 0; index < info.pages.length; index++) {
-          if (!mounted) return;
-          final image = await captureStudyPageImage(info, index, context);
-          yield (reference: '$notePath · 第 ${index + 1} 页', image: image);
-        }
-      } finally {
-        info.dispose();
-      }
-    }
-  }
+  Stream<({String reference, Uint8List image})> captureStudyDateRange(DateTimeRange range) =>
+      captureStudyNotesInDateRange(range, context);
 
   Future<void> openStudentReview() async {
     final pageIndex = currentPageIndex;
@@ -1639,7 +1616,6 @@ class EditorState extends State<Editor> {
     }
     if (!mounted) return;
     var wholePage = true;
-    var selectedStrokes = <List<List<double>>>[];
     if (sourceImage != null) {
       final selected = await showDialog<StudyRegionSelection>(
         context: context, barrierDismissible: false,
@@ -1648,14 +1624,6 @@ class EditorState extends State<Editor> {
       if (!mounted || selected == null) return;
       sourceImage = selected.bytes;
       wholePage = selected.wholePage;
-      if (!wholePage) {
-        final fraction = selected.pageFraction;
-        final bounds = Rect.fromLTRB(
-          fraction.left * page.size.width, fraction.top * page.size.height,
-          fraction.right * page.size.width, fraction.bottom * page.size.height,
-        );
-        selectedStrokes = selectFormulaStrokes(page.strokes.map((s) => s.recognitionPoints), bounds);
-      }
     }
     final warning = '${pdfFailed ? '部分 PDF 文字提取失败。' : ''}'
         '${captureFailed ? '原页截图失败。' : ''}';
@@ -1670,10 +1638,9 @@ class EditorState extends State<Editor> {
         pageCount: coreInfo.pages.length,
         capturePage: (index) => captureStudyPage(index),
         captureDateRange: captureStudyDateRange,
-        formulaStrokes: selectedStrokes,
         sourceNotice: wholePage
-            ? '$warning已读取文字层。点击扫描可识别手写和图片，结果请对照原页核对。'
-            : '已选取图片；请识别并核对选区中的文字。',
+            ? '$warning已载入整页截图与文字层；可直接离线收入错题本，或调用自配 AI 接口解析。'
+            : '已框选区域；可直接离线收入错题本，或调用自配 AI 接口解析。',
       ),
     );
   }
