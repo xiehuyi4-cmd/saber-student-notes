@@ -1597,6 +1597,7 @@ class EditorState extends State<Editor> {
       final info = await EditorCoreInfo.loadFromFilePath(notePath);
       try {
         for (var index = 0; index < info.pages.length; index++) {
+          if (!mounted) return;
           final image = await captureStudyPageImage(info, index, context);
           yield (reference: '$notePath · 第 ${index + 1} 页', image: image);
         }
