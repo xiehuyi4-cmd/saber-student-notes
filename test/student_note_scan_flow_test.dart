@@ -69,6 +69,9 @@ void main() {
     await pumpUntil(tester, find.textContaining('扫描本页错题'));
     expect(find.textContaining('扫描本页错题'), findsOneWidget);
     expect(find.textContaining('扫描整本并总结知识点'), findsOneWidget);
+    // Captured images schedule a 5 second delayed unload; let it fire.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
   });
   testWidgets('scans both pages and summarizes without pasting', (tester) async {
     final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFUlEQVR4nGP8//8/AzbAhFV00EoAAFbUAw037MyjAAAAAElFTkSuQmCC');
@@ -87,7 +90,8 @@ void main() {
     expect(model.scanned, 2);
     expect(model.generated, greaterThanOrEqualTo(1));
     expect(find.textContaining('已扫描并生成结果'), findsOneWidget);
-    expect(find.textContaining('知识点和解析'), findsOneWidget);
+    // Shown in both the output field and the formula preview.
+    expect(find.textContaining('知识点和解析'), findsWidgets);
   });
 
   testWidgets('failed image recognition cannot silently generate an answer', (tester) async {
