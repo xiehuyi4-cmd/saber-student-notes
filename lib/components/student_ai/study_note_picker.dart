@@ -1,11 +1,10 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
-import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/student_ai/study_page_capture.dart';
 import 'package:saber/pages/editor/editor.dart';
 
 /// Pick a saved note before launching the scan workflow from the home screen.
@@ -37,20 +36,8 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
       info = await EditorCoreInfo.loadFromFilePath(path);
       final core = info;
       if (core.pages.isEmpty) throw StateError('笔记没有可读取的页面');
-      Future<Uint8List> capture(int index) async {
-        final page = core.pages[index];
-        final ratio = (1600 / page.size.longestSide).clamp(0.1, 2.0);
-        final image = await EditorExporter.screenshotPage(
-          coreInfo: core, pageIndex: index, rasterizeAllStrokes: true, pixelRatio: ratio,
-        );
-        try {
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          if (bytes == null) throw StateError('页面截图编码失败');
-          return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
-        } finally {
-          image.dispose();
-        }
-      }
+      Future<Uint8List> capture(int index) =>
+          captureStudyPageImage(core, index, context);
       if (!mounted) return;
       final pageIndex = core.pages.length == 1 ? 0 : await showDialog<int>(
         context: context,

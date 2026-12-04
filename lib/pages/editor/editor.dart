@@ -43,6 +43,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/student_ai/formula_stroke_selection.dart';
+import 'package:saber/data/student_ai/study_page_capture.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -1576,21 +1577,8 @@ class EditorState extends State<Editor> {
     }
   }
 
-  Future<Uint8List> captureStudyPage(int pageIndex, {double maxDimension = 1600}) async {
-    final page = coreInfo.pages[pageIndex];
-    final ratio = (maxDimension / page.size.longestSide).clamp(0.1, 2.0);
-    final image = await EditorExporter.screenshotPage(
-      coreInfo: coreInfo, pageIndex: pageIndex,
-      rasterizeAllStrokes: true, pixelRatio: ratio,
-    );
-    try {
-      final bytes = await image.toByteData(format: .png);
-      if (bytes == null) throw StateError('页面截图编码失败');
-      return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
-    } finally {
-      image.dispose();
-    }
-  }
+  Future<Uint8List> captureStudyPage(int pageIndex, {double maxDimension = 1600}) =>
+      captureStudyPageImage(coreInfo, pageIndex, context, maxDimension: maxDimension);
 
   /// Read saved notes whose file modification dates fall in the selected range.
   /// The range describes files, not the time individual strokes were written.
@@ -1609,18 +1597,8 @@ class EditorState extends State<Editor> {
       final info = await EditorCoreInfo.loadFromFilePath(notePath);
       try {
         for (var index = 0; index < info.pages.length; index++) {
-          final ratio = (1600 / info.pages[index].size.longestSide).clamp(0.1, 2.0);
-          final image = await EditorExporter.screenshotPage(
-            coreInfo: info, pageIndex: index, rasterizeAllStrokes: true, pixelRatio: ratio,
-          );
-          try {
-            final bytes = await image.toByteData(format: .png);
-            if (bytes == null) throw StateError('页面截图编码失败：$notePath');
-            yield (reference: '$notePath · 第 ${index + 1} 页',
-              image: bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
-          } finally {
-            image.dispose();
-          }
+          final image = await captureStudyPageImage(info, index, context);
+          yield (reference: '$notePath · 第 ${index + 1} 页', image: image);
         }
       } finally {
         info.dispose();
