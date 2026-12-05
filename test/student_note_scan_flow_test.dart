@@ -136,10 +136,12 @@ void main() {
         () => EditorCoreInfo.loadFromFilePath(targetPath),
       );
       try {
-        // Two mistakes × (1 question image page + 1 separate answer page) = 4 pages.
-        expect(core!.pages.length, 4);
-        final page1Text = core.pages[0].quill.controller.document.toPlainText();
-        final page2Text = core.pages[1].quill.controller.document.toPlainText();
+        // Two mistakes × (1 question image page + 1 separate answer page) = 4 content pages
+        // (plus Saber's single trailing blank editor page added on load).
+        final nonEmpty = core!.pages.where((p) => p.isNotEmpty).toList();
+        expect(nonEmpty.length, 4);
+        final page1Text = nonEmpty[0].quill.controller.document.toPlainText();
+        final page2Text = nonEmpty[1].quill.controller.document.toPlainText();
         expect(page1Text, isNot(contains('受力分析漏掉摩擦力')));
         expect(page2Text, contains('学科：物理'));
         expect(page2Text, contains('计算失误'));
@@ -180,11 +182,13 @@ void main() {
     // Answer must be hidden before tapping reveal.
     expect(find.textContaining('隐藏的自注提示内容'), findsNothing);
 
-    await tester.tap(find.text('展开解析与自注（防剧透遮罩）'));
+    await tester.tap(find.text('展开解析与自注（防剧透遮罩）').first);
     await tester.pump();
     expect(find.textContaining('隐藏的自注提示内容'), findsOneWidget);
 
-    await tester.tap(find.text('已掌握').last);
+    final masteredChip = find.text('已掌握').first;
+    await tester.ensureVisible(masteredChip);
+    await tester.tap(masteredChip);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pump();
 

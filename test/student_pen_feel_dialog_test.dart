@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/toolbar/pen_feel_dialog.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/tools/pen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  FlavorConfig.setup();
 
   testWidgets('PenFeelDialog applies presets and resets pen stroke feel options', (
     tester,

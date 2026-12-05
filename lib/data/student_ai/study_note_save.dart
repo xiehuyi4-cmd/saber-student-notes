@@ -101,9 +101,10 @@ Future<String> saveStudyNote({
 
   final core = await EditorCoreInfo.loadFromFilePath(path);
   try {
-    // Drop a single blank placeholder page when creating a brand-new notebook.
-    if (core.pages.length == 1 && core.pages.first.isEmpty) {
-      core.pages.clear();
+    // Drop trailing blank placeholder pages added by EditorCoreInfo.loadFromFilePath
+    // so appended mistakes stay cleanly back-to-back with no stray blank pages.
+    while (core.pages.isNotEmpty && core.pages.last.isEmpty) {
+      core.pages.removeLast();
     }
 
     final now = DateTime.now();
