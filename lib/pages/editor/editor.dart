@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as flutter_quill;
+import 'package:go_router/go_router.dart';
 import 'package:keybinder/keybinder.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,6 +43,7 @@ import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
@@ -165,6 +167,8 @@ class EditorState extends State<Editor> {
   }
 
   ValueNotifier<SavingState> savingState = ValueNotifier(SavingState.saved);
+  Future<void>? _inFlightSave;
+  var _exitingAfterSave = false;
   Timer? _delayedSaveTimer;
   Timer? _watchServerTimer;
 
@@ -1109,22 +1113,29 @@ class EditorState extends State<Editor> {
     history.markLastChangeAsSaved();
   }
 
-  Future<void> saveToFile() async {
-    if (coreInfo.readOnly) return;
+  Future<void> saveToFile() {
+    if (coreInfo.readOnly) return Future.value();
 
     switch (savingState.value) {
       case .saved:
         // avoid saving if nothing has changed
-        return;
+        return _inFlightSave ?? Future.value();
       case .saving:
-        // avoid saving if already saving
-        log.warning('saveToFile() called while already saving');
-        return;
+        // wait for the ongoing save instead of returning prematurely
+        return _inFlightSave ?? Future.value();
       case .waitingToSave:
-        // continue
         _delayedSaveTimer?.cancel();
         savingState.value = .saving;
     }
+
+    final future = _performSaveToFile();
+    _inFlightSave = future;
+    return future.whenComplete(() {
+      if (identical(_inFlightSave, future)) _inFlightSave = null;
+    });
+  }
+
+  Future<void> _performSaveToFile() async {
     if (history.isCurrentStateSaved) return cancelAutosaveAndMarkSaved();
 
     await _renameFileNow();
@@ -1184,6 +1195,31 @@ class EditorState extends State<Editor> {
       thumbnailPng!.buffer.asUint8List(),
       awaitWrite: true,
     );
+  }
+
+  /// Saves pending changes silently and exits the editor in one action,
+  /// avoiding blocking SnackBars and double back taps.
+  Future<void> saveAndExit() async {
+    if (_exitingAfterSave) return;
+    _exitingAfterSave = true;
+    try {
+      await saveToFile();
+      if (!mounted) return;
+      if (savingState.value != .saved && !coreInfo.readOnly) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('保存失败，请重试')),
+        );
+        return;
+      }
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pop();
+      } else {
+        context.go(HomeRoutes.routes[0].path);
+      }
+    } finally {
+      _exitingAfterSave = false;
+    }
   }
 
   late final _filenameFormKey = GlobalKey<FormState>();
@@ -1907,21 +1943,13 @@ class EditorState extends State<Editor> {
     return ValueListenableBuilder(
       valueListenable: savingState,
       builder: (context, savingState, child) {
-        // don't allow user to go back until saving is done
+        // Automatically save and exit cleanly on first back action without
+        // blocking the user behind a SnackBar or requiring a second back press.
         return PopScope(
           canPop: savingState == .saved,
           onPopInvokedWithResult: (didPop, _) {
-            switch (savingState) {
-              case .waitingToSave:
-                assert(!didPop);
-                saveToFile(); // trigger save now
-                snackBarNeedsToSaveBeforeExiting();
-              case .saving:
-                assert(!didPop);
-                snackBarNeedsToSaveBeforeExiting();
-              case .saved:
-                break;
-            }
+            if (didPop) return;
+            unawaited(saveAndExit());
           },
           child: child!,
         );
@@ -1948,7 +1976,7 @@ class EditorState extends State<Editor> {
                       ),
                 leading: SaveIndicator(
                   savingState: savingState,
-                  triggerSave: saveToFile,
+                  triggerSave: saveAndExit,
                 ),
                 actions: [
                   if (!kIsWeb && Platform.isAndroid)

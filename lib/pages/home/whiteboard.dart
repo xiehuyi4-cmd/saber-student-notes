@@ -16,12 +16,18 @@ class const Whiteboard({super.key}) extends StatelessWidget {
 
   static SavingState? get savingState =>
       _whiteboardKey.currentState?.savingState.value;
+  static Future<bool> saveBeforeLeaving() async {
+    final editorState = _whiteboardKey.currentState;
+    if (editorState == null) return true;
+    await editorState.saveToFile();
+    return editorState.savingState.value == .saved ||
+        editorState.coreInfo.readOnly;
+  }
+
   static void triggerSave() {
     final editorState = _whiteboardKey.currentState;
     if (editorState == null) return;
-    assert(editorState.savingState.value == .waitingToSave);
     editorState.saveToFile();
-    editorState.snackBarNeedsToSaveBeforeExiting();
   }
 
   @override

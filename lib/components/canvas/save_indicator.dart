@@ -26,7 +26,7 @@ class SaveIndicator extends StatelessWidget {
             key: ValueKey(savingState.value),
             onPressed: () => _onPressed(context),
             icon: switch (savingState.value) {
-              .waitingToSave => const Icon(Icons.save),
+              .waitingToSave => const Icon(Icons.arrow_back),
               .saving => const AdaptiveCircularProgressIndicator(),
               .saved => const Icon(Icons.arrow_back),
             },

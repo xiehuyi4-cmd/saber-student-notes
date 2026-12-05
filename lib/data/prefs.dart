@@ -158,7 +158,7 @@ class Stows {
   );
   final autosaveDelay = PlainStow(
     'autosaveDelay',
-    10000,
+    3000,
     volatile: !_isOnMainIsolate,
   );
   final shapeRecognitionDelay = PlainStow(

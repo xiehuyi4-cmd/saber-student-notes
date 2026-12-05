@@ -80,7 +80,7 @@ jobs:
           aapt_path=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           info=$("$aapt_path" dump badging build/app/outputs/flutter-apk/app-release.apk)
           echo "$info" | head -n 1
-          echo "$info" | grep "versionCode='1540000'"
+          echo "$info" | grep "versionCode='1550000'"
           echo "$info" | grep "native-code: 'arm64-v8a'$"
       - name: Verify ELF 16 KB alignment
         run: |
