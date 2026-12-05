@@ -189,8 +189,7 @@ void main() {
     final masteredChip = find.text('已掌握').first;
     await tester.ensureVisible(masteredChip);
     await tester.tap(masteredChip);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pump();
+    await pumpUntil(tester, find.text('已掌握 (1)'));
 
     final reloaded = await tester.runAsync(() => StudyReviewStore.loadAll());
     final updated = reloaded!.firstWhere((e) => e.id == item!.id);
