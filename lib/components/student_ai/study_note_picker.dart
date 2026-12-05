@@ -1,16 +1,19 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/student_ai/study_ai_settings_dialog.dart';
 import 'package:saber/components/student_ai/study_region_dialog.dart';
+import 'package:saber/components/student_ai/study_result_view.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/pages/editor/editor.dart';
 
-/// Home screen entry for offline mistake/knowledge clipping and optional BYOK AI.
+/// Tablet study hub from home screen: clip from notes OR review mistakes with spoiler mask.
 class StudyNotePicker extends StatefulWidget {
   const new({super.key});
 
@@ -19,7 +22,15 @@ class StudyNotePicker extends StatefulWidget {
 }
 
 class _StudyNotePickerState extends State<StudyNotePicker> {
-  late final Future<List<String>> notes = _loadNotes();
+  late Future<List<String>> notes = _loadNotes();
+  late Future<List<StudyReviewItem>> reviewItems = StudyReviewStore.loadAll();
+
+  var activeTab = 0; // 0 = 从笔记摘录, 1 = 复习错题本
+  var searchQuery = '';
+  StudyMastery? masteryFilter;
+  String? subjectFilter;
+  final revealedIds = <String>{};
+
   var opening = false;
   String? error;
 
@@ -27,6 +38,12 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
     final files = await FileManager.getAllFiles();
     return files.where((path) => !Editor.isReservedPath(path)).toSet().toList()
       ..sort();
+  }
+
+  void _reloadReviewItems() {
+    setState(() {
+      reviewItems = StudyReviewStore.loadAll();
+    });
   }
 
   Future<void> openNote(String path) async {
@@ -60,6 +77,10 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
                     child: ListView.builder(
                       itemCount: core.pages.length,
                       itemBuilder: (context, index) => ListTile(
+                        leading: CircleAvatar(
+                          radius: 14,
+                          child: Text('${index + 1}', style: const TextStyle(fontSize: 12)),
+                        ),
                         title: Text('第 ${index + 1} 页'),
                         onTap: () => Navigator.pop(dialogContext, index),
                       ),
@@ -92,6 +113,7 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
               : '已框选区域；可直接离线收入错题本，或用自配 AI 接口解析。',
         ),
       );
+      if (mounted) _reloadReviewItems();
     } catch (e) {
       if (mounted) setState(() => error = '打开笔记失败：$e');
     } finally {
@@ -140,6 +162,7 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
           sourceNotice: '已按文件最后修改日期读取 ${images.length} 页，可直接离线合并归档或用 AI 总结。',
         ),
       );
+      if (mounted) _reloadReviewItems();
     } catch (e) {
       if (mounted) setState(() => error = '按日期读取笔记失败：$e');
     } finally {
@@ -162,73 +185,399 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('错题本与学习整理'),
-    content: SizedBox(
-      width: 620,
-      child: FutureBuilder<List<String>>(
-        future: notes,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return Text('读取笔记列表失败：${snapshot.error}');
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final paths = snapshot.data!;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('选择笔记后可框选单题或整页，一键离线归档到错题本/知识点本，或调用自配 AI 接口解析。'),
-              const SizedBox(height: 8),
+  Widget _buildClipTab(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                onChanged: (v) => setState(() => searchQuery = v.trim().toLowerCase()),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search, size: 18),
+                  hintText: '搜索笔记名称…',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: opening ? null : openDateRange,
+              icon: const Icon(Icons.date_range_outlined, size: 18),
+              label: const Text('按日期范围批量整理'),
+            ),
+          ],
+        ),
+        if (opening) ...[
+          const SizedBox(height: 8),
+          const LinearProgressIndicator(),
+        ],
+        if (error != null) ...[
+          const SizedBox(height: 8),
+          Text(error!, style: TextStyle(color: colorScheme.error)),
+        ],
+        const SizedBox(height: 10),
+        Expanded(
+          child: FutureBuilder<List<String>>(
+            future: notes,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return Text('读取笔记列表失败：${snapshot.error}');
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final paths = snapshot.data!
+                  .where((p) => searchQuery.isEmpty || p.toLowerCase().contains(searchQuery))
+                  .toList();
+              if (paths.isEmpty) {
+                return const Center(child: Text('没有找到匹配的已保存笔记。'));
+              }
+              return ListView.separated(
+                itemCount: paths.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 6),
+                itemBuilder: (context, index) {
+                  final path = paths[index];
+                  return Card(
+                    elevation: 0,
+                    color: colorScheme.surfaceContainerLow,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
+                    ),
+                    child: ListTile(
+                      leading: Icon(Icons.note_alt_outlined, color: colorScheme.primary),
+                      title: Text(path),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: opening ? null : () => openNote(path),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReviewTab(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return FutureBuilder<List<StudyReviewItem>>(
+      future: reviewItems,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final all = snapshot.data!;
+        final subjects = all
+            .map((e) => e.subject)
+            .where((s) => s.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
+        final filtered = all.where((item) {
+          if (masteryFilter != null && item.mastery != masteryFilter) return false;
+          if (subjectFilter != null && item.subject != subjectFilter) return false;
+          return true;
+        }).toList();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text('全部 (${all.length})'),
+                  selected: masteryFilter == null,
+                  onSelected: (_) => setState(() => masteryFilter = null),
+                ),
+                for (final m in StudyMastery.values)
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(
+                      '${m.label} (${all.where((e) => e.mastery == m).length})',
+                    ),
+                    selected: masteryFilter == m,
+                    onSelected: (_) => setState(() => masteryFilter = m),
+                  ),
+              ],
+            ),
+            if (subjects.isNotEmpty) ...[
+              const SizedBox(height: 6),
               Wrap(
-                spacing: 8,
-                runSpacing: 6,
+                spacing: 6,
+                runSpacing: 4,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: opening ? null : openDateRange,
-                    icon: const Icon(Icons.date_range_outlined),
-                    label: const Text('按日期范围批量整理'),
+                  FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    label: const Text('全部学科'),
+                    selected: subjectFilter == null,
+                    onSelected: (_) => setState(() => subjectFilter = null),
+                  ),
+                  for (final s in subjects)
+                    FilterChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(s),
+                      selected: subjectFilter == s,
+                      onSelected: (_) => setState(
+                        () => subjectFilter = subjectFilter == s ? null : s,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        all.isEmpty
+                            ? '还没有归档的错题或知识点。\n先在“从笔记摘录”或编辑页右上角 ✨ 框选保存一道题吧。'
+                            : '当前筛选条件下没有错题。',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) => _buildReviewCard(context, filtered[index]),
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildReviewCard(BuildContext context, StudyReviewItem item) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final revealed = revealedIds.contains(item.id);
+    final hasImage = item.imagePath != null && File(item.imagePath!).existsSync();
+    final hasAnswer = item.userNote.isNotEmpty || item.aiResult.isNotEmpty;
+
+    return Card(
+      elevation: 0,
+      color: colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: switch (item.mastery) {
+                      StudyMastery.needsReview => Colors.orange.withValues(alpha: 0.18),
+                      StudyMastery.practiceAgain => Colors.blue.withValues(alpha: 0.18),
+                      StudyMastery.mastered => Colors.green.withValues(alpha: 0.18),
+                    },
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    item.mastery.label,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (item.subject.isNotEmpty)
+                  Text(
+                    '${item.category} · ${item.subject}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                const Spacer(),
+                IconButton(
+                  tooltip: '移除卡片',
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  onPressed: () async {
+                    await StudyReviewStore.deleteItem(item.id);
+                    if (mounted) _reloadReviewItems();
+                  },
+                ),
+              ],
+            ),
+            if (item.tags.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final tag in item.tags)
+                    Chip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(tag, style: const TextStyle(fontSize: 11)),
+                    ),
+                ],
+              ),
+            ],
+            if (hasImage) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(maxHeight: 220),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Image.file(File(item.imagePath!), fit: BoxFit.contain),
+              ),
+            ],
+            const SizedBox(height: 10),
+            if (hasAnswer)
+              if (!revealed)
+                OutlinedButton.icon(
+                  onPressed: () => setState(() => revealedIds.add(item.id)),
+                  icon: const Icon(Icons.visibility_outlined, size: 18),
+                  label: const Text('展开解析与自注（防剧透遮罩）'),
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: colorScheme.outlineVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Text(
+                            '解析与自注',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: () => setState(() => revealedIds.remove(item.id)),
+                            child: const Text('收起遮罩'),
+                          ),
+                        ],
+                      ),
+                      if (item.userNote.isNotEmpty) ...[
+                        Text(item.userNote),
+                        if (item.aiResult.isNotEmpty) const Divider(height: 16),
+                      ],
+                      if (item.aiResult.isNotEmpty) StudyResultView(text: item.aiResult),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '已归档：${item.notePath}',
+                    style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final m in StudyMastery.values)
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(m.label, style: const TextStyle(fontSize: 11)),
+                        selected: item.mastery == m,
+                        onSelected: (selected) async {
+                          if (!selected) return;
+                          await StudyReviewStore.updateMastery(item.id, m);
+                          if (mounted) _reloadReviewItems();
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 880,
+          maxHeight: screen.height * 0.86,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.auto_awesome, size: 22),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      '错题本与学习整理',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: opening ? null : openAiSettings,
-                    icon: const Icon(Icons.tune),
-                    label: const Text('配置 AI 接口（可选）'),
+                    icon: const Icon(Icons.tune, size: 18),
+                    label: const Text('配置 AI 接口'),
+                  ),
+                  IconButton(
+                    tooltip: '关闭',
+                    onPressed: opening ? null : () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
                   ),
                 ],
               ),
-              if (opening) ...[
-                const SizedBox(height: 6),
-                const LinearProgressIndicator(),
-              ],
-              if (error != null) ...[
-                const SizedBox(height: 6),
-                Text(error!),
-              ],
-              const SizedBox(height: 6),
-              SizedBox(
-                height: (MediaQuery.sizeOf(context).height * 0.45).clamp(120.0, 380.0),
-                child: paths.isEmpty
-                    ? const Center(child: Text('没有找到已保存的笔记。'))
-                    : ListView.builder(
-                        itemCount: paths.length,
-                        itemBuilder: (context, index) => ListTile(
-                          title: Text(paths[index]),
-                          leading: const Icon(Icons.note_alt_outlined),
-                          onTap: opening ? null : () => openNote(paths[index]),
-                        ),
-                      ),
+              const SizedBox(height: 10),
+              SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(
+                    value: 0,
+                    icon: Icon(Icons.note_add_outlined, size: 18),
+                    label: Text('从笔记摘录'),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    icon: Icon(Icons.quiz_outlined, size: 18),
+                    label: Text('复习错题本（二刷）'),
+                  ),
+                ],
+                selected: {activeTab},
+                onSelectionChanged: (s) {
+                  setState(() => activeTab = s.first);
+                  if (s.first == 1) _reloadReviewItems();
+                },
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: activeTab == 0
+                    ? _buildClipTab(context)
+                    : _buildReviewTab(context),
               ),
             ],
-          );
-        },
+          ),
+        ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: opening ? null : () => Navigator.pop(context),
-        child: const Text('关闭'),
-      ),
-    ],
-  );
+    );
+  }
 }

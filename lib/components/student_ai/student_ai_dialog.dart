@@ -6,9 +6,10 @@ import 'package:saber/data/student_ai/study_ai_client.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
 import 'package:saber/data/student_ai/study_note_save.dart';
 import 'package:saber/data/student_ai/study_prompts.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
 
-/// Offline mistake/knowledge clipper with optional BYOK multimodal AI analysis.
-/// Source notes are never modified.
+/// Tablet-first mistake/knowledge clipper workspace with append-to-notebook,
+/// mastery tracking, and optional BYOK multimodal AI analysis.
 class StudentAiDialog extends StatefulWidget {
   const new({
     super.key,
@@ -51,12 +52,17 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
 
   final input = TextEditingController();
   final output = TextEditingController();
+  final collectionName = TextEditingController(text: '数学错题集');
   late final StudyAiClient client = widget.testClient ?? StudyAiClient();
 
   var config = const StudyAiConfig();
   var category = '错题本';
   var selectedSubject = '数学';
+  var mastery = StudyMastery.needsReview;
+  var appendToCollection = true;
+  var showFormattedPreview = true;
   final selectedTags = <String>{};
+  List<String> existingCollections = const [];
 
   late final List<Uint8List> batchImages = [
     if (widget.sourceImage != null && widget.sourceImage!.isNotEmpty)
@@ -78,6 +84,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     } else {
       _loadConfig();
     }
+    _refreshCollections();
   }
 
   Future<void> _loadConfig() async {
@@ -85,8 +92,22 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       final loaded = await StudyAiConfigStore.load();
       if (mounted) setState(() => config = loaded);
     } catch (_) {
-      // Ignore storage errors; user can still use offline clipping or configure manually.
+      // Ignore storage errors; offline clipper still works.
     }
+  }
+
+  Future<void> _refreshCollections() async {
+    try {
+      final list = await listStudyNotebooks(category);
+      if (mounted) setState(() => existingCollections = list);
+    } catch (_) {
+      // Ignore file listing errors.
+    }
+  }
+
+  void _syncDefaultCollectionName() {
+    final suffix = category == '知识点' ? '知识点本' : '错题集';
+    collectionName.text = '$selectedSubject$suffix';
   }
 
   Future<void> openAiSettings() async {
@@ -112,7 +133,6 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     }
   }
 
-  /// Collects images for either the current selection/page or the entire notebook.
   Future<List<Uint8List>> _collectImages({required bool allPages}) async {
     if (!allPages || widget.capturePage == null || widget.pageCount <= 1) {
       return batchImages;
@@ -138,8 +158,10 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       stopRequested = false;
       output.clear();
       category = task == StudyTask.mistakeReview ? '错题本' : '知识点';
+      _syncDefaultCollectionName();
       message = '正在准备请求…';
     });
+    _refreshCollections();
     try {
       final images = await _collectImages(allPages: allPages);
       if (!mounted || stopRequested) return;
@@ -154,7 +176,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         images: images,
       )) {
         if (!mounted || stopRequested) break;
-        output.text += token;
+        setState(() => output.text += token);
       }
       if (!mounted) return;
       if (stopRequested) {
@@ -228,6 +250,12 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       message = null;
     });
     try {
+      final rawCollection = collectionName.text.trim();
+      final targetPath = appendToCollection
+          ? (rawCollection.startsWith('/')
+              ? rawCollection
+              : '/$category/${sanitizeStudyPathSegment(rawCollection).isEmpty ? '$selectedSubject${category == '知识点' ? '知识点本' : '错题集'}' : sanitizeStudyPathSegment(rawCollection)}')
+          : null;
       final path = await saveStudyNote(
         input: input.text,
         result: output.text,
@@ -237,8 +265,17 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         subject: selectedSubject,
         tags: selectedTags.toList(),
         sourceReference: widget.sourceReference,
+        targetNotebookPath: targetPath,
+        mastery: mastery,
       );
-      if (mounted) setState(() => message = '已离线保存到：$path');
+      if (mounted) {
+        setState(
+          () => message = appendToCollection
+              ? '已追加到：$path'
+              : '已离线保存到：$path',
+        );
+        _refreshCollections();
+      }
     } catch (e) {
       if (mounted) setState(() => message = '保存失败：$e');
     } finally {
@@ -246,228 +283,521 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     }
   }
 
+  void _previewFullImage() {
+    if (batchImages.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.black,
+        child: Stack(
+          children: [
+            InteractiveViewer(
+              child: Center(child: Image.memory(batchImages.first)),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: IconButton(
+                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                color: Colors.white,
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     input.dispose();
     output.dispose();
+    collectionName.dispose();
     client.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildSectionCard({
+    required BuildContext context,
+    required String title,
+    IconData? icon,
+    Widget? trailing,
+    required List<Widget> children,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
-    return PopScope(
-      canPop: !busy,
-      child: AlertDialog(
-        title: const Text('错题本与学习整理'),
-        content: SizedBox(
-          width: 640,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 18, color: colorScheme.primary),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLeftColumn(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final saveButtonLabel = appendToCollection
+        ? '追加到$category（$selectedSubject）'
+        : '离线保存到$category（$selectedSubject）';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (batchImages.isNotEmpty) ...[
+          _buildSectionCard(
+            context: context,
+            title: batchImages.length > 1
+                ? '题目截图（共 ${batchImages.length} 页）'
+                : '原题 / 笔记截图',
+            icon: Icons.image_outlined,
+            trailing: TextButton.icon(
+              onPressed: _previewFullImage,
+              icon: const Icon(Icons.zoom_in, size: 16),
+              label: const Text('放大'),
+            ),
+            children: [
+              GestureDetector(
+                onTap: _previewFullImage,
+                child: Container(
+                  height: 170,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: colorScheme.outlineVariant),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.memory(batchImages.first, fit: BoxFit.contain),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+        _buildSectionCard(
+          context: context,
+          title: '离线归档设置（无需联网）',
+          icon: Icons.bookmarks_outlined,
+          children: [
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: '错题本',
+                  icon: Icon(Icons.assignment_late_outlined, size: 16),
+                  label: Text('错题本'),
+                ),
+                ButtonSegment(
+                  value: '知识点',
+                  icon: Icon(Icons.lightbulb_outline, size: 16),
+                  label: Text('知识点'),
+                ),
+              ],
+              selected: {category},
+              onSelectionChanged: busy
+                  ? null
+                  : (s) {
+                      setState(() {
+                        category = s.first;
+                        _syncDefaultCollectionName();
+                      });
+                      _refreshCollections();
+                    },
+            ),
+            const SizedBox(height: 10),
+            const Text('保存方式', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                if (widget.sourceNotice != null) Text(widget.sourceNotice!),
-                if (widget.sourceReference != null)
-                  Text('来源：${widget.sourceReference}'),
-                if (batchImages.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Center(
-                    child: Image.memory(
-                      batchImages.first,
-                      height: 150,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                  if (batchImages.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text('已载入 ${batchImages.length} 张页面截图（保存时将全部保留）。'),
-                    ),
-                ],
-                const SizedBox(height: 12),
-                const Text('1. 离线快速归档（无需联网、无需 API Key）', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('错题本'),
-                      selected: category == '错题本',
-                      onSelected: busy ? null : (_) => setState(() => category = '错题本'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('知识点'),
-                      selected: category == '知识点',
-                      onSelected: busy ? null : (_) => setState(() => category = '知识点'),
-                    ),
-                  ],
+                ChoiceChip(
+                  label: const Text('追加到同一本错题集'),
+                  selected: appendToCollection,
+                  onSelected: busy ? null : (_) => setState(() => appendToCollection = true),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final s in _subjects)
-                      ChoiceChip(
-                        label: Text(s),
-                        selected: selectedSubject == s,
-                        onSelected: busy ? null : (_) => setState(() => selectedSubject = s),
-                      ),
-                  ],
+                ChoiceChip(
+                  label: const Text('新建独立笔记'),
+                  selected: !appendToCollection,
+                  onSelected: busy ? null : (_) => setState(() => appendToCollection = false),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final tag in _mistakeTags)
-                      FilterChip(
-                        label: Text(tag),
-                        selected: selectedTags.contains(tag),
-                        onSelected: busy
-                            ? null
-                            : (checked) => setState(() {
-                                  if (checked) {
-                                    selectedTags.add(tag);
-                                  } else {
-                                    selectedTags.remove(tag);
-                                  }
-                                }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: input,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: '自注 / 错因 / 题目文字（可选）',
-                    hintText: '可写下自己的错因、思路提醒或补充文字',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: busy ? null : saveNote,
-                      icon: const Icon(Icons.bookmark_add_outlined),
-                      label: Text('离线保存到$category（$selectedSubject）'),
-                    ),
-                    if (widget.captureDateRange != null)
-                      OutlinedButton.icon(
-                        onPressed: busy ? null : runDateRangeCollect,
-                        icon: const Icon(Icons.date_range_outlined),
-                        label: const Text('按日期读取多本笔记'),
-                      ),
-                  ],
-                ),
-                const Divider(height: 24),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        '2. 可选 AI 解析与总结（自带 API Key）',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: busy ? null : openAiSettings,
-                      icon: const Icon(Icons.tune),
-                      label: Text(config.isConfigured ? '更换 AI 接口' : '配置 AI 接口'),
-                    ),
-                  ],
-                ),
-                Text(
-                  config.isConfigured
-                      ? '当前接口：${config.model}（${config.supportsVision ? '支持识图' : '仅文字'}）。点击下方按钮才会发送当前内容。'
-                      : '未配置 API Key。可填入通义千问 VL / Gemini / OpenAI / DeepSeek 等兼容接口，获得高准确率的多模态解析。',
-                  style: TextStyle(color: colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.tonalIcon(
-                      onPressed: busy
-                          ? null
-                          : () => runAi(StudyTask.mistakeReview),
-                      icon: const Icon(Icons.psychology_outlined),
-                      label: const Text('AI 解析错题'),
-                    ),
-                    FilledButton.tonalIcon(
-                      onPressed: busy
-                          ? null
-                          : () => runAi(
-                                StudyTask.knowledgeSummary,
-                                allPages: widget.pageCount > 1 && widget.capturePage != null && batchImages.length <= 1,
-                              ),
-                      icon: const Icon(Icons.auto_stories_outlined),
-                      label: Text(
-                        widget.pageCount > 1 && widget.capturePage != null && batchImages.length <= 1
-                            ? 'AI 总结整本（最多12页）'
-                            : 'AI 总结知识点',
-                      ),
-                    ),
-                  ],
-                ),
-                if (busy) ...[
-                  const SizedBox(height: 8),
-                  const LinearProgressIndicator(),
-                ],
-                if (message != null) ...[
-                  const SizedBox(height: 8),
-                  SelectableText(message!),
-                ],
-                if (output.text.isNotEmpty || generating) ...[
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: output,
-                    maxLines: 8,
-                    readOnly: true,
-                    decoration: const InputDecoration(
-                      labelText: 'AI 生成结果（供参考，请核对）',
-                    ),
-                  ),
-                ],
-                if (!busy && output.text.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Text('公式排版预览'),
-                  StudyResultView(text: output.text),
-                ],
               ],
             ),
+            if (appendToCollection) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: collectionName,
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: '目标笔记本名称（存放在 /$category/）',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              if (existingCollections.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final existing in existingCollections.take(6))
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(existing.split('/').last),
+                        onPressed: busy
+                            ? null
+                            : () => setState(() => collectionName.text = existing),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+            const SizedBox(height: 10),
+            const Text('掌握状态（用于二刷复习）', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final state in StudyMastery.values)
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(state.label),
+                    selected: mastery == state,
+                    onSelected: busy ? null : (_) => setState(() => mastery = state),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Text('学科与标签', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final s in _subjects)
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(s),
+                    selected: selectedSubject == s,
+                    onSelected: busy
+                        ? null
+                        : (_) => setState(() {
+                              selectedSubject = s;
+                              _syncDefaultCollectionName();
+                            }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final tag in _mistakeTags)
+                  FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(tag),
+                    selected: selectedTags.contains(tag),
+                    onSelected: busy
+                        ? null
+                        : (checked) => setState(() {
+                              if (checked) {
+                                selectedTags.add(tag);
+                              } else {
+                                selectedTags.remove(tag);
+                              }
+                            }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: busy ? null : saveNote,
+              icon: const Icon(Icons.bookmark_add_outlined),
+              label: Text(saveButtonLabel),
+            ),
+            if (widget.captureDateRange != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: busy ? null : runDateRangeCollect,
+                icon: const Icon(Icons.date_range_outlined, size: 18),
+                label: const Text('按日期读取多本笔记'),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRightColumn(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildSectionCard(
+          context: context,
+          title: '自注 / 错因 / 题目文字',
+          icon: Icons.edit_note_outlined,
+          children: [
+            TextField(
+              controller: input,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                hintText: '写下自己的错因、思路提醒，或补充题干文字（保存到背面答案页，不剧透原题）',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _buildSectionCard(
+          context: context,
+          title: 'AI 解析与总结（可选 · BYOK）',
+          icon: Icons.auto_awesome_outlined,
+          trailing: TextButton.icon(
+            onPressed: busy ? null : openAiSettings,
+            icon: const Icon(Icons.tune, size: 16),
+            label: Text(config.isConfigured ? config.model : '配置 AI 接口'),
+          ),
+          children: [
+            Text(
+              config.isConfigured
+                  ? '已就绪：${config.model}（${config.supportsVision ? '支持识图' : '仅文字'}）。点击下方按钮才发送当前内容。'
+                  : '不配置也能完整使用左侧离线错题本；填入自己的 API Key（通义千问 VL / Gemini / OpenAI / DeepSeek）即可识图解析。',
+              style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: busy ? null : () => runAi(StudyTask.mistakeReview),
+                  icon: const Icon(Icons.psychology_outlined, size: 18),
+                  label: const Text('AI 解析错题'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: busy
+                      ? null
+                      : () => runAi(
+                            StudyTask.knowledgeSummary,
+                            allPages: widget.pageCount > 1 &&
+                                widget.capturePage != null &&
+                                batchImages.length <= 1,
+                          ),
+                  icon: const Icon(Icons.auto_stories_outlined, size: 18),
+                  label: Text(
+                    widget.pageCount > 1 &&
+                            widget.capturePage != null &&
+                            batchImages.length <= 1
+                        ? 'AI 总结整本（最多12页）'
+                        : 'AI 总结知识点',
+                  ),
+                ),
+                if (generating)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      stopRequested = true;
+                      client.cancel();
+                    },
+                    icon: const Icon(Icons.stop, size: 18),
+                    label: const Text('停止生成'),
+                  ),
+              ],
+            ),
+            if (busy) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(),
+            ],
+            if (message != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: colorScheme.secondaryContainer.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SelectableText(message!),
+              ),
+            ],
+            if (output.text.isNotEmpty || generating) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: const Text('公式排版预览'),
+                    selected: showFormattedPreview,
+                    onSelected: (_) => setState(() => showFormattedPreview = true),
+                  ),
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: const Text('纯文本'),
+                    selected: !showFormattedPreview,
+                    onSelected: (_) => setState(() => showFormattedPreview = false),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: '复制结果',
+                    icon: const Icon(Icons.copy, size: 18),
+                    onPressed: () => Clipboard.setData(ClipboardData(text: output.text)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (showFormattedPreview && !generating)
+                Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(minHeight: 120, maxHeight: 320),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: colorScheme.outlineVariant),
+                  ),
+                  child: SingleChildScrollView(
+                    child: StudyResultView(text: output.text),
+                  ),
+                )
+              else
+                TextField(
+                  controller: output,
+                  maxLines: 8,
+                  readOnly: true,
+                  decoration: const InputDecoration(
+                    labelText: 'AI 生成结果（供参考，请核对）',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: busy ? null : saveNote,
+                icon: const Icon(Icons.save_alt),
+                label: Text(
+                  appendToCollection
+                      ? '连同解析追加到$category'
+                      : '连同解析保存到$category',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final isWide = screen.width >= 760;
+
+    return PopScope(
+      canPop: !busy,
+      child: Dialog(
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: isWide ? 28 : 12,
+          vertical: isWide ? 24 : 16,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 980,
+            maxHeight: screen.height * 0.9,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.auto_awesome, size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            '错题本与学习整理',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                          ),
+                          if (widget.sourceReference != null)
+                            Text(
+                              '来源：${widget.sourceReference}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '关闭',
+                      onPressed: busy ? null : () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: isWide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 5, child: _buildLeftColumn(context)),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 6, child: _buildRightColumn(context)),
+                          ],
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildLeftColumn(context),
+                            const SizedBox(height: 12),
+                            _buildRightColumn(context),
+                          ],
+                        ),
+                ),
+              ),
+            ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: busy ? null : () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-          if (generating)
-            TextButton(
-              onPressed: () {
-                stopRequested = true;
-                client.cancel();
-              },
-              child: const Text('停止生成'),
-            ),
-          if (output.text.isNotEmpty)
-            TextButton(
-              onPressed: () => Clipboard.setData(ClipboardData(text: output.text)),
-              child: const Text('复制结果'),
-            ),
-          if (output.text.isNotEmpty)
-            FilledButton(
-              onPressed: busy ? null : saveNote,
-              child: Text('连同解析保存到$category'),
-            ),
-        ],
       ),
     );
   }

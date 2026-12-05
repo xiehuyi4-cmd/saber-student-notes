@@ -13,6 +13,7 @@ import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/student_ai/study_ai_client.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
 import 'package:saber/data/student_ai/study_note_save.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/pages/editor/editor.dart';
 
 import 'utils/test_mock_channel_handlers.dart';
@@ -51,10 +52,19 @@ void main() {
   );
 
   testWidgets(
-    'home note picker opens region crop then offline clipper and BYOK actions',
+    'home note picker opens studio cropper then tablet clipper workspace',
     (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
       final path = await tester.runAsync(
-        () => saveStudyNote(input: '测试题', result: '测试解答', sourceImage: tinyPng),
+        () => saveStudyNote(
+          input: '测试题',
+          result: '测试解答',
+          sourceImage: tinyPng,
+          recordForReview: false,
+        ),
       );
       addTearDown(
         () async => FileManager.deleteFile(
@@ -73,9 +83,9 @@ void main() {
       await tester.tap(find.text('第 1 页'));
       await pumpUntil(tester, find.text('使用整页'));
       await tester.tap(find.text('使用整页'));
-      await pumpUntil(tester, find.textContaining('离线保存到错题本'));
+      await pumpUntil(tester, find.textContaining('追加到错题本'));
 
-      expect(find.textContaining('离线保存到错题本'), findsOneWidget);
+      expect(find.textContaining('追加到错题本'), findsOneWidget);
       expect(find.text('AI 解析错题'), findsOneWidget);
 
       // Captured images schedule a 5 second delayed unload; let it fire.
@@ -84,59 +94,112 @@ void main() {
     },
   );
 
-  testWidgets('offline mistake clipper saves without any AI API key', (
+  testWidgets(
+    'offline clipper appends multiple mistakes to one collection notebook without AI key',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const targetPath = '/错题本/物理错题集';
+      addTearDown(
+        () async => FileManager.deleteFile(
+          '$targetPath${Editor.extension}',
+          alsoUpload: false,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StudentAiDialog(
+            sourceImage: tinyPng,
+            sourceReference: '/力学 · 第 1 页',
+            initialText: '第一题：受力分析漏掉摩擦力',
+            initialConfig: const StudyAiConfig(),
+          ),
+        ),
+      );
+      await tester.tap(find.text('物理'));
+      await tester.tap(find.text('计算失误'));
+      await tester.pump();
+
+      final saveBtn = find.text('追加到错题本（物理）');
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await pumpUntil(tester, find.textContaining('已追加到：$targetPath'));
+
+      // Append a second mistake to the exact same collection notebook.
+      await tester.tap(saveBtn);
+      await pumpUntil(tester, find.textContaining('已追加到：$targetPath'));
+
+      final core = await tester.runAsync(
+        () => EditorCoreInfo.loadFromFilePath(targetPath),
+      );
+      try {
+        // Two mistakes × (1 question image page + 1 separate answer page) = 4 pages.
+        expect(core!.pages.length, 4);
+        final page1Text = core.pages[0].quill.controller.document.toPlainText();
+        final page2Text = core.pages[1].quill.controller.document.toPlainText();
+        expect(page1Text, isNot(contains('受力分析漏掉摩擦力')));
+        expect(page2Text, contains('学科：物理'));
+        expect(page2Text, contains('计算失误'));
+        expect(page2Text, contains('受力分析漏掉摩擦力'));
+      } finally {
+        core?.dispose();
+      }
+    },
+  );
+
+  testWidgets('review tab masks solution by default and updates mastery state', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: StudentAiDialog(
-          sourceImage: tinyPng,
-          sourceReference: '/高数 · 第 1 页',
-          initialConfig: const StudyAiConfig(),
-        ),
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final item = await tester.runAsync(
+      () => StudyReviewStore.add(
+        category: '错题本',
+        subject: '数学',
+        tags: const ['思路卡壳'],
+        mastery: StudyMastery.needsReview,
+        notePath: '/错题本/数学错题集',
+        userNote: '隐藏的自注提示内容',
+        aiResult: r'解法：利用 $a^2+b^2=c^2$',
+        imageBytes: tinyPng,
       ),
     );
-    await tester.tap(find.text('物理'));
-    await tester.tap(find.text('计算失误'));
+    addTearDown(() async => StudyReviewStore.deleteItem(item!.id));
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: StudyNotePicker())),
+    );
+    await tester.tap(find.text('复习错题本（二刷）'));
+    await pumpUntil(tester, find.text('展开解析与自注（防剧透遮罩）'));
+
+    // Answer must be hidden before tapping reveal.
+    expect(find.textContaining('隐藏的自注提示内容'), findsNothing);
+
+    await tester.tap(find.text('展开解析与自注（防剧透遮罩）'));
+    await tester.pump();
+    expect(find.textContaining('隐藏的自注提示内容'), findsOneWidget);
+
+    await tester.tap(find.text('已掌握').last);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pump();
 
-    final saveBtn = find.text('离线保存到错题本（物理）');
-    await tester.ensureVisible(saveBtn);
-    await tester.tap(saveBtn);
-    await pumpUntil(tester, find.textContaining('已离线保存到：/错题本/物理/'));
-
-    final savedText = find
-        .byType(SelectableText)
-        .evaluate()
-        .map((e) => (e.widget as SelectableText).data ?? '')
-        .firstWhere((text) => text.startsWith('已离线保存到：'));
-    final savedPath = savedText.replaceFirst('已离线保存到：', '');
-    addTearDown(
-      () async => FileManager.deleteFile(
-        '$savedPath${Editor.extension}',
-        alsoUpload: false,
-      ),
-    );
-
-    final core = await tester.runAsync(
-      () => EditorCoreInfo.loadFromFilePath(savedPath),
-    );
-    try {
-      expect(core!.pages.length, greaterThanOrEqualTo(2));
-      final body = core.pages
-          .skip(1)
-          .map((p) => p.quill.controller.document.toPlainText())
-          .join();
-      expect(body, contains('学科：物理'));
-      expect(body, contains('计算失误'));
-    } finally {
-      core?.dispose();
-    }
+    final reloaded = await tester.runAsync(() => StudyReviewStore.loadAll());
+    final updated = reloaded!.firstWhere((e) => e.id == item!.id);
+    expect(updated.mastery, StudyMastery.mastered);
   });
 
   testWidgets('BYOK multimodal client streams SSE response with image payload', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
     Map<String, dynamic>? sentBody;
     String? sentAuth;
     final mockHttp = MockClient.streaming((request, bodyStream) async {
@@ -186,6 +249,10 @@ void main() {
   testWidgets('text-only BYOK model refuses image-only request cleanly', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
     final mockHttp = MockClient((_) async => throw AssertionError('Should not send'));
     await tester.pumpWidget(
       MaterialApp(

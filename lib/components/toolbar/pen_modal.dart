@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/toolbar/pen_feel_dialog.dart';
 import 'package:saber/components/toolbar/size_picker.dart';
 import 'package:saber/data/extensions/axis_extensions.dart';
 import 'package:saber/data/prefs.dart';
@@ -80,6 +81,15 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
             tooltip: t.editor.pens.shapePen,
             icon: const FaIcon(ShapePen.shapePenIcon),
           ),
+          if (pen is! ShapePen)
+            IconButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => PenFeelDialog(pen: pen),
+              ),
+              tooltip: '笔迹手感（防抖/平滑/压感）',
+              icon: const Icon(Icons.tune),
+            ),
         ],
       ],
     );
