@@ -536,6 +536,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     return Stack(
       children: [
         Listener(
+          behavior: HitTestBehavior.translucent,
           onPointerDown: _listenerPointerEvent,
           onPointerMove: _listenerPointerEvent,
           onPointerUp: _listenerPointerUpEvent,

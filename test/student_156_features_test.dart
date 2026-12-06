@@ -22,6 +22,20 @@ import 'package:saber/pages/editor/editor.dart';
 
 import 'utils/test_mock_channel_handlers.dart';
 
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  Finder finder, {
+  int maxTries = 60,
+}) async {
+  for (var i = 0; i < maxTries; i++) {
+    if (finder.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setupMockPathProvider();
@@ -55,10 +69,16 @@ void main() {
               undo: () => undos++,
               redo: () => redos++,
               pages: [page],
-              initialPageIndex: 0,
-              pageBuilder: (_, _) => const SizedBox(width: 400, height: 600),
+              initialPageIndex: null,
+              pageBuilder: (_, _) => const ColoredBox(
+                color: Colors.white,
+                child: SizedBox(width: 400, height: 600),
+              ),
               isTextEditing: () => false,
-              placeholderPageBuilder: (_, _) => const SizedBox(width: 400, height: 600),
+              placeholderPageBuilder: (_, _) => const ColoredBox(
+                color: Colors.white,
+                child: SizedBox(width: 400, height: 600),
+              ),
             ),
           ),
         ),
@@ -66,33 +86,64 @@ void main() {
       await tester.pump();
 
       // 1. Two-finger tap -> undo
-      final g1 = await tester.startGesture(const Offset(120, 120), kind: PointerDeviceKind.touch);
-      final g2 = await tester.startGesture(const Offset(180, 120), kind: PointerDeviceKind.touch);
+      final g1 = await tester.startGesture(
+        const Offset(120, 120),
+        pointer: 101,
+        kind: PointerDeviceKind.touch,
+      );
+      final g2 = await tester.startGesture(
+        const Offset(180, 120),
+        pointer: 102,
+        kind: PointerDeviceKind.touch,
+      );
       await g1.up();
       await g2.up();
       await tester.pump();
+      expect(tester.takeException(), isNull);
       expect(undos, 1);
       expect(redos, 0);
 
       // 2. Three-finger tap -> redo
-      final r1 = await tester.startGesture(const Offset(100, 140), kind: PointerDeviceKind.touch);
-      final r2 = await tester.startGesture(const Offset(160, 140), kind: PointerDeviceKind.touch);
-      final r3 = await tester.startGesture(const Offset(220, 140), kind: PointerDeviceKind.touch);
+      final r1 = await tester.startGesture(
+        const Offset(100, 140),
+        pointer: 201,
+        kind: PointerDeviceKind.touch,
+      );
+      final r2 = await tester.startGesture(
+        const Offset(160, 140),
+        pointer: 202,
+        kind: PointerDeviceKind.touch,
+      );
+      final r3 = await tester.startGesture(
+        const Offset(220, 140),
+        pointer: 203,
+        kind: PointerDeviceKind.touch,
+      );
       await r1.up();
       await r2.up();
       await r3.up();
       await tester.pump();
+      expect(tester.takeException(), isNull);
       expect(undos, 1);
       expect(redos, 1);
 
       // 3. Two-finger pinch/drag (> 22px) -> must NOT undo
-      final p1 = await tester.startGesture(const Offset(120, 200), kind: PointerDeviceKind.touch);
-      final p2 = await tester.startGesture(const Offset(180, 200), kind: PointerDeviceKind.touch);
+      final p1 = await tester.startGesture(
+        const Offset(120, 200),
+        pointer: 301,
+        kind: PointerDeviceKind.touch,
+      );
+      final p2 = await tester.startGesture(
+        const Offset(180, 200),
+        pointer: 302,
+        kind: PointerDeviceKind.touch,
+      );
       await p1.moveBy(const Offset(-40, 0));
       await p2.moveBy(const Offset(40, 0));
       await p1.up();
       await p2.up();
       await tester.pump();
+      expect(tester.takeException(), isNull);
       expect(undos, 1);
     },
   );
@@ -206,10 +257,7 @@ void main() {
     expect(find.text('图片/拍照录错题'), findsOneWidget);
 
     await tester.tap(find.text('复习错题本（二刷）'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pump();
+    await _pumpUntil(tester, find.text('打开错题本手写'));
     expect(find.text('打开错题本手写'), findsWidgets);
   });
 }
