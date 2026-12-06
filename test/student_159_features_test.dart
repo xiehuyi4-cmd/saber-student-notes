@@ -51,8 +51,10 @@ void main() {
   testWidgets(
     'StudentScratchpadPanel supports zoom controls, two-finger pinch in stylusOnly mode, zoomed erasing, and zero overflow on narrow floating widths',
     (tester) async {
-      await StudentScratchpadStore.save(
-        ScratchpadData(pages: [<ScratchpadStroke>[]]),
+      await tester.runAsync(
+        () => StudentScratchpadStore.save(
+          ScratchpadData(pages: [<ScratchpadStroke>[]]),
+        ),
       );
 
       tester.view.physicalSize = const Size(1280, 800);
@@ -101,6 +103,9 @@ void main() {
             ),
           ),
         ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pump(const Duration(milliseconds: 200));
       expect(tester.takeException(), isNull);

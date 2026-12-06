@@ -292,7 +292,7 @@ void main() {
   });
 
   test('SaberTheme uses minimalist light paper and dark graphite surfaces', () {
-    expect(kSaberCardRadius, 14.0);
+    expect(kSaberCardRadius, 16.0);
     final light = SaberTheme.createThemeFromSeed(
       const Color(0xFF335C81),
       Brightness.light,
