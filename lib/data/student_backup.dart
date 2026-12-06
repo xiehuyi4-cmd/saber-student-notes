@@ -107,7 +107,11 @@ class StudentBackup {
       throw const FormatException('所选 ZIP 不是有效的 Saber 备份文件');
     }
 
-    FileManager.broadcastFileWrite(FileOperationType.write, '/');
+    if (FileManager.fileWriteStream.hasListener) {
+      FileManager.fileWriteStream.add(
+        const FileOperation(FileOperationType.write, '/'),
+      );
+    }
     return (restoredNotes: restoredNotes, restoredReview: restoredReview);
   }
 }
