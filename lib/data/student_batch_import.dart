@@ -138,7 +138,9 @@ abstract class StudentBatchImport {
         pageSizes = await loadPdfPageSizes(pdfPath);
       } else {
         final pdfDoc = await core.assetCache.pdfDocumentCache.load(pdfPath);
-        pageSizes = [for (final page in pdfDoc.pages) page.size];
+        pageSizes = [
+          for (final page in pdfDoc.pages) Size(page.width, page.height),
+        ];
       }
       if (pageSizes.isEmpty) return null;
 
@@ -150,7 +152,6 @@ abstract class StudentBatchImport {
           naturalSize.width,
           naturalSize.height,
         );
-        final dstSize = EditorImage.resize(naturalSize, pageSize);
         core.pages.add(
           EditorPage(
             size: pageSize,
@@ -163,7 +164,7 @@ abstract class StudentBatchImport {
               pageIndex: i,
               pageSize: pageSize,
               naturalSize: naturalSize,
-              dstRect: Offset.zero & dstSize,
+              dstRect: Offset.zero & pageSize,
               onMoveImage: null,
               onDeleteImage: null,
               onMiscChange: null,
