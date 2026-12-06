@@ -3,8 +3,8 @@
 This repository contains a modified version of **Saber** (upstream v1.38.0, originally created by [Adil Hanney](https://github.com/adil192) and contributors at <https://github.com/saber-notes/saber>, licensed under GNU General Public License v3.0 — see [LICENSE.md](LICENSE.md)).
 
 - **Upstream repository**: <https://github.com/saber-notes/saber> (based on tag `v1.38.0`)
-- **Date of modifications**: 2026-12-03 to 2026-12-05
-- **Modified by**: `xiehuyi4-cmd` (private personal build)
+- **Date of modifications**: 2026-12-03 to 2026-12-06
+- **Modified by**: `xiehuyi4-cmd` (personal fork)
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
 
@@ -21,10 +21,19 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
    - Added region/full-page screenshot clipper and offline archival to `/错题本/<学科>` and `/知识点/<学科>` without modifying source notes (`lib/components/student_ai/`, `lib/data/student_ai/`).
    - Added home-screen note picker and date-range batch collection.
    - Added optional user-supplied OpenAI-compatible API (BYOK) multimodal/text streaming client and LaTeX math preview (`flutter_math_fork`, Apache-2.0). No API calls occur unless the user explicitly configures their own key and invokes an AI action.
-4. **Android 16 KB Page-Size Alignment & Private Release Signing**:
+4. **Handwriting Workflow, Pen Feel, Quick Pens & Seamless Exit**:
+   - Added customizable pen feel sliders (thinning / smoothing / streamline) with live stroke preview (`lib/components/toolbar/pen_modal.dart`).
+   - Added 4 customizable one-tap quick pen preset slots in the editor toolbar (`lib/data/tools/quick_pen_presets.dart`, `lib/components/toolbar/toolbar.dart`).
+   - Added touch-only two-finger tap undo and three-finger tap redo in the canvas (`lib/components/canvas/canvas_gesture_detector.dart`).
+   - Eliminated blocking save SnackBar and double-back-press when leaving the Editor or Whiteboard (`lib/pages/editor/editor.dart`, `lib/pages/home/whiteboard.dart`, `lib/components/toolbar/save_indicator.dart`).
+5. **Home Search, Pinning, Mistake Review, Local ZIP Backup & Self-Update**:
+   - Added toggleable search bar and note pinning on Recent Notes and Browse pages (`lib/pages/home/recent_notes.dart`, `lib/pages/home/browse.dart`, `lib/components/home/preview_card.dart`).
+   - Added full-screen dark studio cropper, spoiler-masked mistake review cards with one-tap jump to Editor, and external image/photo mistake clipping (`lib/components/student_ai/`).
+   - Added one-tap full local ZIP backup and path-safe restore for notes and mistake review data (`lib/data/student_backup.dart`, `lib/pages/home/settings.dart`).
+   - Pointed update checker to this fork's GitHub Releases (`lib/components/settings/update_manager.dart`, `lib/components/settings/update_dialog.dart`, `lib/components/settings/app_info.dart`).
+6. **Android 16 KB Page-Size Alignment & Private Release Signing**:
    - Vendored `irondash_engine_context` with 16 KiB ELF alignment flags so all ARM64 native libraries meet Android 16 KB page alignment requirements.
    - Added GitHub Actions workflows for automated regression testing and private-key signed ARM64 releases (`.github/workflows/student-public-release.yml`).
 
 ## Compliance Notes for Distribution
-- Hosting and using this repository privately for personal use requires no public disclosure under GPL-3.0.
-- If you distribute any compiled APK binary to third parties, you must provide those recipients with the corresponding modified source code under GPL-3.0 (e.g., the source archive attached to the release) and clearly distinguish this modified build from official Saber releases.
+- Corresponding modified source code is publicly hosted in this repository and archived with each release under GNU GPL-3.0, clearly distinguishing this modified build from official upstream Saber releases.

@@ -147,6 +147,10 @@ class CanvasGestureDetector extends StatefulWidget {
 
 class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   final Set<int> _activeContacts = {};
+  final _touchDownPositions = <int, Offset>{};
+  DateTime? _touchGestureStartedAt;
+  var _maxTouchPointersInGesture = 0;
+  var _touchGestureCancelled = false;
   late var containerBounds = const BoxConstraints();
 
   /// If zooming is locked, this is the zoom level.
@@ -413,6 +417,27 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     if (event is PointerDownEvent && _activeContacts.add(event.pointer)) {
       widget.onContactCountChanged(_activeContacts.length);
     }
+    if (event.kind == PointerDeviceKind.touch) {
+      if (event is PointerDownEvent) {
+        if (_touchDownPositions.isEmpty) {
+          _touchGestureStartedAt = DateTime.now();
+          _maxTouchPointersInGesture = 0;
+          _touchGestureCancelled = false;
+        }
+        _touchDownPositions[event.pointer] = event.position;
+        if (_touchDownPositions.length > _maxTouchPointersInGesture) {
+          _maxTouchPointersInGesture = _touchDownPositions.length;
+        }
+        if (_maxTouchPointersInGesture > 3) _touchGestureCancelled = true;
+      } else if (event is PointerMoveEvent) {
+        final start = _touchDownPositions[event.pointer];
+        if (start != null && (event.position - start).distanceSquared > 22 * 22) {
+          _touchGestureCancelled = true;
+        }
+      }
+    } else if (event is PointerDownEvent) {
+      _touchGestureCancelled = true;
+    }
     final isStylus =
         event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus;
@@ -473,6 +498,29 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   void _listenerPointerUpEvent(PointerEvent event) {
     if (_activeContacts.remove(event.pointer)) {
       widget.onContactCountChanged(_activeContacts.length);
+    }
+    if (event is PointerCancelEvent) {
+      _touchGestureCancelled = true;
+    }
+    if (event.kind == PointerDeviceKind.touch) {
+      _touchDownPositions.remove(event.pointer);
+      if (_touchDownPositions.isEmpty && _activeContacts.isEmpty) {
+        final startedAt = _touchGestureStartedAt;
+        final elapsed = startedAt == null
+            ? const Duration(seconds: 10)
+            : DateTime.now().difference(startedAt);
+        if (!_touchGestureCancelled &&
+            elapsed <= const Duration(milliseconds: 350)) {
+          if (_maxTouchPointersInGesture == 2) {
+            widget.undo();
+          } else if (_maxTouchPointersInGesture == 3) {
+            widget.redo();
+          }
+        }
+        _touchGestureStartedAt = null;
+        _maxTouchPointersInGesture = 0;
+        _touchGestureCancelled = false;
+      }
     }
     widget.updatePointerData(event.kind, null);
     if (stylusButtonWasPressed) {

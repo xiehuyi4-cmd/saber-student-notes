@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
@@ -29,6 +30,7 @@ import 'package:saber/data/locales.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
+import 'package:saber/data/student_backup.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:stow/stow.dart';
@@ -136,6 +138,88 @@ class _SettingsPageState extends State<SettingsPage> {
     Icons.south,
     Icons.west,
   ];
+
+  Future<void> _exportFullBackup() async {
+    try {
+      final result = await StudentBackup.createBackupZip();
+      final now = DateTime.now();
+      String pad(int n) => n.toString().padLeft(2, '0');
+      final fileName =
+          'Saber-备份-${now.year}${pad(now.month)}${pad(now.day)}-${pad(now.hour)}${pad(now.minute)}.zip';
+      if (!mounted) return;
+      await FileManager.exportFile(
+        fileName,
+        result.bytes,
+        isImage: false,
+        context: context,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '已打包备份：${result.noteFileCount} 个笔记文件，${result.reviewFileCount} 个错题文件',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('备份失败：$e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _restoreFullBackup() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('从备份 ZIP 恢复'),
+        content: const Text(
+          '恢复会将备份中的全部笔记和错题导入本机；同名文件会被备份版本覆盖，确认继续吗？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('选择备份文件'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.isEmpty) {
+        throw StateError('无法读取所选 ZIP 文件');
+      }
+      final restored = await StudentBackup.restoreBackupZip(bytes);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '恢复完成：已导入 ${restored.restoredNotes} 个笔记文件，${restored.restoredReview} 个错题文件',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('恢复失败：$e')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -518,6 +602,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.save,
                   pref: stows.autosaveDelay,
                   options: [
+                    const ToggleButtonsOption(3000, Text('3s')),
                     const ToggleButtonsOption(5000, Text('5s')),
                     const ToggleButtonsOption(10000, Text('10s')),
                     ToggleButtonsOption(-1, Text(t.settings.autosaveDisabled)),
@@ -547,6 +632,27 @@ class _SettingsPageState extends State<SettingsPage> {
                   pref: stows.autoStraightenLines,
                 ),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.advanced),
+                SettingsButton(
+                  title: '一键备份全部笔记与错题 (.zip)',
+                  subtitle: '导出所有手写笔记、PDF 资源与错题复习记录到本地或云盘',
+                  icon: Icons.archive_outlined,
+                  onPressed: _exportFullBackup,
+                ),
+                SettingsButton(
+                  title: '从备份 ZIP 恢复笔记与错题',
+                  subtitle: '导入先前导出的 Saber 全量备份压缩包',
+                  icon: Icons.restore_page_outlined,
+                  onPressed: _restoreFullBackup,
+                ),
+                SettingsButton(
+                  title: '检查应用更新（GitHub Release）',
+                  subtitle: '从 xiehuyi4-cmd/saber-student-notes 检查最新版本',
+                  icon: Icons.system_update,
+                  onPressed: () => UpdateManager.showUpdateDialog(
+                    context,
+                    userTriggered: true,
+                  ),
+                ),
                 if (isSentryAvailable) const SettingsSentryConsent(),
                 if (Platform.isAndroid)
                   SettingsDirectorySelector(

@@ -30,6 +30,8 @@ class const RecentPage({super.key}) extends StatefulHookWidget {
 class _RecentPageState extends State<RecentPage> {
   final List<String> filePaths = [];
   var failed = false;
+  var searching = false;
+  final searchController = TextEditingController();
 
   final ValueNotifier<List<String>> selectedFiles = ValueNotifier([]);
 
@@ -77,9 +79,26 @@ class _RecentPageState extends State<RecentPage> {
 
   @override
   void dispose() {
+    searchController.dispose();
     selectedFiles.removeListener(_setState);
     fileWriteSubscription?.cancel();
     super.dispose();
+  }
+
+  void _togglePinSelected() {
+    final current = List<String>.from(stows.pinnedNotes.value);
+    final selected = selectedFiles.value;
+    if (selected.isEmpty) return;
+    final allPinned = selected.every(current.contains);
+    if (allPinned) {
+      current.removeWhere(selected.contains);
+    } else {
+      for (final path in selected) {
+        if (!current.contains(path)) current.insert(0, path);
+      }
+    }
+    stows.pinnedNotes.value = current;
+    selectedFiles.value = [];
   }
 
   StreamSubscription? fileWriteSubscription;
@@ -116,6 +135,19 @@ class _RecentPageState extends State<RecentPage> {
     final platform = Theme.of(context).platform;
     final crossAxisCount = MediaQuery.sizeOf(context).width ~/ 300 + 1;
     useListenable(stows.homeLayout);
+    useListenable(stows.pinnedNotes);
+
+    final query = searchController.text.trim().toLowerCase();
+    final pinnedSet = stows.pinnedNotes.value.toSet();
+    final orderedFiles = [
+      for (final p in stows.pinnedNotes.value)
+        if (filePaths.contains(p)) p,
+      for (final p in filePaths)
+        if (!pinnedSet.contains(p)) p,
+    ];
+    final visibleFiles = query.isEmpty
+        ? orderedFiles
+        : orderedFiles.where((p) => p.toLowerCase().contains(query)).toList();
 
     return Scaffold(
       body: CustomScrollView(
@@ -139,6 +171,14 @@ class _RecentPageState extends State<RecentPage> {
                 ),
               ),
               actions: [
+                IconButton(
+                  tooltip: searching ? '关闭搜索' : '搜索笔记',
+                  icon: Icon(searching ? Icons.search_off : Icons.search),
+                  onPressed: () => setState(() {
+                    searching = !searching;
+                    if (!searching) searchController.clear();
+                  }),
+                ),
                 if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                   IconButton(
                     tooltip: '离线学习整理',
@@ -154,8 +194,40 @@ class _RecentPageState extends State<RecentPage> {
               ],
             ),
           ),
+          if (searching)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: TextField(
+                  controller: searchController,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    hintText: '搜索笔记名称或文件夹…',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () => setState(searchController.clear),
+                          ),
+                  ),
+                ),
+              ),
+            ),
           if (failed) ...[
             const SliverSafeArea(sliver: SliverToBoxAdapter(child: Welcome())),
+          ] else if (visibleFiles.isEmpty && query.isNotEmpty) ...[
+            const SliverSafeArea(
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Center(child: Text('未找到匹配的笔记')),
+                ),
+              ),
+            ),
           ] else ...[
             SliverSafeArea(
               minimum: const .only(
@@ -164,7 +236,7 @@ class _RecentPageState extends State<RecentPage> {
               ),
               sliver: MasonryFiles(
                 crossAxisCount: crossAxisCount,
-                files: [for (final filePath in filePaths) filePath],
+                files: visibleFiles,
                 selectedFiles: selectedFiles,
               ),
             ),
@@ -175,6 +247,17 @@ class _RecentPageState extends State<RecentPage> {
       persistentFooterButtons: selectedFiles.value.isEmpty
           ? null
           : [
+              IconButton(
+                tooltip: selectedFiles.value.every(stows.pinnedNotes.value.contains)
+                    ? '取消置顶'
+                    : '置顶笔记',
+                icon: Icon(
+                  selectedFiles.value.every(stows.pinnedNotes.value.contains)
+                      ? Icons.push_pin
+                      : Icons.push_pin_outlined,
+                ),
+                onPressed: _togglePinSelected,
+              ),
               Collapsible(
                 axis: .vertical,
                 collapsed: selectedFiles.value.length != 1,

@@ -204,6 +204,30 @@ class _PreviewCardState extends State<PreviewCard> {
                     ),
                   ),
                   SyncIndicator(filePath: widget.filePath),
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: ValueListenableBuilder(
+                      valueListenable: stows.pinnedNotes,
+                      builder: (context, pinned, _) {
+                        if (!pinned.contains(widget.filePath)) {
+                          return const SizedBox.shrink();
+                        }
+                        return Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primaryContainer.withValues(alpha: 0.92),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.push_pin,
+                            size: 14,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),

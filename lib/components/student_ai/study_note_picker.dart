@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/student_ai/study_ai_settings_dialog.dart';
@@ -8,6 +10,7 @@ import 'package:saber/components/student_ai/study_region_dialog.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
@@ -170,6 +173,61 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
     }
   }
 
+  Future<void> openImageFile() async {
+    setState(() {
+      opening = true;
+      error = null;
+    });
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.image,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.isEmpty) {
+        throw StateError('无法读取所选图片文件');
+      }
+      if (!mounted) return;
+      final selection = await showDialog<StudyRegionSelection>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => StudyRegionDialog(png: bytes),
+      );
+      if (!mounted || selection == null) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => StudentAiDialog(
+          sourceImage: selection.bytes,
+          sourceReference: '外部图片 · ${picked.name}',
+          captureDateRange: (r) => captureStudyNotesInDateRange(r, context),
+          sourceNotice: selection.wholePage
+              ? '已载入整张图片；可直接离线收入错题集，或调用自配 AI 接口解析。'
+              : '已框选图片区域；可直接离线收入错题集，或调用自配 AI 接口解析。',
+        ),
+      );
+      if (mounted) _reloadReviewItems();
+    } catch (e) {
+      if (mounted) setState(() => error = '读取图片失败：$e');
+    } finally {
+      if (mounted) setState(() => opening = false);
+    }
+  }
+
+  Future<void> openReviewNoteInEditor(StudyReviewItem item) async {
+    final exists = FileManager.doesFileExist(item.notePath + Editor.extension) ||
+        FileManager.doesFileExist(item.notePath + Editor.extensionOldJson);
+    if (!exists) {
+      if (mounted) {
+        setState(() => error = '未找到归档笔记 ${item.notePath}，可能已被移动或删除。');
+      }
+      return;
+    }
+    final router = GoRouter.of(context);
+    Navigator.pop(context);
+    router.push(RoutePaths.editFilePath(item.notePath));
+  }
+
   Future<void> openAiSettings() async {
     final current = await StudyAiConfigStore.load();
     if (!mounted) return;
@@ -190,9 +248,13 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
+            SizedBox(
+              width: 280,
               child: TextField(
                 onChanged: (v) => setState(() => searchQuery = v.trim().toLowerCase()),
                 decoration: const InputDecoration(
@@ -203,7 +265,11 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              onPressed: opening ? null : openImageFile,
+              icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+              label: const Text('图片/拍照录错题'),
+            ),
             OutlinedButton.icon(
               onPressed: opening ? null : openDateRange,
               icon: const Icon(Icons.date_range_outlined, size: 18),
@@ -477,33 +543,35 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
                   ),
                 ),
             const SizedBox(height: 10),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    '已归档：${item.notePath}',
-                    style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
-                    overflow: TextOverflow.ellipsis,
+                if (item.notePath.isNotEmpty)
+                  FilledButton.tonalIcon(
+                    onPressed: () => openReviewNoteInEditor(item),
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('打开错题本手写'),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final m in StudyMastery.values)
-                      ChoiceChip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(m.label, style: const TextStyle(fontSize: 11)),
-                        selected: item.mastery == m,
-                        onSelected: (selected) async {
-                          if (!selected) return;
-                          await StudyReviewStore.updateMastery(item.id, m);
-                          if (mounted) _reloadReviewItems();
-                        },
-                      ),
-                  ],
-                ),
+                for (final m in StudyMastery.values)
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(m.label, style: const TextStyle(fontSize: 11)),
+                    selected: item.mastery == m,
+                    onSelected: (selected) async {
+                      if (!selected) return;
+                      await StudyReviewStore.updateMastery(item.id, m);
+                      if (mounted) _reloadReviewItems();
+                    },
+                  ),
               ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '已归档：${item.notePath}',
+              style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),

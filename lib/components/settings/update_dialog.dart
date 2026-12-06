@@ -53,9 +53,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
     englishChangelog = await UpdateManager.getChangelog();
     if (!mounted) return;
-    translatedChangelog = localeCode == null
+    final candidateTranslated = localeCode == null
         ? null
         : await UpdateManager.getChangelog(localeCode: localeCode!);
+    translatedChangelog = candidateTranslated == englishChangelog
+        ? null
+        : candidateTranslated;
     if (!mounted) return;
     showTranslatedChangelog = translatedChangelog != null;
     setState(() {});
@@ -70,7 +73,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
   Future<void> _startDownload() async {
     if (!_canStartDownload) return;
     if (directDownloadLink == null) {
-      launchUrl(AppInfo.releasesUrl);
+      await launchUrl(AppInfo.releasesUrl, mode: LaunchMode.externalApplication);
+      return;
+    }
+    if (defaultTargetPlatform == .android) {
+      await launchUrl(
+        Uri.parse(directDownloadLink!),
+        mode: LaunchMode.externalApplication,
+      );
       return;
     }
     if (!mounted) return;
@@ -99,9 +109,15 @@ class _UpdateDialogState extends State<UpdateDialog> {
           Text(t.update.updateAvailableDescription),
 
           if (showTranslatedChangelog && translatedChangelog != null)
-            Text(translatedChangelog!)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240),
+              child: SingleChildScrollView(child: Text(translatedChangelog!)),
+            )
           else if (englishChangelog != null)
-            Text(englishChangelog!),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240),
+              child: SingleChildScrollView(child: Text(englishChangelog!)),
+            ),
 
           if (translatedChangelog != null && englishChangelog != null)
             TextButton(

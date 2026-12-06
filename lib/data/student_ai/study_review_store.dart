@@ -88,7 +88,7 @@ class StudyReviewItem {
 
 /// Lightweight local store for spoiler-free mistake review cards and mastery state.
 class StudyReviewStore {
-  static Future<Directory> _baseDir() async {
+  static Future<Directory> reviewDirectory() async {
     Directory root;
     try {
       root = await getApplicationSupportDirectory();
@@ -101,7 +101,7 @@ class StudyReviewStore {
   }
 
   static Future<File> _indexFile() async {
-    final dir = await _baseDir();
+    final dir = await reviewDirectory();
     return File('${dir.path}/index.json');
   }
 
@@ -143,7 +143,7 @@ class StudyReviewStore {
     final id = '${now.microsecondsSinceEpoch}';
     String? imagePath;
     if (imageBytes != null && imageBytes.isNotEmpty) {
-      final dir = await _baseDir();
+      final dir = await reviewDirectory();
       final imgFile = File('${dir.path}/$id.png');
       await imgFile.writeAsBytes(imageBytes, flush: true);
       imagePath = imgFile.path;

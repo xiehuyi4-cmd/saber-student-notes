@@ -16,10 +16,10 @@ abstract class UpdateManager {
   static final log = Logger('UpdateManager');
 
   static final Uri versionUrl = Uri.parse(
-    'https://raw.githubusercontent.com/saber-notes/saber/main/lib/data/version.dart',
+    'https://raw.githubusercontent.com/xiehuyi4-cmd/saber-student-notes/main/lib/data/version.dart',
   );
   static final Uri apiUrl = Uri.parse(
-    'https://api.github.com/repos/saber-notes/saber/releases/latest',
+    'https://api.github.com/repos/xiehuyi4-cmd/saber-student-notes/releases/latest',
   );
 
   /// The availability of an update.
@@ -40,6 +40,17 @@ abstract class UpdateManager {
       }
       if (status.value != .updateRecommended) return; // no update available
       if (_hasShownUpdateDialog) return; // already shown
+    } else {
+      status.value = await _checkForUpdate();
+      if (!context.mounted) return;
+      if (status.value == .upToDate) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('当前已是最新版本（${version.buildNumber}）'),
+          ),
+        );
+        return;
+      }
     }
 
     if (!context.mounted) return;
@@ -104,6 +115,12 @@ abstract class UpdateManager {
     int currentVersionNumber,
     int newestVersionNumber,
   ) {
+    if (currentVersionNumber >= 1000000 || newestVersionNumber >= 1000000) {
+      return newestVersionNumber > currentVersionNumber
+          ? .updateRecommended
+          : .upToDate;
+    }
+
     final currentVersion = SaberVersion.fromNumber(currentVersionNumber)
         .copyWith(revision: 0);
     final newestVersion = SaberVersion.fromNumber(newestVersionNumber)
@@ -164,8 +181,7 @@ abstract class UpdateManager {
   }
 
   static final Map<TargetPlatform, RegExp> platformFileRegex = {
-    // Normal platforms get their updates from app stores, so
-    // manual update handling is only needed for Windows.
+    .android: RegExp(r'-arm64-release\.apk$|\.apk$', caseSensitive: false),
     .windows: RegExp(r'\.exe'),
   };
 
@@ -210,22 +226,26 @@ abstract class UpdateManager {
     newestVersion ??= UpdateManager.newestVersion;
     assert(newestVersion != null);
 
-    final url =
-        'https://raw.githubusercontent.com/saber-notes/saber/main/'
-        'metadata/$localeCode/changelogs/$newestVersion.txt';
-    log.info('Downloading changelog from $url');
-
+    log.info('Fetching release notes from $apiUrl');
     final http.Response response;
     try {
-      response = await http.get(Uri.parse(url));
+      response = await http.get(apiUrl);
     } catch (e, st) {
       log.severe('Failed to download changelog: $e', e, st);
       return null;
     }
     if (response.statusCode >= 400) return null;
 
-    if (response.body.isEmpty) return null;
-    return response.body;
+    try {
+      final json = jsonDecode(response.body);
+      if (json is Map<String, dynamic>) {
+        final body = (json['body'] as String?)?.trim() ?? '';
+        if (body.isNotEmpty) return body;
+      }
+    } catch (_) {
+      // Ignore malformed JSON.
+    }
+    return null;
   }
 }
 

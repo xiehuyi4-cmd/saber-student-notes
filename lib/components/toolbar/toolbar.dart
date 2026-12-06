@@ -26,6 +26,7 @@ import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/pencil.dart';
+import 'package:saber/data/tools/quick_pen_presets.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:saber/i18n/strings.g.dart';
 
@@ -404,6 +405,88 @@ class _ToolbarState extends State<Toolbar> {
                           ),
                         ),
                       ),
+              ),
+              ValueListenableBuilder(
+                valueListenable: stows.quickPenPresets,
+                builder: (context, _, _) {
+                  final presets = QuickPenPresetStore.load();
+                  return Wrap(
+                    direction: isToolbarVertical ? .vertical : .horizontal,
+                    spacing: 4,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (var i = 0; i < presets.length; i++)
+                        Tooltip(
+                          message: '${presets[i].label}（点击切换，长按保存当前笔刷）',
+                          child: InkWell(
+                            key: ValueKey('quick-pen-slot-$i'),
+                            customBorder: const CircleBorder(),
+                            onTap: widget.readOnly
+                                ? null
+                                : () {
+                                    toolOptionsType.value = .hide;
+                                    final activated = presets[i].activate();
+                                    widget.setTool(activated);
+                                    setState(() {});
+                                  },
+                            onLongPress: widget.readOnly
+                                ? null
+                                : () {
+                                    final captured = QuickPenPreset.fromTool(
+                                      widget.currentTool,
+                                      fallbackLabel: presets[i].label,
+                                    );
+                                    if (captured == null) return;
+                                    QuickPenPresetStore.saveSlot(i, captured);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        duration: const Duration(seconds: 2),
+                                        content: Text('已将当前笔刷保存到快捷槽 ${i + 1}'),
+                                      ),
+                                    );
+                                  },
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: presets[i].matches(widget.currentTool)
+                                    ? colorScheme.primaryContainer
+                                    : Colors.transparent,
+                                border: Border.all(
+                                  color: presets[i].matches(widget.currentTool)
+                                      ? colorScheme.primary
+                                      : colorScheme.outlineVariant,
+                                  width: presets[i].matches(widget.currentTool)
+                                      ? 2
+                                      : 1,
+                                ),
+                              ),
+                              child: Container(
+                                width: presets[i].kind == QuickPenKind.highlighter
+                                    ? 16
+                                    : 12,
+                                height: presets[i].kind == QuickPenKind.highlighter
+                                    ? 10
+                                    : 12,
+                                decoration: BoxDecoration(
+                                  color: presets[i].color
+                                      .withInversion(invert)
+                                      .withValues(alpha: 1),
+                                  borderRadius: presets[i].kind ==
+                                          QuickPenKind.highlighter
+                                      ? BorderRadius.circular(3)
+                                      : BorderRadius.circular(99),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
               ToolbarIconButton(
                 tooltip: t.editor.toolbar.select,

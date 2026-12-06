@@ -39,6 +39,8 @@ class _BrowsePageState extends State<BrowsePage> {
   DirectoryChildren? children;
 
   String? path;
+  var searching = false;
+  final searchController = TextEditingController();
 
   final ValueNotifier<List<String>> selectedFiles = ValueNotifier([]);
 
@@ -57,9 +59,26 @@ class _BrowsePageState extends State<BrowsePage> {
 
   @override
   void dispose() {
+    searchController.dispose();
     selectedFiles.removeListener(_setState);
     fileWriteSubscription?.cancel();
     super.dispose();
+  }
+
+  void _togglePinSelected() {
+    final current = List<String>.from(stows.pinnedNotes.value);
+    final selected = selectedFiles.value;
+    if (selected.isEmpty) return;
+    final allPinned = selected.every(current.contains);
+    if (allPinned) {
+      current.removeWhere(selected.contains);
+    } else {
+      for (final filePath in selected) {
+        if (!current.contains(filePath)) current.insert(0, filePath);
+      }
+    }
+    stows.pinnedNotes.value = current;
+    selectedFiles.value = [];
   }
 
   StreamSubscription? fileWriteSubscription;
@@ -123,7 +142,28 @@ class _BrowsePageState extends State<BrowsePage> {
     final platform = Theme.of(context).platform;
     final crossAxisCount = MediaQuery.sizeOf(context).width ~/ 300 + 1;
     useListenable(stows.homeLayout);
+    useListenable(stows.pinnedNotes);
     useOnListenableChange(stows.browseSortMetric, findChildrenOfPath);
+
+    final query = searchController.text.trim().toLowerCase();
+    final filteredFolders = [
+      for (final d in children?.directories ?? const <String>[])
+        if (query.isEmpty || d.toLowerCase().contains(query)) d,
+    ];
+    final rawFiles = [
+      for (final filePath in children?.files ?? const <String>[])
+        "${path ?? ""}/$filePath",
+    ];
+    final pinnedSet = stows.pinnedNotes.value.toSet();
+    final orderedFiles = [
+      for (final f in rawFiles)
+        if (pinnedSet.contains(f)) f,
+      for (final f in rawFiles)
+        if (!pinnedSet.contains(f)) f,
+    ];
+    final visibleFiles = query.isEmpty
+        ? orderedFiles
+        : orderedFiles.where((f) => f.toLowerCase().contains(query)).toList();
 
     return Scaffold(
       body: CustomScrollView(
@@ -144,12 +184,43 @@ class _BrowsePageState extends State<BrowsePage> {
                 bottom: 8, // less than other pages for path components
               ),
             ),
-            actions: const [
-              BrowseSortButton(),
-              HomeLayoutButton(),
-              SyncingButton(),
+            actions: [
+              IconButton(
+                tooltip: searching ? '关闭搜索' : '搜索当前目录',
+                icon: Icon(searching ? Icons.search_off : Icons.search),
+                onPressed: () => setState(() {
+                  searching = !searching;
+                  if (!searching) searchController.clear();
+                }),
+              ),
+              const BrowseSortButton(),
+              const HomeLayoutButton(),
+              const SyncingButton(),
             ],
           ),
+          if (searching)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: TextField(
+                  controller: searchController,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    hintText: '搜索当前文件夹中的笔记或子文件夹…',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () => setState(searchController.clear),
+                          ),
+                  ),
+                ),
+              ),
+            ),
           SliverToBoxAdapter(
             child: PathComponents(path, onPathComponentTap: onPathComponentTap),
           ),
@@ -179,10 +250,7 @@ class _BrowsePageState extends State<BrowsePage> {
               await FileManager.deleteDirectory(folderPath);
               findChildrenOfPath();
             },
-            folders: [
-              for (final directoryPath in children?.directories ?? const [])
-                directoryPath,
-            ],
+            folders: filteredFolders,
           ),
           if (children == null) ...[
             // loading
@@ -198,10 +266,7 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
               sliver: MasonryFiles(
                 crossAxisCount: crossAxisCount,
-                files: [
-                  for (final filePath in children?.files ?? const [])
-                    "${path ?? ""}/$filePath",
-                ],
+                files: visibleFiles,
                 selectedFiles: selectedFiles,
               ),
             ),
@@ -215,6 +280,17 @@ class _BrowsePageState extends State<BrowsePage> {
       persistentFooterButtons: selectedFiles.value.isEmpty
           ? null
           : [
+              IconButton(
+                tooltip: selectedFiles.value.every(stows.pinnedNotes.value.contains)
+                    ? '取消置顶'
+                    : '置顶笔记',
+                icon: Icon(
+                  selectedFiles.value.every(stows.pinnedNotes.value.contains)
+                      ? Icons.push_pin
+                      : Icons.push_pin_outlined,
+                ),
+                onPressed: _togglePinSelected,
+              ),
               Collapsible(
                 axis: .vertical,
                 collapsed: selectedFiles.value.length != 1,

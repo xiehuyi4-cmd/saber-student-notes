@@ -298,6 +298,16 @@ class Stows {
         Colors.black.toARGB32(),
         volatile: !_isOnMainIsolate,
       );
+  final pinnedNotes = PlainStow<List<String>>(
+    'pinnedNotes',
+    [],
+    volatile: !_isOnMainIsolate,
+  );
+  final quickPenPresets = PlainStow<List<String>>(
+    'quickPenPresets',
+    [],
+    volatile: !_isOnMainIsolate,
+  );
   final lastBackgroundPattern = PlainStow(
     'lastBackgroundPattern',
     CanvasBackgroundPattern.none,
