@@ -337,6 +337,7 @@ class _ToolbarState extends State<Toolbar> {
             ],
           ),
           child: SingleChildScrollView(
+            key: const ValueKey('toolbar-main-scroll'),
             scrollDirection: isToolbarVertical ? .vertical : .horizontal,
             child: Flex(
               direction: isToolbarVertical ? .vertical : .horizontal,

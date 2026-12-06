@@ -434,6 +434,21 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
     final pillBg = colorScheme.surface.withValues(alpha: isDark ? 0.92 : 0.94);
     final zoomPercent = (currentViewport.scale * 100).round();
 
+    final compactBtnStyle = IconButton.styleFrom(
+      tapTargetSize: .shrinkWrap,
+      minimumSize: const Size(26, 26),
+      fixedSize: const Size(26, 26),
+      padding: .zero,
+      visualDensity: .compact,
+    );
+    final compactActionStyle = IconButton.styleFrom(
+      tapTargetSize: .shrinkWrap,
+      minimumSize: const Size(28, 28),
+      fixedSize: const Size(28, 28),
+      padding: .zero,
+      visualDensity: .compact,
+    );
+
     final header = LayoutBuilder(
       builder: (context, constraints) {
         final compactHeader = constraints.maxWidth < 340;
@@ -466,9 +481,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                 ],
                 const SizedBox(width: 4),
                 IconButton(
-                  visualDensity: .compact,
-                  padding: .zero,
-                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  style: compactBtnStyle,
                   tooltip: '上一页草稿',
                   icon: const Icon(Icons.chevron_left, size: 17),
                   onPressed: data.currentPage > 0 ? () => _switchPage(-1) : null,
@@ -481,9 +494,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                   ),
                 ),
                 IconButton(
-                  visualDensity: .compact,
-                  padding: .zero,
-                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  style: compactBtnStyle,
                   tooltip: '下一页草稿',
                   icon: const Icon(Icons.chevron_right, size: 17),
                   onPressed: data.currentPage < data.pages.length - 1
@@ -491,9 +502,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                       : null,
                 ),
                 IconButton(
-                  visualDensity: .compact,
-                  padding: .zero,
-                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  style: compactBtnStyle,
                   tooltip: '新增草稿页',
                   icon: const Icon(Icons.add, size: 16),
                   onPressed: _addPage,
@@ -555,17 +564,13 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                   ),
                 ),
                 IconButton(
-                  visualDensity: .compact,
-                  padding: .zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  style: compactActionStyle,
                   tooltip: '最小化成边缘气泡',
                   icon: const Icon(Icons.minimize, size: 17),
                   onPressed: widget.onMinimize,
                 ),
                 IconButton(
-                  visualDensity: .compact,
-                  padding: .zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  style: compactActionStyle,
                   tooltip: '关闭草稿纸',
                   icon: const Icon(Icons.close, size: 17),
                   onPressed: widget.onClose,
@@ -592,9 +597,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
         children: [
           IconButton(
             key: const ValueKey('scratchpad-zoom-out'),
-            visualDensity: .compact,
-            padding: .zero,
-            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            style: compactBtnStyle,
             tooltip: '缩小草稿纸',
             icon: const Icon(Icons.remove, size: 15),
             onPressed: currentViewport.scale > ScratchpadViewport.minScale
@@ -624,9 +627,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
           ),
           IconButton(
             key: const ValueKey('scratchpad-zoom-in'),
-            visualDensity: .compact,
-            padding: .zero,
-            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            style: compactBtnStyle,
             tooltip: '放大草稿纸',
             icon: const Icon(Icons.add, size: 15),
             onPressed: currentViewport.scale < ScratchpadViewport.maxScale
@@ -695,9 +696,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
             color: colorScheme.outlineVariant,
           ),
           IconButton(
-            visualDensity: .compact,
-            padding: .zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            style: compactActionStyle,
             tooltip: '橡皮擦（划过整笔擦除）',
             icon: Icon(
               Icons.auto_fix_normal_outlined,
@@ -707,17 +706,13 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
             onPressed: () => setState(() => eraserMode = !eraserMode),
           ),
           IconButton(
-            visualDensity: .compact,
-            padding: .zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            style: compactActionStyle,
             tooltip: '撤销',
             icon: const Icon(Icons.undo, size: 17),
             onPressed: currentStrokes.isNotEmpty ? _undo : null,
           ),
           IconButton(
-            visualDensity: .compact,
-            padding: .zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            style: compactActionStyle,
             tooltip: '重做',
             icon: const Icon(Icons.redo, size: 17),
             onPressed: currentRedo.isNotEmpty ? _redo : null,

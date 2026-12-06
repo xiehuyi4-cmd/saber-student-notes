@@ -251,13 +251,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(StudentScratchpadPanel), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(Toolbar),
-          matching: find.byType(SingleChildScrollView),
-        ),
-        findsOneWidget,
+      final mainScroll = find.descendant(
+        of: find.byType(Toolbar),
+        matching: find.byKey(const ValueKey('toolbar-main-scroll')),
       );
+      expect(mainScroll, findsOneWidget);
+      expect(tester.getRect(mainScroll).height, lessThanOrEqualTo(52));
       expect(tester.takeException(), isNull);
     },
   );
