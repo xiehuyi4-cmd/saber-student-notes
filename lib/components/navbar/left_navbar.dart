@@ -27,14 +27,13 @@ class const LeftNavbar({
     hasBeenExpanded.value |= !isFullyCollapsed;
 
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final backgroundColor = switch (theme.platform) {
       .linux => Colors.transparent,
-      _ => theme.colorScheme.surfaceContainer,
+      _ => colorScheme.surfaceContainer,
     };
 
-    /// May be wider depending on the destination labels
-    const minExpandedWidth = 300.0;
-
+    const minExpandedWidth = 280.0;
     final routes = HomeRoutes.routes;
 
     return Semantics(
@@ -44,62 +43,102 @@ class const LeftNavbar({
           color: backgroundColor,
           border: BoxBorder.fromSTEB(
             end: BorderSide(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.8),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.75),
             ),
           ),
         ),
-        child: Padding(
-          padding: const .symmetric(horizontal: 10),
-          child: Column(
-            crossAxisAlignment: .start,
-            spacing: 10,
-            children: [
-              const SizedBox(height: kToolbarHeight - 2),
-              TextButton(
-                onPressed: () {
-                  if (expandAnimationController.isForwardOrCompleted) {
-                    expandAnimationController.reverse();
-                  } else {
-                    expandAnimationController.forward();
-                  }
-                },
-                child: RotationTransition(
-                  turns: expandAnimation.drive(Tween(begin: 0, end: 0.5)),
-                  child: const AdaptiveIcon(
-                    icon: Icons.chevron_right,
-                    cupertinoIcon: CupertinoIcons.chevron_right,
+        child: SafeArea(
+          right: false,
+          child: Padding(
+            padding: const .symmetric(horizontal: 10, vertical: 8),
+            child: Column(
+              crossAxisAlignment: .start,
+              spacing: 6,
+              children: [
+                SizedBox(
+                  height: 48,
+                  child: Row(
+                    mainAxisSize: .min,
+                    children: [
+                      Tooltip(
+                        message: isFullyCollapsed ? '展开文件树' : '收起文件树',
+                        child: IconButton(
+                          onPressed: () {
+                            if (expandAnimationController
+                                .isForwardOrCompleted) {
+                              expandAnimationController.reverse();
+                            } else {
+                              expandAnimationController.forward();
+                            }
+                          },
+                          style: IconButton.styleFrom(
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: .all(.circular(12)),
+                            ),
+                          ),
+                          icon: RotationTransition(
+                            turns: expandAnimation.drive(
+                              Tween(begin: 0, end: 0.5),
+                            ),
+                            child: AdaptiveIcon(
+                              icon: Icons.chevron_right,
+                              cupertinoIcon: CupertinoIcons.chevron_right,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizeTransition(
+                        sizeFactor: expandAnimation,
+                        axis: .horizontal,
+                        alignment: .centerStart,
+                        child: Padding(
+                          padding: const .only(left: 6, right: 8),
+                          child: Text(
+                            'Saber',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: .w700,
+                              letterSpacing: -0.3,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(),
-              for (int i = 0; i < routes.length; ++i)
-                _RouteTile(
-                  route: routes[i],
-                  selected: i == selectedIndex,
-                  onTap: () => onDestinationSelected?.call(i),
-                  expandAnimation: expandAnimation,
-                ),
-
-              Expanded(
-                child: SizeTransition(
-                  sizeFactor: expandAnimation.drive(
-                    // Extra easing to hide FileTree loading
-                    CurveTween(curve: Curves.easeIn),
+                const SizedBox(height: 2),
+                for (int i = 0; i < routes.length; ++i)
+                  _RouteTile(
+                    route: routes[i],
+                    selected: i == selectedIndex,
+                    onTap: () => onDestinationSelected?.call(i),
+                    expandAnimation: expandAnimation,
                   ),
-                  axis: .horizontal,
-                  alignment: .topStart,
-                  child: SizedBox(
-                    width: minExpandedWidth,
-                    child: hasBeenExpanded.value
-                        ? Offstage(
-                            offstage: isFullyCollapsed,
-                            child: const FileTree(),
-                          )
-                        : null,
+                Expanded(
+                  child: SizeTransition(
+                    sizeFactor: expandAnimation.drive(
+                      CurveTween(curve: Curves.easeIn),
+                    ),
+                    axis: .horizontal,
+                    alignment: .topStart,
+                    child: SizedBox(
+                      width: minExpandedWidth,
+                      child: hasBeenExpanded.value
+                          ? Offstage(
+                              offstage: isFullyCollapsed,
+                              child: const Padding(
+                                padding: .only(top: 8),
+                                child: FileTree(),
+                              ),
+                            )
+                          : null,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -115,8 +154,7 @@ class const _RouteTile({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = ColorScheme.of(context);
     return Row(
       children: [
         DecoratedBox(
@@ -124,19 +162,19 @@ class const _RouteTile({
             color: selected
                 ? colorScheme.primaryContainer.withValues(alpha: 0.9)
                 : null,
-            borderRadius: const .all(.circular(14)),
+            borderRadius: const .all(.circular(12)),
           ),
           child: InkWell(
             onTap: onTap,
-            borderRadius: const .all(.circular(14)),
+            borderRadius: const .all(.circular(12)),
             child: Padding(
-              padding: const .symmetric(vertical: 8, horizontal: 16),
+              padding: const .symmetric(vertical: 10, horizontal: 14),
               child: IconTheme.merge(
                 data: IconThemeData(
                   color: selected
                       ? colorScheme.primary
                       : colorScheme.onSurfaceVariant,
-                  size: 22,
+                  size: 21,
                 ),
                 child: Semantics(
                   label: route.destination.label,
@@ -148,7 +186,6 @@ class const _RouteTile({
           ),
         ),
         ExcludeSemantics(
-          // semantics redundant with icon label above
           child: SizeTransition(
             sizeFactor: expandAnimation,
             axis: .horizontal,
@@ -156,8 +193,17 @@ class const _RouteTile({
             child: GestureDetector(
               onTap: onTap,
               child: Padding(
-                padding: const .directional(start: 8),
-                child: Text(route.destination.label),
+                padding: const .directional(start: 10),
+                child: Text(
+                  route.destination.label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: selected ? .w600 : .w400,
+                    color: selected
+                        ? colorScheme.onSurface
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
           ),

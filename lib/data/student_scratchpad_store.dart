@@ -9,6 +9,40 @@ enum ScratchpadDockMode { side, bottom, floating }
 
 enum ScratchpadPaperPattern { grid, lined, blank }
 
+/// Viewport transform mapping between screen coordinates and infinite world
+/// coordinates for the scratchpad (`screen = world * scale + pan`).
+class ScratchpadViewport {
+  static const minScale = 0.5;
+  static const maxScale = 4.0;
+
+  new({this.scale = 1.0, this.pan = Offset.zero});
+
+  double scale;
+  Offset pan;
+
+  Offset screenToWorld(Offset screen) => (screen - pan) / scale;
+  Offset worldToScreen(Offset world) => world * scale + pan;
+
+  /// Zooms to [targetScale] while keeping the world point under [focalScreen]
+  /// anchored at the exact same screen coordinate.
+  void zoomAt(Offset focalScreen, double targetScale) {
+    final nextScale = targetScale.clamp(minScale, maxScale);
+    if (nextScale == scale) return;
+    final worldFocal = screenToWorld(focalScreen);
+    scale = nextScale;
+    pan = focalScreen - worldFocal * nextScale;
+  }
+
+  void translateBy(Offset screenDelta) {
+    pan += screenDelta;
+  }
+
+  void reset() {
+    scale = 1.0;
+    pan = Offset.zero;
+  }
+}
+
 class ScratchpadStroke {
   new({
     required this.colorValue,

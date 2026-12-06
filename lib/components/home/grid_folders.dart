@@ -135,119 +135,123 @@ class _GridFolderState extends State<_GridFolder> {
             ? () => expanded.value = !expanded.value
             : null,
         child: Card(
-          child: Padding(
-            padding: const .symmetric(horizontal: 10, vertical: 12),
-            child: Column(
-              mainAxisSize: .min,
+          margin: .zero,
+          child: SizedBox(
+            height: 58,
+            child: Stack(
               children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: Stack(
+                Padding(
+                  padding: const .symmetric(horizontal: 12),
+                  child: Row(
                     children: [
-                      Center(
-                        child: Tooltip(
-                          message: switch (widget.cardType) {
-                            .backFolder => t.home.backFolder,
-                            .newFolder => t.home.newFolder.newFolder,
-                            .realFolder => '',
-                          },
-                          child: Container(
-                            width: 52,
-                            height: 52,
-                            alignment: .center,
-                            decoration: BoxDecoration(
-                              color: widget.cardType == .realFolder
-                                  ? colorScheme.primaryContainer.withValues(
-                                      alpha: 0.55,
-                                    )
-                                  : colorScheme.surfaceContainerLow,
-                              borderRadius: const .all(.circular(14)),
-                            ),
-                            child: AdaptiveIcon(
-                              icon: switch (widget.cardType) {
-                                .backFolder => Icons.folder_open_outlined,
-                                .newFolder => Icons.create_new_folder_outlined,
-                                .realFolder => Icons.folder_outlined,
-                              },
-                              cupertinoIcon: switch (widget.cardType) {
-                                .backFolder => CupertinoIcons.folder_open,
-                                .newFolder =>
-                                  CupertinoIcons.folder_fill_badge_plus,
-                                .realFolder => CupertinoIcons.folder_fill,
-                              },
-                              size: 28,
-                              color: widget.cardType == .realFolder
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
+                      Tooltip(
+                        message: switch (widget.cardType) {
+                          .backFolder => t.home.backFolder,
+                          .newFolder => t.home.newFolder.newFolder,
+                          .realFolder => '',
+                        },
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          alignment: .center,
+                          decoration: BoxDecoration(
+                            color: widget.cardType == .realFolder
+                                ? colorScheme.primaryContainer.withValues(
+                                    alpha: 0.6,
+                                  )
+                                : colorScheme.surfaceContainerLow,
+                            borderRadius: const .all(.circular(10)),
+                          ),
+                          child: AdaptiveIcon(
+                            icon: switch (widget.cardType) {
+                              .backFolder => Icons.arrow_back_rounded,
+                              .newFolder => Icons.create_new_folder_outlined,
+                              .realFolder => Icons.folder_outlined,
+                            },
+                            cupertinoIcon: switch (widget.cardType) {
+                              .backFolder => CupertinoIcons.back,
+                              .newFolder =>
+                                CupertinoIcons.folder_fill_badge_plus,
+                              .realFolder => CupertinoIcons.folder_fill,
+                            },
+                            size: 20,
+                            color: widget.cardType == .realFolder
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
-                      if (widget.cardType == .realFolder)
-                        Positioned.fill(
-                          child: ValueListenableBuilder(
-                            valueListenable: expanded,
-                            builder: (context, expanded, child) =>
-                                AnimatedOpacity(
-                                  opacity: expanded ? 1 : 0,
-                                  duration: const Duration(milliseconds: 200),
-                                  child: IgnorePointer(
-                                    ignoring: !expanded,
-                                    child: child!,
-                                  ),
-                                ),
-                            child: GestureDetector(
-                              onTap: () => expanded.value = !expanded.value,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: .topCenter,
-                                    end: .bottomCenter,
-                                    colors: [
-                                      cardElevatedColor.withValues(alpha: 0.3),
-                                      cardElevatedColor.withValues(alpha: 0.9),
-                                      cardElevatedColor.withValues(alpha: 1),
-                                    ],
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: .center,
-                                  crossAxisAlignment: .end,
-                                  children: [
-                                    RenameFolderButton(
-                                      folderName: widget.folderName!,
-                                      doesFolderExist: widget.doesFolderExist,
-                                      renameFolder: (String folderName) async {
-                                        await widget.renameFolder(
-                                          widget.folderName!,
-                                          folderName,
-                                        );
-                                        expanded.value = false;
-                                      },
-                                    ),
-                                    DeleteFolderButton(
-                                      folderName: widget.folderName!,
-                                      deleteFolder: (String folderName) async {
-                                        await widget.deleteFolder(folderName);
-                                        expanded.value = false;
-                                      },
-                                      isFolderEmpty: widget.isFolderEmpty,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          switch (widget.cardType) {
+                            .backFolder => t.home.backFolder,
+                            .newFolder => t.home.newFolder.newFolder,
+                            .realFolder => widget.folderName!,
+                          },
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: widget.cardType == .realFolder
+                                ? .w600
+                                : .w500,
+                            color: widget.cardType == .realFolder
+                                ? colorScheme.onSurface
+                                : colorScheme.onSurfaceVariant,
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                switch (widget.cardType) {
-                  .backFolder => const Icon(Icons.arrow_back),
-                  .newFolder => Text(t.home.newFolder.newFolder),
-                  .realFolder => Text(widget.folderName!),
-                },
+                if (widget.cardType == .realFolder)
+                  Positioned.fill(
+                    child: ValueListenableBuilder(
+                      valueListenable: expanded,
+                      builder: (context, expanded, child) => AnimatedOpacity(
+                        opacity: expanded ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: IgnorePointer(
+                          ignoring: !expanded,
+                          child: child!,
+                        ),
+                      ),
+                      child: GestureDetector(
+                        onTap: () => expanded.value = !expanded.value,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: cardElevatedColor.withValues(alpha: 0.96),
+                            borderRadius: const .all(.circular(15)),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: .center,
+                            children: [
+                              RenameFolderButton(
+                                folderName: widget.folderName!,
+                                doesFolderExist: widget.doesFolderExist,
+                                renameFolder: (String folderName) async {
+                                  await widget.renameFolder(
+                                    widget.folderName!,
+                                    folderName,
+                                  );
+                                  expanded.value = false;
+                                },
+                              ),
+                              DeleteFolderButton(
+                                folderName: widget.folderName!,
+                                deleteFolder: (String folderName) async {
+                                  await widget.deleteFolder(folderName);
+                                  expanded.value = false;
+                                },
+                                isFolderEmpty: widget.isFolderEmpty,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

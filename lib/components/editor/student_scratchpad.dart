@@ -7,8 +7,19 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/student_scratchpad_store.dart';
 
-/// Interactive multi-page scratchpad panel designed for side-dock, bottom-dock,
-/// or translucent floating use while reading PDFs or writing in the main note.
+enum _ScratchPointerMode { idle, drawing, erasing, gesture }
+
+enum _ScratchMoreAction {
+  cycleWidth,
+  cyclePattern,
+  toggleStylusOnly,
+  insertToNote,
+  clearPage,
+}
+
+/// Minimalist multi-page scratchpad supporting smooth pinch-to-zoom (50%-400%),
+/// two-finger pan, stylus palm rejection, floating/side/bottom layouts, and
+/// world-coordinate PNG insertion into the main note.
 class StudentScratchpadPanel extends StatefulWidget {
   const new({
     super.key,
@@ -42,10 +53,20 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
     Color(0xFF1565C0),
     Color(0xFF2E7D32),
   ];
-  static const strokeWidths = <double>[2.2, 3.6, 5.4];
+  static const strokeWidths = <double>[2.0, 3.2, 5.0];
+  static const widthLabels = <String>['细笔', '中笔', '粗笔'];
 
   var data = ScratchpadData(pages: [<ScratchpadStroke>[]]);
   final Map<int, List<ScratchpadStroke>> redoStacks = {};
+  final Map<int, ScratchpadViewport> viewports = {};
+
+  final Map<int, ({PointerDeviceKind kind, Offset position})> _pointers = {};
+  var _mode = _ScratchPointerMode.idle;
+  int? _activePointerId;
+  var _waitAllPointersUp = false;
+  double? _gesturePrevDist;
+  Offset? _gesturePrevFocal;
+
   ScratchpadStroke? activeStroke;
   var selectedColorIndex = 0;
   var selectedWidthIndex = 1;
@@ -54,10 +75,13 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
   var stylusEverSeen = false;
   Timer? saveTimer;
   final canvasKey = GlobalKey();
+  var _canvasSize = const Size(400, 320);
 
   List<ScratchpadStroke> get currentStrokes => data.pages[data.currentPage];
   List<ScratchpadStroke> get currentRedo =>
       redoStacks.putIfAbsent(data.currentPage, () => <ScratchpadStroke>[]);
+  ScratchpadViewport get currentViewport =>
+      viewports.putIfAbsent(data.currentPage, ScratchpadViewport.new);
 
   @override
   void initState() {
@@ -87,37 +111,30 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
     });
   }
 
-  bool _isAllowedPointer(PointerDeviceKind kind) {
+  bool _canDrawWith(PointerDeviceKind kind) {
     final isStylus =
         kind == PointerDeviceKind.stylus ||
         kind == PointerDeviceKind.invertedStylus;
-    if (isStylus) {
-      stylusEverSeen = true;
-      return true;
-    }
-    if (kind == PointerDeviceKind.mouse) return true;
-    if (stylusOnly) return false;
-    // Once a stylus is detected, reject palm/finger automatically unless user
-    // explicitly turns stylus-only off again? Keep explicit toggle transparent:
-    return true;
+    if (isStylus || kind == PointerDeviceKind.mouse) return true;
+    return !stylusOnly;
   }
 
-  void _eraseNear(Offset localPos) {
-    const hitRadiusSq = 18.0 * 18.0;
+  void _eraseNearWorld(Offset worldPos) {
+    final hitRadius = 18.0 / currentViewport.scale;
+    final hitRadiusSq = hitRadius * hitRadius;
     final strokes = currentStrokes;
     var removedAny = false;
     for (var i = strokes.length - 1; i >= 0; i--) {
       final stroke = strokes[i];
       var hit = false;
       for (final pt in stroke.points) {
-        if ((pt - localPos).distanceSquared <= hitRadiusSq) {
+        if ((pt - worldPos).distanceSquared <= hitRadiusSq) {
           hit = true;
           break;
         }
       }
       if (hit) {
-        final removed = strokes.removeAt(i);
-        currentRedo.add(removed);
+        currentRedo.add(strokes.removeAt(i));
         removedAny = true;
       }
     }
@@ -127,60 +144,182 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
     }
   }
 
+  void _beginGestureFromTrackedPointers() {
+    final pts = _pointers.values.map((e) => e.position).toList();
+    if (pts.length < 2) return;
+    _gesturePrevFocal = (pts[0] + pts[1]) / 2;
+    _gesturePrevDist = (pts[0] - pts[1]).distance;
+  }
+
   void _onPointerDown(PointerDownEvent event) {
     final isStylus =
         event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus;
     if (isStylus && !stylusEverSeen) {
-      // Automatically engage palm rejection on first stylus touch.
       setState(() {
         stylusEverSeen = true;
         stylusOnly = true;
       });
     }
-    if (!_isAllowedPointer(event.kind)) return;
 
+    _pointers[event.pointer] = (kind: event.kind, position: event.localPosition);
+
+    // 2+ pointers always transition cleanly into pinch-zoom + pan gesture,
+    // cancelling any in-progress single-pointer stroke so finger #1 leaves no dot.
+    if (_pointers.length >= 2) {
+      if (_mode == .drawing && activeStroke != null) {
+        setState(() => activeStroke = null);
+      }
+      _mode = .gesture;
+      _activePointerId = null;
+      _beginGestureFromTrackedPointers();
+      return;
+    }
+
+    if (_waitAllPointersUp) return;
+    if (!_canDrawWith(event.kind)) return;
+
+    final worldPos = currentViewport.screenToWorld(event.localPosition);
     if (eraserMode || event.kind == PointerDeviceKind.invertedStylus) {
-      _eraseNear(event.localPosition);
+      _mode = .erasing;
+      _activePointerId = event.pointer;
+      _eraseNearWorld(worldPos);
       return;
     }
 
     setState(() {
+      _mode = .drawing;
+      _activePointerId = event.pointer;
       currentRedo.clear();
       activeStroke = ScratchpadStroke(
         colorValue: inkColors[selectedColorIndex].toARGB32(),
         strokeWidth: strokeWidths[selectedWidthIndex],
-        points: [event.localPosition],
+        points: [worldPos],
       );
     });
   }
 
   void _onPointerMove(PointerMoveEvent event) {
-    if (!_isAllowedPointer(event.kind)) return;
-    if (eraserMode || event.kind == PointerDeviceKind.invertedStylus) {
-      _eraseNear(event.localPosition);
+    if (_pointers.containsKey(event.pointer)) {
+      _pointers[event.pointer] = (
+        kind: event.kind,
+        position: event.localPosition,
+      );
+    }
+
+    if (_mode == .gesture) {
+      if (_pointers.length >= 2) {
+        final pts = _pointers.values.map((e) => e.position).toList();
+        final focal = (pts[0] + pts[1]) / 2;
+        final dist = (pts[0] - pts[1]).distance;
+        setState(() {
+          if (_gesturePrevFocal != null) {
+            currentViewport.translateBy(focal - _gesturePrevFocal!);
+          }
+          if (_gesturePrevDist != null &&
+              _gesturePrevDist! > 6.0 &&
+              dist > 6.0) {
+            currentViewport.zoomAt(
+              focal,
+              currentViewport.scale * (dist / _gesturePrevDist!),
+            );
+          }
+          _gesturePrevFocal = focal;
+          _gesturePrevDist = dist;
+        });
+      }
       return;
     }
-    final stroke = activeStroke;
-    if (stroke == null) return;
-    final last = stroke.points.last;
-    if ((event.localPosition - last).distanceSquared < 1.5) return;
-    setState(() {
-      stroke.points.add(event.localPosition);
-    });
+
+    if (event.pointer != _activePointerId) return;
+    final worldPos = currentViewport.screenToWorld(event.localPosition);
+
+    if (_mode == .erasing) {
+      _eraseNearWorld(worldPos);
+      return;
+    }
+
+    if (_mode == .drawing) {
+      final stroke = activeStroke;
+      if (stroke == null) return;
+      final minDelta = 1.4 / currentViewport.scale;
+      if ((worldPos - stroke.points.last).distanceSquared <
+          minDelta * minDelta) {
+        return;
+      }
+      setState(() {
+        stroke.points.add(worldPos);
+      });
+    }
   }
 
   void _onPointerUp(PointerEvent event) {
-    final stroke = activeStroke;
-    if (stroke == null) return;
-    setState(() {
-      if (stroke.points.length == 1) {
-        stroke.points.add(stroke.points.first + const Offset(0.5, 0.5));
+    _pointers.remove(event.pointer);
+
+    if (_mode == .drawing && event.pointer == _activePointerId) {
+      final stroke = activeStroke;
+      if (stroke != null) {
+        setState(() {
+          if (stroke.points.length == 1) {
+            final eps = 0.5 / currentViewport.scale;
+            stroke.points.add(stroke.points.first + Offset(eps, eps));
+          }
+          currentStrokes.add(stroke);
+          activeStroke = null;
+        });
+        _scheduleSave();
       }
-      currentStrokes.add(stroke);
-      activeStroke = null;
+      _activePointerId = null;
+      _mode = .idle;
+    } else if (_mode == .erasing && event.pointer == _activePointerId) {
+      _activePointerId = null;
+      _mode = .idle;
+    } else if (_mode == .gesture) {
+      if (_pointers.length < 2) {
+        _mode = .idle;
+        _gesturePrevDist = null;
+        _gesturePrevFocal = null;
+        if (_pointers.isNotEmpty) {
+          // Wait until remaining finger lifts so it never accidentally writes.
+          _waitAllPointersUp = true;
+        }
+      } else {
+        _beginGestureFromTrackedPointers();
+      }
+    }
+
+    if (_pointers.isEmpty) {
+      _waitAllPointersUp = false;
+      _mode = .idle;
+      _activePointerId = null;
+      _gesturePrevDist = null;
+      _gesturePrevFocal = null;
+    }
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
+      final factor = event.scrollDelta.dy < 0 ? 1.15 : 1 / 1.15;
+      setState(() {
+        currentViewport.zoomAt(
+          event.localPosition,
+          currentViewport.scale * factor,
+        );
+      });
+    }
+  }
+
+  void _stepZoom(double factor) {
+    final center = Offset(_canvasSize.width / 2, _canvasSize.height / 2);
+    setState(() {
+      currentViewport.zoomAt(center, currentViewport.scale * factor);
     });
-    _scheduleSave();
+  }
+
+  void _resetZoom() {
+    setState(() {
+      currentViewport.reset();
+    });
   }
 
   void _undo() {
@@ -204,6 +343,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
     setState(() {
       currentStrokes.clear();
       currentRedo.clear();
+      currentViewport.reset();
     });
     _scheduleSave();
   }
@@ -237,7 +377,6 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
     final callback = widget.onInsertPngToNote;
     if (callback == null || currentStrokes.isEmpty) return;
 
-    // Compute tight bounding box around existing strokes so pasted draft is clean.
     var minX = double.infinity;
     var minY = double.infinity;
     var maxX = double.negativeInfinity;
@@ -281,293 +420,449 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == .dark;
+    final isFloating = widget.dockMode == .floating;
     final paperColor = (isDark
-            ? const Color(0xFF1F2229)
-            : const Color(0xFFFFFCF3))
-        .withValues(alpha: widget.dockMode == .floating ? widget.opacity : 1.0);
-    final headerBg = colorScheme.surfaceContainerHighest.withValues(
-      alpha: widget.dockMode == .floating
-          ? math.min(1.0, widget.opacity + 0.06)
-          : 1.0,
-    );
+            ? const Color(0xFF1A1D24)
+            : const Color(0xFFFFFDF8))
+        .withValues(alpha: isFloating ? widget.opacity : 1.0);
+    final headerBg = (isDark
+            ? const Color(0xFF20242D)
+            : const Color(0xFFF6F7F9))
+        .withValues(
+          alpha: isFloating ? math.min(1.0, widget.opacity + 0.05) : 1.0,
+        );
+    final pillBg = colorScheme.surface.withValues(alpha: isDark ? 0.92 : 0.94);
+    final zoomPercent = (currentViewport.scale * 100).round();
 
-    final header = GestureDetector(
-      onPanUpdate: widget.onHeaderPanUpdate,
-      child: Container(
-        padding: const .symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: headerBg,
-          border: Border(
-            bottom: BorderSide(color: colorScheme.outlineVariant),
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              widget.dockMode == .floating
-                  ? Icons.drag_indicator
-                  : Icons.draw_outlined,
-              size: 16,
-              color: colorScheme.primary,
-            ),
-            const SizedBox(width: 4),
-            const Text(
-              '草稿纸',
-              style: TextStyle(fontWeight: .w600, fontSize: 13),
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              visualDensity: .compact,
-              padding: .zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: '上一页草稿',
-              icon: const Icon(Icons.chevron_left, size: 18),
-              onPressed: data.currentPage > 0 ? () => _switchPage(-1) : null,
-            ),
-            Text(
-              '${data.currentPage + 1}/${data.pages.length}',
-              style: const TextStyle(fontSize: 11),
-            ),
-            IconButton(
-              visualDensity: .compact,
-              padding: .zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: '下一页草稿',
-              icon: const Icon(Icons.chevron_right, size: 18),
-              onPressed: data.currentPage < data.pages.length - 1
-                  ? () => _switchPage(1)
-                  : null,
-            ),
-            IconButton(
-              visualDensity: .compact,
-              padding: .zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: '新增草稿页',
-              icon: const Icon(Icons.add, size: 17),
-              onPressed: _addPage,
-            ),
-            const Spacer(),
-            PopupMenuButton<ScratchpadDockMode>(
-              tooltip: '切换显示模式（侧边/底部/浮窗）',
-              padding: .zero,
-              iconSize: 18,
-              icon: Icon(switch (widget.dockMode) {
-                .side => Icons.view_sidebar_outlined,
-                .bottom => Icons.call_to_action_outlined,
-                .floating => Icons.picture_in_picture_alt_outlined,
-              }),
-              onSelected: widget.onDockModeChanged,
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: .side,
-                  child: Text('右侧分屏（不挡资料，推荐横屏）'),
+    final header = LayoutBuilder(
+      builder: (context, constraints) {
+        final compactHeader = constraints.maxWidth < 340;
+        return GestureDetector(
+          onPanUpdate: widget.onHeaderPanUpdate,
+          child: Container(
+            height: 42,
+            padding: const .symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: headerBg,
+              border: Border(
+                bottom: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.7),
                 ),
-                PopupMenuItem(
-                  value: .bottom,
-                  child: Text('底部分屏（推荐竖屏）'),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isFloating ? Icons.drag_indicator : Icons.draw_outlined,
+                  size: 16,
+                  color: colorScheme.primary,
                 ),
-                PopupMenuItem(
-                  value: .floating,
-                  child: Text('半透明浮窗（自由拖动透视）'),
+                if (!compactHeader) ...[
+                  const SizedBox(width: 5),
+                  const Text(
+                    '草稿纸',
+                    style: TextStyle(fontWeight: .w600, fontSize: 13),
+                  ),
+                ],
+                const SizedBox(width: 4),
+                IconButton(
+                  visualDensity: .compact,
+                  padding: .zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  tooltip: '上一页草稿',
+                  icon: const Icon(Icons.chevron_left, size: 17),
+                  onPressed: data.currentPage > 0 ? () => _switchPage(-1) : null,
+                ),
+                Text(
+                  '${data.currentPage + 1}/${data.pages.length}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                IconButton(
+                  visualDensity: .compact,
+                  padding: .zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  tooltip: '下一页草稿',
+                  icon: const Icon(Icons.chevron_right, size: 17),
+                  onPressed: data.currentPage < data.pages.length - 1
+                      ? () => _switchPage(1)
+                      : null,
+                ),
+                IconButton(
+                  visualDensity: .compact,
+                  padding: .zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  tooltip: '新增草稿页',
+                  icon: const Icon(Icons.add, size: 16),
+                  onPressed: _addPage,
+                ),
+                const Spacer(),
+                if (isFloating && widget.onOpacityChanged != null)
+                  SizedBox(
+                    width: compactHeader ? 50 : 64,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 2,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 5,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 10,
+                        ),
+                      ),
+                      child: Slider(
+                        min: 0.45,
+                        max: 1.0,
+                        value: widget.opacity.clamp(0.45, 1.0),
+                        onChanged: widget.onOpacityChanged,
+                      ),
+                    ),
+                  ),
+                PopupMenuButton<ScratchpadDockMode>(
+                  tooltip: '切换显示模式（侧边/底部/浮窗）',
+                  padding: .zero,
+                  onSelected: widget.onDockModeChanged,
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: .side,
+                      child: Text('右侧分屏（不挡资料，推荐横屏）'),
+                    ),
+                    PopupMenuItem(
+                      value: .bottom,
+                      child: Text('底部分屏（推荐竖屏）'),
+                    ),
+                    PopupMenuItem(
+                      value: .floating,
+                      child: Text('半透明浮窗（自由拖动透视）'),
+                    ),
+                  ],
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: Center(
+                      child: Icon(
+                        switch (widget.dockMode) {
+                          .side => Icons.view_sidebar_outlined,
+                          .bottom => Icons.call_to_action_outlined,
+                          .floating => Icons.picture_in_picture_alt_outlined,
+                        },
+                        size: 17,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  visualDensity: .compact,
+                  padding: .zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  tooltip: '最小化成边缘气泡',
+                  icon: const Icon(Icons.minimize, size: 17),
+                  onPressed: widget.onMinimize,
+                ),
+                IconButton(
+                  visualDensity: .compact,
+                  padding: .zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  tooltip: '关闭草稿纸',
+                  icon: const Icon(Icons.close, size: 17),
+                  onPressed: widget.onClose,
                 ),
               ],
             ),
-            IconButton(
-              visualDensity: .compact,
-              padding: .zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: '最小化成边缘气泡',
-              icon: const Icon(Icons.minimize, size: 18),
-              onPressed: widget.onMinimize,
-            ),
-            IconButton(
-              visualDensity: .compact,
-              padding: .zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: '关闭草稿纸',
-              icon: const Icon(Icons.close, size: 18),
-              onPressed: widget.onClose,
-            ),
-          ],
+          ),
+        );
+      },
+    );
+
+    final zoomPill = Container(
+      height: 32,
+      padding: const .symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: pillBg,
+        borderRadius: const .all(.circular(16)),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.8),
         ),
+      ),
+      child: Row(
+        mainAxisSize: .min,
+        children: [
+          IconButton(
+            key: const ValueKey('scratchpad-zoom-out'),
+            visualDensity: .compact,
+            padding: .zero,
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            tooltip: '缩小草稿纸',
+            icon: const Icon(Icons.remove, size: 15),
+            onPressed: currentViewport.scale > ScratchpadViewport.minScale
+                ? () => _stepZoom(1 / 1.25)
+                : null,
+          ),
+          Tooltip(
+            message: '点击重置为 100%',
+            child: InkWell(
+              key: const ValueKey('scratchpad-zoom-reset'),
+              borderRadius: const .all(.circular(10)),
+              onTap: _resetZoom,
+              child: Padding(
+                padding: const .symmetric(horizontal: 5, vertical: 4),
+                child: Text(
+                  '$zoomPercent%',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: .w600,
+                    color: zoomPercent == 100
+                        ? colorScheme.onSurface
+                        : colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('scratchpad-zoom-in'),
+            visualDensity: .compact,
+            padding: .zero,
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            tooltip: '放大草稿纸',
+            icon: const Icon(Icons.add, size: 15),
+            onPressed: currentViewport.scale < ScratchpadViewport.maxScale
+                ? () => _stepZoom(1.25)
+                : null,
+          ),
+        ],
       ),
     );
 
-    final toolbar = Container(
-      padding: const .symmetric(horizontal: 6, vertical: 4),
+    final toolCapsule = Container(
+      height: 36,
+      padding: const .symmetric(horizontal: 6),
       decoration: BoxDecoration(
-        color: headerBg.withValues(alpha: 0.85),
-        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
+        color: pillBg,
+        borderRadius: const .all(.circular(18)),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.8),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: SingleChildScrollView(
-        scrollDirection: .horizontal,
-        child: Row(
-          children: [
-            for (var i = 0; i < inkColors.length; i++)
-              InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => setState(() {
-                  eraserMode = false;
-                  selectedColorIndex = i;
-                }),
-                child: Container(
-                  margin: const .symmetric(horizontal: 2),
-                  width: 24,
-                  height: 24,
-                  alignment: .center,
-                  decoration: BoxDecoration(
-                    shape: .circle,
-                    border: Border.all(
-                      color: !eraserMode && selectedColorIndex == i
-                          ? colorScheme.primary
-                          : Colors.transparent,
-                      width: 2,
-                    ),
-                  ),
-                  child: Container(
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: inkColors[i],
-                      shape: .circle,
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(width: 4),
-            IconButton(
-              visualDensity: .compact,
-              tooltip: '切换笔迹粗细',
-              icon: Icon(
-                Icons.line_weight,
-                size: 18,
-                color: !eraserMode ? colorScheme.primary : null,
-              ),
-              onPressed: () => setState(() {
+      child: Row(
+        mainAxisSize: .min,
+        children: [
+          for (var i = 0; i < inkColors.length; i++)
+            InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => setState(() {
                 eraserMode = false;
-                selectedWidthIndex =
-                    (selectedWidthIndex + 1) % strokeWidths.length;
+                selectedColorIndex = i;
               }),
-            ),
-            IconButton(
-              visualDensity: .compact,
-              tooltip: '橡皮擦（划过整笔擦除）',
-              icon: Icon(
-                Icons.auto_fix_normal_outlined,
-                size: 18,
-                color: eraserMode ? colorScheme.primary : null,
-              ),
-              onPressed: () => setState(() => eraserMode = !eraserMode),
-            ),
-            IconButton(
-              visualDensity: .compact,
-              tooltip: stylusOnly ? '当前仅手写笔（点击允许手指书写）' : '允许手指+手写笔（点击开启仅手写笔防误触）',
-              icon: Icon(
-                stylusOnly ? Icons.edit_off_outlined : Icons.touch_app_outlined,
-                size: 18,
-                color: stylusOnly ? colorScheme.primary : null,
-              ),
-              onPressed: () => setState(() => stylusOnly = !stylusOnly),
-            ),
-            IconButton(
-              visualDensity: .compact,
-              tooltip: '切换底纹（方格/横线/空白）',
-              icon: Icon(switch (data.pattern) {
-                .grid => Icons.grid_4x4,
-                .lined => Icons.format_align_justify,
-                .blank => Icons.crop_square_outlined,
-              }, size: 18),
-              onPressed: _cyclePattern,
-            ),
-            IconButton(
-              visualDensity: .compact,
-              tooltip: '撤销',
-              icon: const Icon(Icons.undo, size: 18),
-              onPressed: currentStrokes.isNotEmpty ? _undo : null,
-            ),
-            IconButton(
-              visualDensity: .compact,
-              tooltip: '重做',
-              icon: const Icon(Icons.redo, size: 18),
-              onPressed: currentRedo.isNotEmpty ? _redo : null,
-            ),
-            if (widget.onInsertPngToNote != null)
-              IconButton(
-                visualDensity: .compact,
-                tooltip: '将当前草稿贴入主笔记',
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                onPressed: currentStrokes.isNotEmpty
-                    ? _insertIntoMainNote
-                    : null,
-              ),
-            IconButton(
-              visualDensity: .compact,
-              tooltip: '清空本页草稿',
-              icon: const Icon(Icons.delete_outline, size: 18),
-              onPressed: currentStrokes.isNotEmpty ? _clearPage : null,
-            ),
-            if (widget.dockMode == .floating &&
-                widget.onOpacityChanged != null) ...[
-              const SizedBox(width: 4),
-              const Icon(Icons.opacity, size: 16),
-              SizedBox(
-                width: 82,
-                child: Slider(
-                  min: 0.45,
-                  max: 1.0,
-                  value: widget.opacity.clamp(0.45, 1.0),
-                  onChanged: widget.onOpacityChanged,
+              child: Container(
+                margin: const .symmetric(horizontal: 2),
+                width: 22,
+                height: 22,
+                alignment: .center,
+                decoration: BoxDecoration(
+                  shape: .circle,
+                  border: Border.all(
+                    color: !eraserMode && selectedColorIndex == i
+                        ? colorScheme.primary
+                        : Colors.transparent,
+                    width: 1.8,
+                  ),
                 ),
+                child: Container(
+                  width: 13,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: inkColors[i],
+                    shape: .circle,
+                  ),
+                ),
+              ),
+            ),
+          Container(
+            width: 1,
+            height: 16,
+            margin: const .symmetric(horizontal: 4),
+            color: colorScheme.outlineVariant,
+          ),
+          IconButton(
+            visualDensity: .compact,
+            padding: .zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            tooltip: '橡皮擦（划过整笔擦除）',
+            icon: Icon(
+              Icons.auto_fix_normal_outlined,
+              size: 17,
+              color: eraserMode ? colorScheme.primary : null,
+            ),
+            onPressed: () => setState(() => eraserMode = !eraserMode),
+          ),
+          IconButton(
+            visualDensity: .compact,
+            padding: .zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            tooltip: '撤销',
+            icon: const Icon(Icons.undo, size: 17),
+            onPressed: currentStrokes.isNotEmpty ? _undo : null,
+          ),
+          IconButton(
+            visualDensity: .compact,
+            padding: .zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            tooltip: '重做',
+            icon: const Icon(Icons.redo, size: 17),
+            onPressed: currentRedo.isNotEmpty ? _redo : null,
+          ),
+          PopupMenuButton<_ScratchMoreAction>(
+            tooltip: '更多草稿选项',
+            padding: .zero,
+            onSelected: (action) {
+              switch (action) {
+                case .cycleWidth:
+                  setState(() {
+                    eraserMode = false;
+                    selectedWidthIndex =
+                        (selectedWidthIndex + 1) % strokeWidths.length;
+                  });
+                case .cyclePattern:
+                  _cyclePattern();
+                case .toggleStylusOnly:
+                  setState(() => stylusOnly = !stylusOnly);
+                case .insertToNote:
+                  unawaited(_insertIntoMainNote());
+                case .clearPage:
+                  _clearPage();
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: .cycleWidth,
+                child: Text(
+                  '切换粗细（当前：${widthLabels[selectedWidthIndex]}）',
+                ),
+              ),
+              PopupMenuItem(
+                value: .cyclePattern,
+                child: Text(
+                  '切换底纹（当前：${switch (data.pattern) {
+                    .grid => '方格',
+                    .lined => '横线',
+                    .blank => '空白',
+                  }}）',
+                ),
+              ),
+              PopupMenuItem(
+                value: .toggleStylusOnly,
+                child: Text(
+                  stylusOnly ? '关闭仅手写笔（允许手指写）' : '开启仅手写笔（双指仍可缩放）',
+                ),
+              ),
+              if (widget.onInsertPngToNote != null)
+                PopupMenuItem(
+                  value: .insertToNote,
+                  enabled: currentStrokes.isNotEmpty,
+                  child: const Text('将当前草稿贴入主笔记'),
+                ),
+              PopupMenuItem(
+                value: .clearPage,
+                enabled: currentStrokes.isNotEmpty,
+                child: const Text('清空本页草稿'),
               ),
             ],
-          ],
-        ),
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: Center(
+                child: Icon(
+                  Icons.more_horiz,
+                  size: 17,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
 
     return Material(
       color: Colors.transparent,
-      elevation: widget.dockMode == .floating ? 10 : 0,
-      borderRadius: widget.dockMode == .floating
-          ? BorderRadius.circular(14)
-          : null,
+      elevation: isFloating ? 10 : 0,
+      borderRadius: isFloating ? const .all(.circular(16)) : null,
       clipBehavior: .antiAlias,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: paperColor,
-          borderRadius: widget.dockMode == .floating
-              ? BorderRadius.circular(14)
-              : null,
-          border: widget.dockMode == .floating
-              ? Border.all(color: colorScheme.primary.withValues(alpha: 0.45))
+          borderRadius: isFloating ? const .all(.circular(16)) : null,
+          border: isFloating
+              ? Border.all(color: colorScheme.outlineVariant)
               : null,
         ),
         child: Column(
           children: [
             header,
-            toolbar,
             Expanded(
-              child: ClipRect(
-                child: Listener(
-                  key: canvasKey,
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: _onPointerDown,
-                  onPointerMove: _onPointerMove,
-                  onPointerUp: _onPointerUp,
-                  onPointerCancel: _onPointerUp,
-                  child: CustomPaint(
-                    painter: _ScratchpadPainter(
-                      strokes: currentStrokes,
-                      activeStroke: activeStroke,
-                      pattern: data.pattern,
-                      lineColor: colorScheme.outlineVariant.withValues(
-                        alpha: isDark ? 0.25 : 0.45,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  _canvasSize = constraints.biggest;
+                  return Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ClipRect(
+                          child: Listener(
+                            key: canvasKey,
+                            behavior: HitTestBehavior.opaque,
+                            onPointerDown: _onPointerDown,
+                            onPointerMove: _onPointerMove,
+                            onPointerUp: _onPointerUp,
+                            onPointerCancel: _onPointerUp,
+                            onPointerSignal: _onPointerSignal,
+                            child: CustomPaint(
+                              painter: _ScratchpadPainter(
+                                strokes: currentStrokes,
+                                activeStroke: activeStroke,
+                                pattern: data.pattern,
+                                scale: currentViewport.scale,
+                                pan: currentViewport.pan,
+                                lineColor: colorScheme.outlineVariant
+                                    .withValues(alpha: isDark ? 0.24 : 0.48),
+                                invertBlackInDark: isDark,
+                              ),
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ),
                       ),
-                      invertBlackInDark: isDark,
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
+                      Positioned(
+                        left: 10,
+                        right: 10,
+                        bottom: 10,
+                        child: Row(
+                          mainAxisAlignment: .spaceBetween,
+                          children: [
+                            zoomPill,
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: SingleChildScrollView(
+                                scrollDirection: .horizontal,
+                                child: toolCapsule,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ],
@@ -623,6 +918,8 @@ class _ScratchpadPainter extends CustomPainter {
     required this.strokes,
     required this.activeStroke,
     required this.pattern,
+    required this.scale,
+    required this.pan,
     required this.lineColor,
     required this.invertBlackInDark,
   });
@@ -630,22 +927,35 @@ class _ScratchpadPainter extends CustomPainter {
   final List<ScratchpadStroke> strokes;
   final ScratchpadStroke? activeStroke;
   final ScratchpadPaperPattern pattern;
+  final double scale;
+  final Offset pan;
   final Color lineColor;
   final bool invertBlackInDark;
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(pan.dx, pan.dy);
+    canvas.scale(scale);
+
     if (pattern != .blank) {
+      final worldLeft = -pan.dx / scale;
+      final worldTop = -pan.dy / scale;
+      final worldRight = (size.width - pan.dx) / scale;
+      final worldBottom = (size.height - pan.dy) / scale;
+      final step = scale < 0.65 ? 56.0 : 28.0;
       final bgPaint = Paint()
         ..color = lineColor
-        ..strokeWidth = 0.8;
-      const step = 28.0;
-      for (var y = step; y < size.height; y += step) {
-        canvas.drawLine(Offset(0, y), Offset(size.width, y), bgPaint);
+        ..strokeWidth = 0.8 / scale;
+
+      final startY = (worldTop / step).floor() * step;
+      for (var y = startY; y <= worldBottom; y += step) {
+        canvas.drawLine(Offset(worldLeft, y), Offset(worldRight, y), bgPaint);
       }
       if (pattern == .grid) {
-        for (var x = step; x < size.width; x += step) {
-          canvas.drawLine(Offset(x, 0), Offset(x, size.height), bgPaint);
+        final startX = (worldLeft / step).floor() * step;
+        for (var x = startX; x <= worldRight; x += step) {
+          canvas.drawLine(Offset(x, worldTop), Offset(x, worldBottom), bgPaint);
         }
       }
     }
@@ -656,6 +966,7 @@ class _ScratchpadPainter extends CustomPainter {
     if (activeStroke != null) {
       _paintScratchStroke(canvas, activeStroke!, invertBlack: invertBlackInDark);
     }
+    canvas.restore();
   }
 
   @override

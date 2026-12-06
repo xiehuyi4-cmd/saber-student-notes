@@ -87,8 +87,8 @@ class Toolbar extends StatefulWidget {
   @override
   State<Toolbar> createState() => _ToolbarState();
 
-  static const _buttonPaddingHorizontal = EdgeInsets.symmetric(horizontal: 6);
-  static const _buttonPaddingVertical = EdgeInsets.symmetric(vertical: 6);
+  static const _buttonPaddingHorizontal = EdgeInsets.symmetric(horizontal: 4);
+  static const _buttonPaddingVertical = EdgeInsets.symmetric(vertical: 4);
 }
 
 class _ToolbarState extends State<Toolbar> {
@@ -329,322 +329,332 @@ class _ToolbarState extends State<Toolbar> {
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(
-                  alpha: Theme.brightnessOf(context) == .dark ? 0.22 : 0.05,
+                  alpha: brightness == .dark ? 0.22 : 0.05,
                 ),
                 blurRadius: 12,
                 offset: const Offset(0, 3),
               ),
             ],
           ),
-          child: Wrap(
-            direction: isToolbarVertical ? .vertical : .horizontal,
-            alignment: WrapAlignment.center,
-            runSpacing: 8,
-            children: [
-              ToolbarIconButton(
-                tooltip: Pen.currentPen.name,
-                selected: widget.currentTool == Pen.currentPen,
-                enabled: !widget.readOnly,
-                onPressed: () {
-                  if (widget.currentTool == Pen.currentPen) {
-                    if (toolOptionsType.value == .pen) {
-                      toolOptionsType.value = .hide;
+          child: SingleChildScrollView(
+            scrollDirection: isToolbarVertical ? .vertical : .horizontal,
+            child: Flex(
+              direction: isToolbarVertical ? .vertical : .horizontal,
+              mainAxisSize: .min,
+              crossAxisAlignment: .center,
+              children: [
+                ToolbarIconButton(
+                  tooltip: Pen.currentPen.name,
+                  selected: widget.currentTool == Pen.currentPen,
+                  enabled: !widget.readOnly,
+                  onPressed: () {
+                    if (widget.currentTool == Pen.currentPen) {
+                      if (toolOptionsType.value == .pen) {
+                        toolOptionsType.value = .hide;
+                      } else {
+                        toolOptionsType.value = .pen;
+                      }
                     } else {
-                      toolOptionsType.value = .pen;
-                    }
-                  } else {
-                    toolOptionsType.value = .hide;
-                    widget.setTool(Pen.currentPen);
-                  }
-                },
-                padding: buttonPadding,
-                child: UniIcon(Pen.currentPen.icon, size: 16),
-              ),
-              ToolbarIconButton(
-                tooltip: t.editor.pens.pencil,
-                selected: widget.currentTool == Pencil.currentPencil,
-                enabled: !widget.readOnly,
-                onPressed: () {
-                  if (widget.currentTool == Pencil.currentPencil) {
-                    if (toolOptionsType.value == .pencil) {
                       toolOptionsType.value = .hide;
-                    } else {
-                      toolOptionsType.value = .pencil;
+                      widget.setTool(Pen.currentPen);
                     }
-                  } else {
-                    toolOptionsType.value = .hide;
-                    widget.setTool(Pencil.currentPencil);
-                  }
-                },
-                padding: buttonPadding,
-                child: const FaIcon(Pencil.pencilIcon, size: 16),
-              ),
-              ToolbarIconButton(
-                tooltip: t.editor.pens.highlighter,
-                selected: widget.currentTool == Highlighter.currentHighlighter,
-                enabled: !widget.readOnly,
-                onPressed: () {
-                  if (widget.currentTool == Highlighter.currentHighlighter) {
-                    if (toolOptionsType.value == .highlighter) {
+                  },
+                  padding: buttonPadding,
+                  child: UniIcon(Pen.currentPen.icon, size: 16),
+                ),
+                ToolbarIconButton(
+                  tooltip: t.editor.pens.pencil,
+                  selected: widget.currentTool == Pencil.currentPencil,
+                  enabled: !widget.readOnly,
+                  onPressed: () {
+                    if (widget.currentTool == Pencil.currentPencil) {
+                      if (toolOptionsType.value == .pencil) {
+                        toolOptionsType.value = .hide;
+                      } else {
+                        toolOptionsType.value = .pencil;
+                      }
+                    } else {
                       toolOptionsType.value = .hide;
-                    } else {
-                      toolOptionsType.value = .highlighter;
+                      widget.setTool(Pencil.currentPencil);
                     }
-                  } else {
-                    toolOptionsType.value = .hide;
-                    widget.setTool(Highlighter.currentHighlighter);
-                  }
-                },
-                padding: buttonPadding,
-                child: const FaIcon(Highlighter.highlighterIcon, size: 16),
-              ),
-              ValueListenableBuilder(
-                valueListenable: showColorOptions,
-                builder: (context, showColorOptions, child) {
-                  return ToolbarIconButton(
-                    tooltip: t.editor.toolbar.toggleColors,
-                    selected: showColorOptions,
-                    enabled: !widget.readOnly,
-                    onPressed: toggleColorOptions,
-                    padding: buttonPadding,
-                    child: child!,
-                  );
-                },
-                child: currentColor == null
-                    ? const Icon(Icons.palette)
-                    : Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: currentColor
-                              .withInversion(invert)
-                              .withValues(alpha: 1),
-                          shape: .circle,
-                          border: Border.all(
-                            color: colorScheme.primary,
-                            width: 2,
+                  },
+                  padding: buttonPadding,
+                  child: const FaIcon(Pencil.pencilIcon, size: 16),
+                ),
+                ToolbarIconButton(
+                  tooltip: t.editor.pens.highlighter,
+                  selected: widget.currentTool == Highlighter.currentHighlighter,
+                  enabled: !widget.readOnly,
+                  onPressed: () {
+                    if (widget.currentTool == Highlighter.currentHighlighter) {
+                      if (toolOptionsType.value == .highlighter) {
+                        toolOptionsType.value = .hide;
+                      } else {
+                        toolOptionsType.value = .highlighter;
+                      }
+                    } else {
+                      toolOptionsType.value = .hide;
+                      widget.setTool(Highlighter.currentHighlighter);
+                    }
+                  },
+                  padding: buttonPadding,
+                  child: const FaIcon(Highlighter.highlighterIcon, size: 16),
+                ),
+                ValueListenableBuilder(
+                  valueListenable: showColorOptions,
+                  builder: (context, showColorOptions, child) {
+                    return ToolbarIconButton(
+                      tooltip: t.editor.toolbar.toggleColors,
+                      selected: showColorOptions,
+                      enabled: !widget.readOnly,
+                      onPressed: toggleColorOptions,
+                      padding: buttonPadding,
+                      child: child!,
+                    );
+                  },
+                  child: currentColor == null
+                      ? const Icon(Icons.palette)
+                      : Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: currentColor
+                                .withInversion(invert)
+                                .withValues(alpha: 1),
+                            shape: .circle,
+                            border: Border.all(
+                              color: colorScheme.primary,
+                              width: 2,
+                            ),
                           ),
                         ),
-                      ),
-              ),
-              ValueListenableBuilder(
-                valueListenable: stows.quickPenPresets,
-                builder: (context, _, _) {
-                  final presets = QuickPenPresetStore.load();
-                  return Wrap(
-                    direction: isToolbarVertical ? .vertical : .horizontal,
-                    spacing: 4,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      for (var i = 0; i < presets.length; i++)
-                        Tooltip(
-                          message: '${presets[i].label}（点击切换，长按保存当前笔刷）',
-                          child: InkWell(
-                            key: ValueKey('quick-pen-slot-$i'),
-                            customBorder: const CircleBorder(),
-                            onTap: widget.readOnly
-                                ? null
-                                : () {
-                                    toolOptionsType.value = .hide;
-                                    final activated = presets[i].activate();
-                                    widget.setTool(activated);
-                                    setState(() {});
-                                  },
-                            onLongPress: widget.readOnly
-                                ? null
-                                : () {
-                                    final captured = QuickPenPreset.fromTool(
-                                      widget.currentTool,
-                                      fallbackLabel: presets[i].label,
-                                    );
-                                    if (captured == null) return;
-                                    QuickPenPresetStore.saveSlot(i, captured);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        duration: const Duration(seconds: 2),
-                                        content: Text('已将当前笔刷保存到快捷槽 ${i + 1}'),
-                                      ),
-                                    );
-                                  },
-                            child: Container(
-                              width: 28,
-                              height: 28,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: presets[i].matches(widget.currentTool)
-                                    ? colorScheme.primaryContainer
-                                    : Colors.transparent,
-                                border: Border.all(
-                                  color: presets[i].matches(widget.currentTool)
-                                      ? colorScheme.primary
-                                      : colorScheme.outlineVariant,
-                                  width: presets[i].matches(widget.currentTool)
-                                      ? 2
-                                      : 1,
-                                ),
-                              ),
+                ),
+                _toolbarDivider(colorScheme, isToolbarVertical),
+                ValueListenableBuilder(
+                  valueListenable: stows.quickPenPresets,
+                  builder: (context, _, _) {
+                    final presets = QuickPenPresetStore.load();
+                    return Flex(
+                      direction: isToolbarVertical ? .vertical : .horizontal,
+                      mainAxisSize: .min,
+                      spacing: 4,
+                      crossAxisAlignment: .center,
+                      children: [
+                        for (var i = 0; i < presets.length; i++)
+                          Tooltip(
+                            message: '${presets[i].label}（点击切换，长按保存当前笔刷）',
+                            child: InkWell(
+                              key: ValueKey('quick-pen-slot-$i'),
+                              customBorder: const CircleBorder(),
+                              onTap: widget.readOnly
+                                  ? null
+                                  : () {
+                                      toolOptionsType.value = .hide;
+                                      final activated = presets[i].activate();
+                                      widget.setTool(activated);
+                                      setState(() {});
+                                    },
+                              onLongPress: widget.readOnly
+                                  ? null
+                                  : () {
+                                      final captured = QuickPenPreset.fromTool(
+                                        widget.currentTool,
+                                        fallbackLabel: presets[i].label,
+                                      );
+                                      if (captured == null) return;
+                                      QuickPenPresetStore.saveSlot(i, captured);
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          duration: const Duration(seconds: 2),
+                                          content: Text(
+                                            '已将当前笔刷保存到快捷槽 ${i + 1}',
+                                          ),
+                                        ),
+                                      );
+                                    },
                               child: Container(
-                                width: presets[i].kind == QuickPenKind.highlighter
-                                    ? 16
-                                    : 12,
-                                height: presets[i].kind == QuickPenKind.highlighter
-                                    ? 10
-                                    : 12,
+                                width: 28,
+                                height: 28,
+                                alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: presets[i].color
-                                      .withInversion(invert)
-                                      .withValues(alpha: 1),
-                                  borderRadius: presets[i].kind ==
+                                  shape: BoxShape.circle,
+                                  color: presets[i].matches(widget.currentTool)
+                                      ? colorScheme.primaryContainer
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color:
+                                        presets[i].matches(widget.currentTool)
+                                        ? colorScheme.primary
+                                        : colorScheme.outlineVariant,
+                                    width:
+                                        presets[i].matches(widget.currentTool)
+                                        ? 2
+                                        : 1,
+                                  ),
+                                ),
+                                child: Container(
+                                  width:
+                                      presets[i].kind ==
                                           QuickPenKind.highlighter
-                                      ? BorderRadius.circular(3)
-                                      : BorderRadius.circular(99),
+                                      ? 16
+                                      : 12,
+                                  height:
+                                      presets[i].kind ==
+                                          QuickPenKind.highlighter
+                                      ? 10
+                                      : 12,
+                                  decoration: BoxDecoration(
+                                    color: presets[i].color
+                                        .withInversion(invert)
+                                        .withValues(alpha: 1),
+                                    borderRadius:
+                                        presets[i].kind ==
+                                            QuickPenKind.highlighter
+                                        ? BorderRadius.circular(3)
+                                        : BorderRadius.circular(99),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-              ToolbarIconButton(
-                tooltip: t.editor.toolbar.select,
-                selected: widget.currentTool is Select,
-                enabled: !widget.readOnly,
-                onPressed: () {
-                  toolOptionsType.value = .hide;
-                  widget.setTool(Select.currentSelect);
-                },
-                padding: buttonPadding,
-                child: Icon(
-                  CupertinoIcons.lasso,
-                  shadows: !widget.readOnly
-                      ? [
-                          BoxShadow(
-                            color: colorScheme.primary,
-                            blurRadius: 0.1,
-                            spreadRadius: 10,
-                            blurStyle: BlurStyle.solid,
-                          ),
-                        ]
-                      : null,
-                ),
-              ),
-              ToolbarIconButton(
-                tooltip: t.editor.pens.laserPointer,
-                selected:
-                    widget.currentTool == LaserPointer.currentLaserPointer,
-                enabled: true, // even in read-only mode
-                onPressed: () {
-                  toolOptionsType.value = .hide;
-                  widget.setTool(LaserPointer.currentLaserPointer);
-                },
-                padding: buttonPadding,
-                child: const Icon(Symbols.stylus_laser_pointer),
-              ),
-              ToolbarIconButton(
-                tooltip: t.editor.toolbar.toggleEraser,
-                selected: widget.currentTool is Eraser,
-                enabled: !widget.readOnly,
-                onPressed: toggleEraser,
-                padding: buttonPadding,
-                child: const FaIcon(FontAwesomeIcons.eraser, size: 16),
-              ),
-              ToolbarIconButton(
-                tooltip: t.editor.toolbar.photo,
-                enabled: !widget.readOnly,
-                onPressed: widget.pickPhoto,
-                padding: buttonPadding,
-                child: const AdaptiveIcon(
-                  icon: Icons.photo,
-                  cupertinoIcon: CupertinoIcons.photo,
-                ),
-              ),
-              ToolbarIconButton(
-                tooltip: t.editor.toolbar.text,
-                selected: widget.textEditing,
-                enabled: !widget.readOnly,
-                onPressed: widget.toggleTextEditing,
-                padding: buttonPadding,
-                child: const AdaptiveIcon(
-                  icon: Icons.text_fields,
-                  cupertinoIcon: CupertinoIcons.text_cursor,
-                ),
-              ),
-              if (!stows.hideFingerDrawingToggle.value)
-                ValueListenableBuilder(
-                  valueListenable: stows.editorFingerDrawing,
-                  builder: (context, value, child) {
-                    return ToolbarIconButton(
-                      tooltip: t.editor.toolbar.toggleFingerDrawing,
-                      selected: value,
-                      enabled: !widget.readOnly,
-                      onPressed: widget.toggleFingerDrawing,
-                      padding: buttonPadding,
-                      child: const Icon(CupertinoIcons.hand_draw),
+                      ],
                     );
                   },
                 ),
-              ToolbarIconButton(
-                tooltip: t.editor.toolbar.fullscreen,
-                selected: DynamicMaterialApp.isFullscreen,
-                enabled: !widget.readOnly,
-                onPressed: toggleFullscreen,
-                padding: buttonPadding,
-                child: AdaptiveIcon(
-                  icon: DynamicMaterialApp.isFullscreen
-                      ? Icons.fullscreen_exit
-                      : Icons.fullscreen,
-                  cupertinoIcon: DynamicMaterialApp.isFullscreen
-                      ? CupertinoIcons.fullscreen_exit
-                      : CupertinoIcons.fullscreen,
-                ),
-              ),
-              Wrap(
-                direction: isToolbarVertical ? .vertical : .horizontal,
-                children: [
-                  ToolbarIconButton(
-                    tooltip: t.editor.toolbar.undo,
-                    enabled: !widget.readOnly && widget.isUndoPossible,
-                    onPressed: widget.undo,
-                    padding: buttonPadding,
-                    child: const AdaptiveIcon(
-                      icon: Icons.undo,
-                      cupertinoIcon: CupertinoIcons.arrow_uturn_left,
-                    ),
+                _toolbarDivider(colorScheme, isToolbarVertical),
+                ToolbarIconButton(
+                  tooltip: t.editor.toolbar.select,
+                  selected: widget.currentTool is Select,
+                  enabled: !widget.readOnly,
+                  onPressed: () {
+                    toolOptionsType.value = .hide;
+                    widget.setTool(Select.currentSelect);
+                  },
+                  padding: buttonPadding,
+                  child: Icon(
+                    CupertinoIcons.lasso,
+                    shadows: !widget.readOnly
+                        ? [
+                            BoxShadow(
+                              color: colorScheme.primary,
+                              blurRadius: 0.1,
+                              spreadRadius: 10,
+                              blurStyle: BlurStyle.solid,
+                            ),
+                          ]
+                        : null,
                   ),
-                  ToolbarIconButton(
-                    tooltip: t.editor.toolbar.redo,
-                    enabled: !widget.readOnly && widget.isRedoPossible,
-                    onPressed: widget.redo,
-                    padding: buttonPadding,
-                    child: const AdaptiveIcon(
-                      icon: Icons.redo,
-                      cupertinoIcon: CupertinoIcons.arrow_uturn_right,
-                    ),
-                  ),
-                ],
-              ),
-              ValueListenableBuilder(
-                valueListenable: showExportOptions,
-                builder: (context, showExportOptions, child) {
-                  return ToolbarIconButton(
-                    tooltip: t.editor.toolbar.export,
-                    selected: showExportOptions,
-                    enabled: !widget.readOnly,
-                    onPressed: toggleExportBar,
-                    padding: buttonPadding,
-                    child: child!,
-                  );
-                },
-                child: const AdaptiveIcon(
-                  icon: Icons.share,
-                  cupertinoIcon: CupertinoIcons.share,
                 ),
-              ),
-            ],
+                ToolbarIconButton(
+                  tooltip: t.editor.pens.laserPointer,
+                  selected:
+                      widget.currentTool == LaserPointer.currentLaserPointer,
+                  enabled: true, // even in read-only mode
+                  onPressed: () {
+                    toolOptionsType.value = .hide;
+                    widget.setTool(LaserPointer.currentLaserPointer);
+                  },
+                  padding: buttonPadding,
+                  child: const Icon(Symbols.stylus_laser_pointer),
+                ),
+                ToolbarIconButton(
+                  tooltip: t.editor.toolbar.toggleEraser,
+                  selected: widget.currentTool is Eraser,
+                  enabled: !widget.readOnly,
+                  onPressed: toggleEraser,
+                  padding: buttonPadding,
+                  child: const FaIcon(FontAwesomeIcons.eraser, size: 16),
+                ),
+                ToolbarIconButton(
+                  tooltip: t.editor.toolbar.photo,
+                  enabled: !widget.readOnly,
+                  onPressed: widget.pickPhoto,
+                  padding: buttonPadding,
+                  child: const AdaptiveIcon(
+                    icon: Icons.photo,
+                    cupertinoIcon: CupertinoIcons.photo,
+                  ),
+                ),
+                ToolbarIconButton(
+                  tooltip: t.editor.toolbar.text,
+                  selected: widget.textEditing,
+                  enabled: !widget.readOnly,
+                  onPressed: widget.toggleTextEditing,
+                  padding: buttonPadding,
+                  child: const AdaptiveIcon(
+                    icon: Icons.text_fields,
+                    cupertinoIcon: CupertinoIcons.text_cursor,
+                  ),
+                ),
+                if (!stows.hideFingerDrawingToggle.value)
+                  ValueListenableBuilder(
+                    valueListenable: stows.editorFingerDrawing,
+                    builder: (context, value, child) {
+                      return ToolbarIconButton(
+                        tooltip: t.editor.toolbar.toggleFingerDrawing,
+                        selected: value,
+                        enabled: !widget.readOnly,
+                        onPressed: widget.toggleFingerDrawing,
+                        padding: buttonPadding,
+                        child: const Icon(CupertinoIcons.hand_draw),
+                      );
+                    },
+                  ),
+                ToolbarIconButton(
+                  tooltip: t.editor.toolbar.fullscreen,
+                  selected: DynamicMaterialApp.isFullscreen,
+                  enabled: !widget.readOnly,
+                  onPressed: toggleFullscreen,
+                  padding: buttonPadding,
+                  child: AdaptiveIcon(
+                    icon: DynamicMaterialApp.isFullscreen
+                        ? Icons.fullscreen_exit
+                        : Icons.fullscreen,
+                    cupertinoIcon: DynamicMaterialApp.isFullscreen
+                        ? CupertinoIcons.fullscreen_exit
+                        : CupertinoIcons.fullscreen,
+                  ),
+                ),
+                _toolbarDivider(colorScheme, isToolbarVertical),
+                ToolbarIconButton(
+                  tooltip: t.editor.toolbar.undo,
+                  enabled: !widget.readOnly && widget.isUndoPossible,
+                  onPressed: widget.undo,
+                  padding: buttonPadding,
+                  child: const AdaptiveIcon(
+                    icon: Icons.undo,
+                    cupertinoIcon: CupertinoIcons.arrow_uturn_left,
+                  ),
+                ),
+                ToolbarIconButton(
+                  tooltip: t.editor.toolbar.redo,
+                  enabled: !widget.readOnly && widget.isRedoPossible,
+                  onPressed: widget.redo,
+                  padding: buttonPadding,
+                  child: const AdaptiveIcon(
+                    icon: Icons.redo,
+                    cupertinoIcon: CupertinoIcons.arrow_uturn_right,
+                  ),
+                ),
+                ValueListenableBuilder(
+                  valueListenable: showExportOptions,
+                  builder: (context, showExportOptions, child) {
+                    return ToolbarIconButton(
+                      tooltip: t.editor.toolbar.export,
+                      selected: showExportOptions,
+                      enabled: !widget.readOnly,
+                      onPressed: toggleExportBar,
+                      padding: buttonPadding,
+                      child: child!,
+                    );
+                  },
+                  child: const AdaptiveIcon(
+                    icon: Icons.share,
+                    cupertinoIcon: CupertinoIcons.share,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -663,6 +673,17 @@ class _ToolbarState extends State<Toolbar> {
         _ => .down,
       },
       children: bars,
+    );
+  }
+
+  Widget _toolbarDivider(ColorScheme colorScheme, bool isVertical) {
+    return Container(
+      width: isVertical ? 20 : 1,
+      height: isVertical ? 1 : 20,
+      margin: isVertical
+          ? const .symmetric(vertical: 4)
+          : const .symmetric(horizontal: 5),
+      color: colorScheme.outlineVariant.withValues(alpha: 0.75),
     );
   }
 

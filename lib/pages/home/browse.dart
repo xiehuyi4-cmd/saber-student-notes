@@ -141,7 +141,9 @@ class _BrowsePageState extends State<BrowsePage> {
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     final platform = Theme.of(context).platform;
-    final crossAxisCount = MediaQuery.sizeOf(context).width ~/ 300 + 1;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = screenWidth >= 640;
+    final crossAxisCount = screenWidth ~/ 260 + 1;
     useListenable(stows.homeLayout);
     useListenable(stows.pinnedNotes);
     useOnListenableChange(stows.browseSortMetric, findChildrenOfPath);
@@ -170,30 +172,105 @@ class _BrowsePageState extends State<BrowsePage> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            collapsedHeight: kToolbarHeight,
-            expandedHeight: platform.isMaterialNative ? 200 - 8 : null,
+            toolbarHeight: 64,
             pinned: true,
-            scrolledUnderElevation: 1,
-            flexibleSpace: FlexibleSpaceBar(
-              title: Text(
-                t.home.titles.browse,
-                style: TextStyle(color: colorScheme.onSurface),
-              ),
-              centerTitle: false,
-              titlePadding: const EdgeInsetsDirectional.only(
-                start: 16,
-                bottom: 8, // less than other pages for path components
+            scrolledUnderElevation: 0,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(
+                height: 1,
+                color: colorScheme.outlineVariant.withValues(alpha: 0.55),
               ),
             ),
+            titleSpacing: 20,
+            title: Row(
+              children: [
+                Text(
+                  t.home.titles.browse,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: .w700,
+                    letterSpacing: -0.3,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                if (isWide) ...[
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: Align(
+                      alignment: .centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 380),
+                        child: SizedBox(
+                          height: 40,
+                          child: TextField(
+                            controller: searchController,
+                            onChanged: (_) => setState(() {}),
+                            style: const TextStyle(fontSize: 13.5),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              contentPadding: const .symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search,
+                                size: 18,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              hintText: '搜索当前文件夹中的笔记或子文件夹…',
+                              hintStyle: TextStyle(
+                                fontSize: 13.5,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              border: const OutlineInputBorder(
+                                borderRadius: .all(.circular(20)),
+                                borderSide: .none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: const .all(.circular(20)),
+                                borderSide: BorderSide(
+                                  color: colorScheme.outlineVariant.withValues(
+                                    alpha: 0.7,
+                                  ),
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: const .all(.circular(20)),
+                                borderSide: BorderSide(
+                                  color: colorScheme.primary,
+                                  width: 1.4,
+                                ),
+                              ),
+                              filled: true,
+                              fillColor: colorScheme.surface,
+                              suffixIcon: searchController.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(Icons.clear, size: 16),
+                                      onPressed: () =>
+                                          setState(searchController.clear),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
             actions: [
-              IconButton(
-                tooltip: searching ? '关闭搜索' : '搜索当前目录',
-                icon: Icon(searching ? Icons.search_off : Icons.search),
-                onPressed: () => setState(() {
-                  searching = !searching;
-                  if (!searching) searchController.clear();
-                }),
-              ),
+              if (!isWide)
+                IconButton(
+                  tooltip: searching ? '关闭搜索' : '搜索当前目录',
+                  icon: Icon(searching ? Icons.search_off : Icons.search),
+                  onPressed: () => setState(() {
+                    searching = !searching;
+                    if (!searching) searchController.clear();
+                  }),
+                ),
               IconButton(
                 tooltip: '回收站',
                 icon: const Icon(Icons.delete_outline),
@@ -205,21 +282,24 @@ class _BrowsePageState extends State<BrowsePage> {
               const BrowseSortButton(),
               const HomeLayoutButton(),
               const SyncingButton(),
+              const SizedBox(width: 8),
             ],
           ),
-          if (searching)
+          if (!isWide && searching)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const .fromLTRB(16, 10, 16, 4),
                 child: TextField(
                   controller: searchController,
                   autofocus: true,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     isDense: true,
-                    prefixIcon: const Icon(Icons.search, size: 20),
+                    prefixIcon: const Icon(Icons.search, size: 18),
                     hintText: '搜索当前文件夹中的笔记或子文件夹…',
-                    border: const OutlineInputBorder(),
+                    border: const OutlineInputBorder(
+                      borderRadius: .all(.circular(20)),
+                    ),
                     suffixIcon: searchController.text.isEmpty
                         ? null
                         : IconButton(
@@ -231,9 +311,15 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
             ),
           SliverToBoxAdapter(
-            child: PathComponents(path, onPathComponentTap: onPathComponentTap),
+            child: Padding(
+              padding: const .fromLTRB(8, 6, 8, 2),
+              child: PathComponents(
+                path,
+                onPathComponentTap: onPathComponentTap,
+              ),
+            ),
           ),
-          const SliverPadding(padding: .only(bottom: 16)),
+          const SliverPadding(padding: .only(bottom: 4)),
           GridFolders(
             isAtRoot: path?.isEmpty ?? true,
             crossAxisCount: crossAxisCount,

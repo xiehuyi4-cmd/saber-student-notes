@@ -2457,16 +2457,24 @@ class EditorState extends State<Editor> {
             ? null
             : AppBar(
                 toolbarHeight: kToolbarHeight,
+                scrolledUnderElevation: 0,
                 backgroundColor: colorScheme.surface,
+                titleSpacing: 4,
                 bottom: PreferredSize(
                   preferredSize: const Size.fromHeight(1),
                   child: Divider(
                     height: 1,
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.65),
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.6),
                   ),
                 ),
                 title: widget.customTitle != null
-                    ? Text(widget.customTitle!)
+                    ? Text(
+                        widget.customTitle!,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: .w600,
+                        ),
+                      )
                     : Form(
                         key: _filenameFormKey,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -2495,15 +2503,24 @@ class EditorState extends State<Editor> {
                 actions: [
                   if (widget.customTitle == null)
                     IconButton(
-                      icon: const Icon(Icons.swap_horiz),
+                      icon: const Icon(Icons.swap_horiz, size: 21),
                       tooltip: '快速切换最近笔记',
                       onPressed: _openQuickNoteSwitcher,
                     ),
                   IconButton(
+                    style: IconButton.styleFrom(
+                      backgroundColor: _scratchpadOpen
+                          ? colorScheme.primaryContainer.withValues(alpha: 0.85)
+                          : null,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: .all(.circular(10)),
+                      ),
+                    ),
                     icon: Icon(
                       _scratchpadOpen
                           ? Icons.draw
                           : Icons.draw_outlined,
+                      size: 20,
                       color: _scratchpadOpen ? colorScheme.primary : null,
                     ),
                     tooltip: _scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸（分屏/浮窗）',
@@ -2511,31 +2528,40 @@ class EditorState extends State<Editor> {
                   ),
                   if (!kIsWeb && Platform.isAndroid)
                     IconButton(
-                      icon: const Icon(Icons.auto_awesome),
+                      icon: const Icon(Icons.auto_awesome, size: 20),
                       tooltip: '整理本页学习内容',
                       onPressed: openStudentReview,
                     ),
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.insert_page_break,
-                      cupertinoIcon: CupertinoIcons.add,
-                    ),
-                    tooltip: t.editor.menu.insertPage,
-                    onPressed: () => setState(() {
-                      final currentPageIndex = this.currentPageIndex;
-                      insertPageAfter(currentPageIndex);
-                      CanvasGestureDetector.scrollToPage(
-                        pageIndex: currentPageIndex + 1,
-                        pages: coreInfo.pages,
-                        screenWidth: MediaQuery.sizeOf(context).width,
-                        transformationController: _transformationController,
-                      );
-                    }),
+                  Container(
+                    width: 1,
+                    height: 18,
+                    margin: const .symmetric(horizontal: 4),
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.75),
                   ),
+                  if (MediaQuery.sizeOf(context).width >= 600)
+                    IconButton(
+                      icon: const AdaptiveIcon(
+                        icon: Icons.insert_page_break,
+                        cupertinoIcon: CupertinoIcons.add,
+                        size: 20,
+                      ),
+                      tooltip: t.editor.menu.insertPage,
+                      onPressed: () => setState(() {
+                        final currentPageIndex = this.currentPageIndex;
+                        insertPageAfter(currentPageIndex);
+                        CanvasGestureDetector.scrollToPage(
+                          pageIndex: currentPageIndex + 1,
+                          pages: coreInfo.pages,
+                          screenWidth: MediaQuery.sizeOf(context).width,
+                          transformationController: _transformationController,
+                        );
+                      }),
+                    ),
                   IconButton(
                     icon: const AdaptiveIcon(
                       icon: Icons.grid_view,
                       cupertinoIcon: CupertinoIcons.rectangle_grid_2x2,
+                      size: 20,
                     ),
                     tooltip: t.editor.pages,
                     onPressed: () {
@@ -2557,7 +2583,9 @@ class EditorState extends State<Editor> {
                     icon: const AdaptiveIcon(
                       icon: Icons.more_vert,
                       cupertinoIcon: CupertinoIcons.ellipsis_vertical,
+                      size: 20,
                     ),
+                    tooltip: '页面与导出设置',
                     onPressed: () {
                       showModalBottomSheet(
                         context: context,
@@ -2569,6 +2597,7 @@ class EditorState extends State<Editor> {
                       );
                     },
                   ),
+                  const SizedBox(width: 6),
                 ],
               ),
         body: _wrapBodyWithScratchpad(body),

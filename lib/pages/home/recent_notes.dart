@@ -113,7 +113,7 @@ class _RecentPageState extends State<RecentPage> {
   StreamSubscription? fileWriteSubscription;
   void fileWriteListener(FileOperation event) {
     findRecentlyAccessedNotes(fromFileListener: true);
-    if (searching) {
+    if (searching || searchController.text.isNotEmpty) {
       _refreshAllLibraryFiles();
     }
   }
@@ -145,7 +145,9 @@ class _RecentPageState extends State<RecentPage> {
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     final platform = Theme.of(context).platform;
-    final crossAxisCount = MediaQuery.sizeOf(context).width ~/ 300 + 1;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = screenWidth >= 640;
+    final crossAxisCount = screenWidth ~/ 260 + 1;
     useListenable(stows.homeLayout);
     useListenable(stows.pinnedNotes);
 
@@ -167,25 +169,127 @@ class _RecentPageState extends State<RecentPage> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverPadding(
-            padding: const .only(bottom: 8),
-            sliver: SliverAppBar(
-              collapsedHeight: kToolbarHeight,
-              expandedHeight: platform.isMaterialNative ? 200 : null,
-              pinned: true,
-              scrolledUnderElevation: 1,
-              flexibleSpace: FlexibleSpaceBar(
-                title: Text(
-                  t.home.titles.home,
-                  style: TextStyle(color: colorScheme.onSurface),
-                ),
-                centerTitle: false,
-                titlePadding: const EdgeInsetsDirectional.only(
-                  start: 16,
-                  bottom: 16,
-                ),
+          SliverAppBar(
+            toolbarHeight: 64,
+            pinned: true,
+            floating: false,
+            scrolledUnderElevation: 0,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(
+                height: 1,
+                color: colorScheme.outlineVariant.withValues(alpha: 0.55),
               ),
-              actions: [
+            ),
+            titleSpacing: 20,
+            title: Row(
+              children: [
+                Text(
+                  t.home.titles.home,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: .w700,
+                    letterSpacing: -0.3,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                if (visibleFiles.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const .symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHigh,
+                      borderRadius: const .all(.circular(10)),
+                    ),
+                    child: Text(
+                      '${visibleFiles.length}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: .w600,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+                if (isWide) ...[
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: Align(
+                      alignment: .centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 400),
+                        child: SizedBox(
+                          height: 40,
+                          child: TextField(
+                            controller: searchController,
+                            onTap: () {
+                              if (allLibraryFiles.isEmpty) {
+                                _refreshAllLibraryFiles();
+                              }
+                            },
+                            onChanged: (_) {
+                              if (allLibraryFiles.isEmpty) {
+                                _refreshAllLibraryFiles();
+                              }
+                              setState(() {});
+                            },
+                            style: const TextStyle(fontSize: 13.5),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              contentPadding: const .symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search,
+                                size: 18,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              hintText: '全库搜索笔记或文件夹…',
+                              hintStyle: TextStyle(
+                                fontSize: 13.5,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              border: const OutlineInputBorder(
+                                borderRadius: .all(.circular(20)),
+                                borderSide: .none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: const .all(.circular(20)),
+                                borderSide: BorderSide(
+                                  color: colorScheme.outlineVariant.withValues(
+                                    alpha: 0.7,
+                                  ),
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: const .all(.circular(20)),
+                                borderSide: BorderSide(
+                                  color: colorScheme.primary,
+                                  width: 1.4,
+                                ),
+                              ),
+                              filled: true,
+                              fillColor: colorScheme.surface,
+                              suffixIcon: searchController.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(Icons.clear, size: 16),
+                                      onPressed: () =>
+                                          setState(searchController.clear),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              if (!isWide)
                 IconButton(
                   tooltip: searching ? '关闭搜索' : '全库搜索笔记',
                   icon: Icon(searching ? Icons.search_off : Icons.search),
@@ -198,34 +302,46 @@ class _RecentPageState extends State<RecentPage> {
                     if (next) _refreshAllLibraryFiles();
                   },
                 ),
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-                  IconButton(
-                    tooltip: '离线学习整理',
-                    icon: const Icon(Icons.auto_awesome),
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => const StudyNotePicker(),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                Padding(
+                  padding: const .symmetric(horizontal: 4),
+                  child: Tooltip(
+                    message: '离线学习整理',
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) => const StudyNotePicker(),
+                      ),
+                      style: FilledButton.styleFrom(
+                        visualDensity: .compact,
+                        padding: const .symmetric(horizontal: 12, vertical: 8),
+                      ),
+                      icon: const Icon(Icons.auto_awesome, size: 16),
+                      label: const Text('错题整理', style: TextStyle(fontSize: 13)),
                     ),
                   ),
-                const HomeLayoutButton(),
-                const SyncingButton(),
-              ],
-            ),
+                ),
+              const HomeLayoutButton(),
+              const SyncingButton(),
+              const SizedBox(width: 8),
+            ],
           ),
-          if (searching)
+          if (!isWide && searching)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                padding: const .fromLTRB(16, 10, 16, 6),
                 child: TextField(
                   controller: searchController,
                   autofocus: true,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     isDense: true,
-                    prefixIcon: const Icon(Icons.search, size: 20),
+                    prefixIcon: const Icon(Icons.search, size: 18),
                     hintText: '全库搜索笔记名称或文件夹（含所有子目录）…',
-                    border: const OutlineInputBorder(),
+                    border: const OutlineInputBorder(
+                      borderRadius: .all(.circular(20)),
+                    ),
                     suffixIcon: searchController.text.isEmpty
                         ? null
                         : IconButton(
@@ -236,6 +352,7 @@ class _RecentPageState extends State<RecentPage> {
                 ),
               ),
             ),
+          const SliverToBoxAdapter(child: SizedBox(height: 6)),
           if (failed) ...[
             const SliverSafeArea(sliver: SliverToBoxAdapter(child: Welcome())),
           ] else if (visibleFiles.isEmpty && query.isNotEmpty) ...[

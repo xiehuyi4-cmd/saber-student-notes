@@ -231,17 +231,43 @@ class _PreviewCardState extends State<PreviewCard> {
                 ],
               ),
             ),
+            Divider(
+              height: 1,
+              color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+            ),
             Padding(
-              padding: const .fromLTRB(10, 8, 10, 10),
-              child: Text(
-                widget.filePath.substring(widget.filePath.lastIndexOf('/') + 1),
-                maxLines: 2,
-                overflow: .ellipsis,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: .w500,
-                  height: 1.3,
-                ),
+              padding: const .fromLTRB(12, 9, 12, 10),
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  Text(
+                    widget.filePath.substring(
+                      widget.filePath.lastIndexOf('/') + 1,
+                    ),
+                    maxLines: 2,
+                    overflow: .ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: .w600,
+                      height: 1.3,
+                    ),
+                  ),
+                  if (widget.filePath.lastIndexOf('/') > 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      widget.filePath.substring(
+                        1,
+                        widget.filePath.lastIndexOf('/'),
+                      ),
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
@@ -264,7 +290,7 @@ class _PreviewCardState extends State<PreviewCard> {
             ),
             borderRadius: const .all(.circular(kSaberCardRadius)),
           ),
-          closedElevation: 0,
+          closedElevation: theme.brightness == .dark ? 0 : 1,
           closedBuilder: (context, action) => card,
           openColor: colorScheme.surface,
           openBuilder: (context, action) => Editor(path: widget.filePath),
@@ -289,16 +315,27 @@ class _PreviewCardState extends State<PreviewCard> {
 class const _FallbackThumbnail() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
     return ColoredBox(
       color: InnerCanvas.defaultBackgroundColor,
       child: Center(
-        child: Text(
-          t.home.noPreviewAvailable,
-          style: TextTheme.of(context).bodyMedium?.copyWith(
-            color: Stroke.defaultColor.withValues(alpha: 0.7),
-            fontStyle: FontStyle.italic,
-          ),
-          textAlign: .center,
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            Icon(
+              Icons.description_outlined,
+              size: 28,
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              t.home.noPreviewAvailable,
+              style: TextTheme.of(context).labelSmall?.copyWith(
+                color: Stroke.defaultColor.withValues(alpha: 0.45),
+              ),
+              textAlign: .center,
+            ),
+          ],
         ),
       ),
     );

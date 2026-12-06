@@ -238,41 +238,51 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverPadding(
-            padding: const .only(bottom: 8),
-            sliver: SliverAppBar(
-              collapsedHeight: kToolbarHeight,
-              expandedHeight: platform.isMaterialNative ? 200 : null,
-              pinned: true,
-              scrolledUnderElevation: 1,
-              flexibleSpace: FlexibleSpaceBar(
-                title: Text(
-                  t.home.titles.settings,
-                  style: TextStyle(color: colorScheme.onSurface),
-                ),
-                centerTitle: false,
-                titlePadding: const EdgeInsetsDirectional.only(
-                  start: 16,
-                  bottom: 16,
-                ),
+          SliverAppBar(
+            toolbarHeight: 64,
+            pinned: true,
+            scrolledUnderElevation: 0,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(
+                height: 1,
+                color: colorScheme.outlineVariant.withValues(alpha: 0.55),
               ),
-              actions: [
-                if (UpdateManager.status.value != .upToDate)
-                  IconButton(
-                    tooltip: t.home.tooltips.showUpdateDialog,
-                    icon: const Icon(Icons.system_update),
-                    onPressed: () {
-                      UpdateManager.showUpdateDialog(
-                        context,
-                        userTriggered: true,
-                      );
-                    },
-                  ),
-              ],
             ),
+            titleSpacing: 20,
+            title: Text(
+              t.home.titles.settings,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: .w700,
+                letterSpacing: -0.3,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            actions: [
+              if (UpdateManager.status.value != .upToDate)
+                IconButton(
+                  tooltip: t.home.tooltips.showUpdateDialog,
+                  icon: const Icon(Icons.system_update),
+                  onPressed: () {
+                    UpdateManager.showUpdateDialog(
+                      context,
+                      userTriggered: true,
+                    );
+                  },
+                ),
+              const SizedBox(width: 8),
+            ],
           ),
           SliverSafeArea(
-            sliver: SliverList.list(
+            sliver: SliverPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: MediaQuery.sizeOf(context).width > 920
+                    ? (MediaQuery.sizeOf(context).width - 820) / 2
+                    : 0,
+              ),
+              sliver: SliverList.list(
               children: [
                 const NextcloudProfile(),
                 const Padding(padding: .all(8), child: AppInfo()),
@@ -717,13 +727,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.private_connectivity,
                   pref: stows.allowInsecureConnections,
                 ),
-                SettingsButton(
-                  title: t.logs.viewLogs,
-                  subtitle: t.logs.debuggingInfo,
-                  icon: Icons.receipt_long,
-                  onPressed: () => context.push(RoutePaths.logs),
-                ),
-              ],
+                  SettingsButton(
+                    title: t.logs.viewLogs,
+                    subtitle: t.logs.debuggingInfo,
+                    icon: Icons.receipt_long,
+                    onPressed: () => context.push(RoutePaths.logs),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
