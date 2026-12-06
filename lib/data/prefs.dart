@@ -308,6 +308,16 @@ class Stows {
     [],
     volatile: !_isOnMainIsolate,
   );
+  final noteBookmarks = PlainStow<List<String>>(
+    'noteBookmarks',
+    [],
+    volatile: !_isOnMainIsolate,
+  );
+  final scratchpadLayout = PlainStow<String>(
+    'scratchpadLayout',
+    'auto',
+    volatile: !_isOnMainIsolate,
+  );
   final lastBackgroundPattern = PlainStow(
     'lastBackgroundPattern',
     CanvasBackgroundPattern.none,

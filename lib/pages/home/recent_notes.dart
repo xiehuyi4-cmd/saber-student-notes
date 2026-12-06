@@ -29,6 +29,7 @@ class const RecentPage({super.key}) extends StatefulHookWidget {
 
 class _RecentPageState extends State<RecentPage> {
   final List<String> filePaths = [];
+  List<String> allLibraryFiles = [];
   var failed = false;
   var searching = false;
   final searchController = TextEditingController();
@@ -101,9 +102,20 @@ class _RecentPageState extends State<RecentPage> {
     selectedFiles.value = [];
   }
 
+  Future<void> _refreshAllLibraryFiles() async {
+    final all = await FileManager.getAllFiles();
+    if (!mounted) return;
+    setState(() {
+      allLibraryFiles = all;
+    });
+  }
+
   StreamSubscription? fileWriteSubscription;
   void fileWriteListener(FileOperation event) {
     findRecentlyAccessedNotes(fromFileListener: true);
+    if (searching) {
+      _refreshAllLibraryFiles();
+    }
   }
 
   void _setState() => setState(() {});
@@ -139,10 +151,13 @@ class _RecentPageState extends State<RecentPage> {
 
     final query = searchController.text.trim().toLowerCase();
     final pinnedSet = stows.pinnedNotes.value.toSet();
+    final sourcePool = query.isEmpty
+        ? filePaths
+        : (allLibraryFiles.isNotEmpty ? allLibraryFiles : filePaths);
     final orderedFiles = [
       for (final p in stows.pinnedNotes.value)
-        if (filePaths.contains(p)) p,
-      for (final p in filePaths)
+        if (sourcePool.contains(p)) p,
+      for (final p in sourcePool)
         if (!pinnedSet.contains(p)) p,
     ];
     final visibleFiles = query.isEmpty
@@ -172,12 +187,16 @@ class _RecentPageState extends State<RecentPage> {
               ),
               actions: [
                 IconButton(
-                  tooltip: searching ? '关闭搜索' : '搜索笔记',
+                  tooltip: searching ? '关闭搜索' : '全库搜索笔记',
                   icon: Icon(searching ? Icons.search_off : Icons.search),
-                  onPressed: () => setState(() {
-                    searching = !searching;
-                    if (!searching) searchController.clear();
-                  }),
+                  onPressed: () {
+                    final next = !searching;
+                    setState(() {
+                      searching = next;
+                      if (!next) searchController.clear();
+                    });
+                    if (next) _refreshAllLibraryFiles();
+                  },
                 ),
                 if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                   IconButton(
@@ -205,7 +224,7 @@ class _RecentPageState extends State<RecentPage> {
                   decoration: InputDecoration(
                     isDense: true,
                     prefixIcon: const Icon(Icons.search, size: 20),
-                    hintText: '搜索笔记名称或文件夹…',
+                    hintText: '全库搜索笔记名称或文件夹（含所有子目录）…',
                     border: const OutlineInputBorder(),
                     suffixIcon: searchController.text.isEmpty
                         ? null

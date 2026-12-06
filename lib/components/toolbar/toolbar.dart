@@ -49,6 +49,7 @@ class Toolbar extends StatefulWidget {
     required this.paste,
     required this.duplicateSelection,
     required this.deleteSelection,
+    this.scaleSelection,
     required this.exportAsSba,
     required this.exportAsPdf,
     required this.exportAsPng,
@@ -77,6 +78,7 @@ class Toolbar extends StatefulWidget {
 
   final VoidCallback duplicateSelection;
   final VoidCallback deleteSelection;
+  final ValueChanged<double>? scaleSelection;
 
   final Future Function(BuildContext)? exportAsSba;
   final Future Function(BuildContext)? exportAsPdf;
@@ -243,6 +245,8 @@ class _ToolbarState extends State<Toolbar> {
               .select => SelectionBar(
                 duplicateSelection: widget.duplicateSelection,
                 deleteSelection: widget.deleteSelection,
+                scaleSelection: widget.scaleSelection,
+                setColor: widget.setColor,
               ),
             },
           );

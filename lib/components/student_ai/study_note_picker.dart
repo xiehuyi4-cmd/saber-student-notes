@@ -12,6 +12,7 @@ import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
+import 'package:saber/data/student_ai/study_exam_pdf.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -346,6 +347,65 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
     );
   }
 
+  Future<void> _exportFilteredReviewPdf(List<StudyReviewItem> items) async {
+    if (items.isEmpty) return;
+    final includeSolutions = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('导出错题试卷 PDF'),
+        content: Text('将把当前筛选的 ${items.length} 道错题排版为可打印 A4 PDF，请选择模式：'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('含解析复盘卷'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('纯题练习卷（留答题空行）'),
+          ),
+        ],
+      ),
+    );
+    if (includeSolutions == null || !mounted) return;
+    setState(() {
+      opening = true;
+      error = null;
+    });
+    try {
+      final titleParts = <String>[
+        if (subjectFilter != null) subjectFilter!,
+        '错题集',
+        if (masteryFilter != null) '（${masteryFilter!.label}）',
+      ];
+      final title = titleParts.join();
+      final pdfBytes = await StudyExamPdf.generatePdf(
+        items: items,
+        title: title,
+        includeSolutions: includeSolutions,
+      );
+      if (!mounted) return;
+      final now = DateTime.now();
+      String pad(int n) => n.toString().padLeft(2, '0');
+      final modeSuffix = includeSolutions ? '含解析' : '纯题卷';
+      final fileName =
+          '$title-$modeSuffix-${now.year}${pad(now.month)}${pad(now.day)}.pdf';
+      await FileManager.exportFile(
+        fileName,
+        pdfBytes,
+        isImage: false,
+        context: context,
+      );
+    } catch (e) {
+      if (mounted) setState(() => error = '导出错题 PDF 失败：$e');
+    } finally {
+      if (mounted) setState(() => opening = false);
+    }
+  }
+
   Widget _buildReviewTab(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return FutureBuilder<List<StudyReviewItem>>(
@@ -373,6 +433,7 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
             Wrap(
               spacing: 6,
               runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 ChoiceChip(
                   visualDensity: VisualDensity.compact,
@@ -388,6 +449,14 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
                     ),
                     selected: masteryFilter == m,
                     onSelected: (_) => setState(() => masteryFilter = m),
+                  ),
+                if (filtered.isNotEmpty)
+                  FilledButton.tonalIcon(
+                    onPressed: opening
+                        ? null
+                        : () => _exportFilteredReviewPdf(filtered),
+                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                    label: const Text('导出试卷 PDF'),
                   ),
               ],
             ),

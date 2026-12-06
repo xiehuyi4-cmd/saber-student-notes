@@ -70,6 +70,22 @@ class Stroke {
     _highQualityPath = _highQualityPath?.shift(offset);
   }
 
+  /// Proportionally scales this stroke around [origin] by [factor].
+  void scale(Offset origin, double factor) {
+    if (factor == 1 || factor <= 0) return;
+
+    for (var i = 0; i < points.length; i++) {
+      final pt = points[i];
+      points[i] = PointVector(
+        origin.dx + (pt.x - origin.dx) * factor,
+        origin.dy + (pt.y - origin.dy) * factor,
+        pt.pressure,
+      );
+    }
+    options.size = (options.size * factor).clamp(0.5, 200.0);
+    markPolygonNeedsUpdating();
+  }
+
   void markPolygonNeedsUpdating() {
     _lowQualityPolygon = null;
     _highQualityPolygon = null;

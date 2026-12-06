@@ -129,6 +129,14 @@ class CircleStroke extends Stroke {
   }
 
   @override
+  void scale(Offset origin, double factor) {
+    if (factor == 1 || factor <= 0) return;
+    center = origin + (center - origin) * factor;
+    radius *= factor;
+    super.scale(origin, factor);
+  }
+
+  @override
   @Deprecated('We already know the shape is a circle.')
   RecognizedUnistroke detectShape() {
     return RecognizedUnistroke(

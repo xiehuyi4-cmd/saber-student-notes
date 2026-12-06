@@ -285,3 +285,21 @@ class const HistoricBackgroundPatternChange({
   HistoricBackgroundPatternChange reverse() =>
       .new(pageIndex: pageIndex, change: change.reverse());
 }
+
+/// Selected strokes or images were proportionally scaled around [origin].
+class const HistoricScale({
+  required final int pageIndex,
+  required final List<Stroke> strokes,
+  required final List<EditorImage> images,
+  required final Offset origin,
+  required final double factor,
+}) extends Historic {
+  @override
+  HistoricScale reverse() => .new(
+    pageIndex: pageIndex,
+    strokes: strokes,
+    images: images,
+    origin: origin,
+    factor: 1 / factor,
+  );
+}

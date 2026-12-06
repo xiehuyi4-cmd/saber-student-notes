@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as im;
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -114,11 +115,13 @@ abstract class StudentBatchImport {
 
   /// Headlessly converts a PDF file into a saved `.sbn2` note + `.sbn2.0` PDF
   /// asset without pushing an Editor route, releasing PDFium handles immediately.
+  /// Also renders page 1 into a `.sbn2.p` cover thumbnail when available.
   static Future<String?> importPdfAsNote({
     required String pdfPath,
     required String parentDir,
     required String displayName,
     Future<List<Size>> Function(String path)? loadPdfPageSizes,
+    Future<Uint8List?> Function(String path)? renderCoverThumbnail,
   }) async {
     if (loadPdfPageSizes == null && !Editor.canRasterPdf) return null;
 
@@ -134,13 +137,46 @@ abstract class StudentBatchImport {
     final core = await EditorCoreInfo.loadFromFilePath(sbnFilePath);
     try {
       final List<Size> pageSizes;
+      Uint8List? coverPng;
       if (loadPdfPageSizes != null) {
         pageSizes = await loadPdfPageSizes(pdfPath);
+        if (renderCoverThumbnail != null) {
+          coverPng = await renderCoverThumbnail(pdfPath);
+        }
       } else {
         final pdfDoc = await core.assetCache.pdfDocumentCache.load(pdfPath);
         pageSizes = [
           for (final page in pdfDoc.pages) Size(page.width, page.height),
         ];
+        if (pdfDoc.pages.isNotEmpty) {
+          try {
+            final firstPage = pdfDoc.pages.first;
+            final aspect = firstPage.height / firstPage.width;
+            const thumbWidth = 360;
+            final thumbHeight = (thumbWidth * aspect).round().clamp(120, 520);
+            final rendered = await firstPage.render(
+              width: thumbWidth,
+              height: thumbHeight,
+            );
+            if (rendered != null) {
+              try {
+                final decoded = im.Image.fromBytes(
+                  width: rendered.width,
+                  height: rendered.height,
+                  bytes: rendered.pixels.buffer,
+                  bytesOffset: rendered.pixels.offsetInBytes,
+                  numChannels: 4,
+                  order: im.ChannelOrder.bgra,
+                );
+                coverPng = Uint8List.fromList(im.encodePng(decoded));
+              } finally {
+                rendered.dispose();
+              }
+            }
+          } catch (e) {
+            log.fine('Cover thumbnail skipped for $displayName: $e');
+          }
+        }
       }
       if (pageSizes.isEmpty) return null;
 
@@ -181,6 +217,8 @@ abstract class StudentBatchImport {
       final (bson, assets) = core.saveToBinary(currentPageIndex: 0);
       await Future.wait([
         FileManager.writeFile(fullPath, bson, awaitWrite: true),
+        if (coverPng != null && coverPng.isNotEmpty)
+          FileManager.writeFile('$fullPath.p', coverPng, awaitWrite: true),
         for (var i = 0; i < assets.length; i++)
           assets.getBytes(i).then(
             (bytes) => FileManager.writeFile(
@@ -202,6 +240,7 @@ abstract class StudentBatchImport {
     String? parentDir,
     void Function(int current, int total, String fileName)? onProgress,
     Future<List<Size>> Function(String path)? loadPdfPageSizes,
+    Future<Uint8List?> Function(String path)? renderCoverThumbnail,
   }) async {
     final normalizedParent = normalizeParentDir(parentDir);
     final imported = <String>[];
@@ -245,6 +284,7 @@ abstract class StudentBatchImport {
             parentDir: normalizedParent,
             displayName: item.name,
             loadPdfPageSizes: loadPdfPageSizes,
+            renderCoverThumbnail: renderCoverThumbnail,
           );
         }
         if (importedPath != null) {

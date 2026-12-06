@@ -24,6 +24,7 @@ import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
+import 'package:saber/components/editor/student_scratchpad.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/student_ai/study_region_dialog.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
@@ -46,6 +47,7 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
 import 'package:saber/data/student_batch_import.dart';
+import 'package:saber/data/student_scratchpad_store.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -487,9 +489,20 @@ class EditorState extends State<Editor> {
 
       case (final HistoricBackgroundPatternChange historic):
         coreInfo.backgroundPattern = historic.change.previous;
+
+      case (final HistoricScale historic):
+        _applyScaleToSelection(
+          strokes: historic.strokes,
+          images: historic.images,
+          origin: historic.origin,
+          factor: 1 / historic.factor,
+          updateSelectPath: true,
+        );
     }
 
-    if (historic is! HistoricMove) {
+    if (historic is! HistoricMove &&
+        historic is! HistoricScale &&
+        historic is! HistoricColorChange) {
       Select.currentSelect.unselect();
     }
 
@@ -1223,6 +1236,475 @@ class EditorState extends State<Editor> {
     }
   }
 
+  var _scratchpadOpen = false;
+  var _scratchpadMinimized = false;
+  ScratchpadDockMode? _scratchpadDockOverride;
+  var _scratchpadSplitRatio = 0.42;
+  var _scratchpadOpacity = 0.90;
+  Offset? _scratchpadFloatOffset;
+  var _scratchpadFloatSize = const Size(420, 320);
+
+  void _toggleScratchpad() {
+    setState(() {
+      if (_scratchpadOpen && _scratchpadMinimized) {
+        _scratchpadMinimized = false;
+      } else {
+        _scratchpadOpen = !_scratchpadOpen;
+        _scratchpadMinimized = false;
+      }
+    });
+  }
+
+  ScratchpadDockMode _resolveScratchpadDockMode(BoxConstraints constraints) {
+    final override = _scratchpadDockOverride;
+    if (override != null) return override;
+    switch (stows.scratchpadLayout.value) {
+      case 'side':
+        return .side;
+      case 'bottom':
+        return .bottom;
+      case 'floating':
+        return .floating;
+      default:
+        return constraints.maxWidth >= 760 ? .side : .bottom;
+    }
+  }
+
+  void _setScratchpadDockMode(ScratchpadDockMode mode) {
+    setState(() {
+      _scratchpadDockOverride = mode;
+      _scratchpadMinimized = false;
+    });
+    stows.scratchpadLayout.value = mode.name;
+  }
+
+  Future<void> _insertScratchpadPng(Uint8List pngBytes) async {
+    if (coreInfo.readOnly) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前笔记为只读模式，无法贴入草稿')),
+        );
+      }
+      return;
+    }
+    final targetPage = currentPageIndex;
+    createPage(targetPage);
+    final image = PngEditorImage(
+      id: coreInfo.nextImageId++,
+      extension: '.png',
+      imageProvider: MemoryImage(pngBytes),
+      pageIndex: targetPage,
+      pageSize: coreInfo.pages[targetPage].size,
+      onMoveImage: onMoveImage,
+      onDeleteImage: onDeleteImage,
+      onMiscChange: autosaveAfterDelay,
+      onLoad: () => setState(() {}),
+      assetCache: coreInfo.assetCache,
+    );
+    setState(() {
+      currentTool = Select.currentSelect;
+      coreInfo.pages[targetPage].images.add(image);
+      history.recordChange(HistoricAdd(strokes: const [], images: [image]));
+    });
+    autosaveAfterDelay();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('已将草稿贴入当前页，可拖动调整位置'),
+        ),
+      );
+    }
+  }
+
+  Widget _wrapBodyWithScratchpad(Widget mainBody) {
+    if (!_scratchpadOpen) return mainBody;
+
+    final colorScheme = ColorScheme.of(context);
+    if (_scratchpadMinimized) {
+      return Stack(
+        children: [
+          mainBody,
+          Positioned(
+            right: 14,
+            bottom: 76,
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('scratchpad-restore-pill'),
+              onPressed: () => setState(() => _scratchpadMinimized = false),
+              icon: const Icon(Icons.draw_outlined, size: 18),
+              label: const Text('草稿纸'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final mode = _resolveScratchpadDockMode(constraints);
+        final maxW = constraints.maxWidth;
+        final maxH = constraints.maxHeight;
+
+        Widget buildPanel({GestureDragUpdateCallback? onHeaderPanUpdate}) {
+          return StudentScratchpadPanel(
+            dockMode: mode,
+            onDockModeChanged: _setScratchpadDockMode,
+            onMinimize: () => setState(() => _scratchpadMinimized = true),
+            onClose: () => setState(() {
+              _scratchpadOpen = false;
+              _scratchpadMinimized = false;
+            }),
+            opacity: _scratchpadOpacity,
+            onOpacityChanged: (v) => setState(() => _scratchpadOpacity = v),
+            onHeaderPanUpdate: onHeaderPanUpdate,
+            onInsertPngToNote: coreInfo.readOnly ? null : _insertScratchpadPng,
+          );
+        }
+
+        if (mode == .side) {
+          final sideWidth = (maxW * _scratchpadSplitRatio)
+              .clamp(240.0, (maxW * 0.65).clamp(240.0, maxW));
+          return Row(
+            children: [
+              Expanded(child: mainBody),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragUpdate: (details) {
+                  if (maxW <= 0) return;
+                  setState(() {
+                    _scratchpadSplitRatio =
+                        (_scratchpadSplitRatio - details.delta.dx / maxW)
+                            .clamp(0.24, 0.62);
+                  });
+                },
+                child: Container(
+                  width: 12,
+                  color: colorScheme.surfaceContainerHighest,
+                  alignment: .center,
+                  child: Container(
+                    width: 4,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(width: sideWidth, child: buildPanel()),
+            ],
+          );
+        }
+
+        if (mode == .bottom) {
+          final bottomHeight = (maxH * _scratchpadSplitRatio)
+              .clamp(200.0, (maxH * 0.65).clamp(200.0, maxH));
+          return Column(
+            children: [
+              Expanded(child: mainBody),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragUpdate: (details) {
+                  if (maxH <= 0) return;
+                  setState(() {
+                    _scratchpadSplitRatio =
+                        (_scratchpadSplitRatio - details.delta.dy / maxH)
+                            .clamp(0.24, 0.62);
+                  });
+                },
+                child: Container(
+                  height: 12,
+                  color: colorScheme.surfaceContainerHighest,
+                  alignment: .center,
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: bottomHeight, child: buildPanel()),
+            ],
+          );
+        }
+
+        // Floating translucent mode: freely draggable & resizable without
+        // blocking touches outside the floating card.
+        final floatW = _scratchpadFloatSize.width
+            .clamp(280.0, (maxW - 24).clamp(280.0, maxW));
+        final floatH = _scratchpadFloatSize.height
+            .clamp(220.0, (maxH - 24).clamp(220.0, maxH));
+        final defaultOffset = Offset(
+          (maxW - floatW - 16).clamp(8.0, maxW),
+          (maxH - floatH - 72).clamp(8.0, maxH),
+        );
+        final currentOffset = _scratchpadFloatOffset ?? defaultOffset;
+        final clampedLeft = currentOffset.dx
+            .clamp(4.0, (maxW - floatW - 4).clamp(4.0, maxW));
+        final clampedTop = currentOffset.dy
+            .clamp(4.0, (maxH - floatH - 4).clamp(4.0, maxH));
+
+        return Stack(
+          children: [
+            mainBody,
+            Positioned(
+              left: clampedLeft,
+              top: clampedTop,
+              width: floatW,
+              height: floatH,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: buildPanel(
+                      onHeaderPanUpdate: (details) {
+                        setState(() {
+                          _scratchpadFloatOffset = Offset(
+                            clampedLeft + details.delta.dx,
+                            clampedTop + details.delta.dy,
+                          );
+                        });
+                      },
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanUpdate: (details) {
+                        setState(() {
+                          _scratchpadFloatSize = Size(
+                            (floatW + details.delta.dx).clamp(280.0, maxW - 16),
+                            (floatH + details.delta.dy).clamp(220.0, maxH - 16),
+                          );
+                        });
+                      },
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        alignment: .bottomRight,
+                        padding: const .all(3),
+                        child: Icon(
+                          Icons.south_east,
+                          size: 14,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _applyScaleToSelection({
+    required List<Stroke> strokes,
+    required List<EditorImage> images,
+    required Offset origin,
+    required double factor,
+    required bool updateSelectPath,
+  }) {
+    if (factor == 1 || factor <= 0) return;
+    for (final stroke in strokes) {
+      stroke.scale(origin, factor);
+    }
+    for (final image in images) {
+      final r = image.dstRect;
+      image.dstRect = .fromLTRB(
+        origin.dx + (r.left - origin.dx) * factor,
+        origin.dy + (r.top - origin.dy) * factor,
+        origin.dx + (r.right - origin.dx) * factor,
+        origin.dy + (r.bottom - origin.dy) * factor,
+      );
+    }
+    if (updateSelectPath && currentTool is Select) {
+      final select = currentTool as Select;
+      if (select.doneSelecting) {
+        final m = Matrix4.translationValues(origin.dx, origin.dy, 0)
+          ..multiply(Matrix4.diagonal3Values(factor, factor, 1))
+          ..multiply(Matrix4.translationValues(-origin.dx, -origin.dy, 0));
+        select.selectResult.path = select.selectResult.path.transform(
+          m.storage,
+        );
+      }
+    }
+  }
+
+  void _scaleSelection(double factor) {
+    if (currentTool is! Select) return;
+    final select = currentTool as Select;
+    if (!select.doneSelecting || select.selectResult.isEmpty) return;
+
+    final strokes = select.selectResult.strokes.toList();
+    final images = select.selectResult.images.toList();
+    final origin = select.selectResult.path.getBounds().center;
+
+    setState(() {
+      _applyScaleToSelection(
+        strokes: strokes,
+        images: images,
+        origin: origin,
+        factor: factor,
+        updateSelectPath: true,
+      );
+      history.recordChange(
+        HistoricScale(
+          pageIndex: select.selectResult.pageIndex,
+          strokes: strokes,
+          images: images,
+          origin: origin,
+          factor: factor,
+        ),
+      );
+      autosaveAfterDelay();
+    });
+  }
+
+  Future<void> _openQuickNoteSwitcher() async {
+    final recent = await FileManager.getRecentlyAccessed();
+    final pinned = stows.pinnedNotes.value;
+    final current = coreInfo.filePath;
+    final ordered = <String>[];
+    for (final item in pinned) {
+      if (item != current &&
+          !ordered.contains(item) &&
+          (FileManager.doesFileExist(item + Editor.extension) ||
+              FileManager.doesFileExist(item + Editor.extensionOldJson))) {
+        ordered.add(item);
+      }
+    }
+    for (final item in recent) {
+      if (item != current && !ordered.contains(item)) {
+        ordered.add(item);
+      }
+    }
+    if (!mounted) return;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        var filter = '';
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            final visible = filter.isEmpty
+                ? ordered
+                : ordered
+                      .where((p) => p.toLowerCase().contains(filter))
+                      .toList();
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.65,
+                ),
+                child: Column(
+                  mainAxisSize: .min,
+                  children: [
+                    Padding(
+                      padding: const .fromLTRB(16, 0, 16, 8),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.swap_horiz, size: 20),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              '快速切换笔记（自动静默保存当前页）',
+                              style: TextStyle(
+                                fontWeight: .w600,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '共 ${ordered.length} 篇',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (ordered.length > 6)
+                      Padding(
+                        padding: const .fromLTRB(16, 0, 16, 8),
+                        child: TextField(
+                          onChanged: (v) => setSheetState(
+                            () => filter = v.trim().toLowerCase(),
+                          ),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            prefixIcon: Icon(Icons.search, size: 18),
+                            hintText: '筛选笔记名称…',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    if (visible.isEmpty)
+                      const Padding(
+                        padding: .all(28),
+                        child: Text('暂无其他可切换的最近笔记'),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: visible.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (_, index) {
+                            final path = visible[index];
+                            final name = path.substring(
+                              path.lastIndexOf('/') + 1,
+                            );
+                            final folder = path.substring(
+                              0,
+                              path.lastIndexOf('/') + 1,
+                            );
+                            final isPinned = pinned.contains(path);
+                            return ListTile(
+                              dense: true,
+                              leading: Icon(
+                                isPinned
+                                    ? Icons.push_pin
+                                    : Icons.description_outlined,
+                                size: 18,
+                              ),
+                              title: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: .ellipsis,
+                              ),
+                              subtitle: folder == '/'
+                                  ? null
+                                  : Text(
+                                      folder,
+                                      maxLines: 1,
+                                      overflow: .ellipsis,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                              onTap: () => Navigator.pop(sheetCtx, path),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (chosen == null || !mounted) return;
+    await saveToFile();
+    if (!mounted) return;
+    GoRouter.of(context).pushReplacement(RoutePaths.editFilePath(chosen));
+  }
+
   late final _filenameFormKey = GlobalKey<FormState>();
   late final filenameTextEditingController = TextEditingController();
   Timer? _renameTimer;
@@ -1842,6 +2324,7 @@ class EditorState extends State<Editor> {
               autosaveAfterDelay();
             });
           },
+          scaleSelection: _scaleSelection,
           setColor: (color) {
             setState(() {
               updateColorBar(color);
@@ -1857,6 +2340,7 @@ class EditorState extends State<Editor> {
                 final select = currentTool as Select;
                 if (select.doneSelecting) {
                   final strokes = select.selectResult.strokes;
+                  if (strokes.isEmpty) return;
 
                   final colorChanges = <Stroke, Change<Color>>{};
                   for (final stroke in strokes) {
@@ -1993,6 +2477,22 @@ class EditorState extends State<Editor> {
                   triggerSave: saveAndExit,
                 ),
                 actions: [
+                  if (widget.customTitle == null)
+                    IconButton(
+                      icon: const Icon(Icons.swap_horiz),
+                      tooltip: '快速切换最近笔记',
+                      onPressed: _openQuickNoteSwitcher,
+                    ),
+                  IconButton(
+                    icon: Icon(
+                      _scratchpadOpen
+                          ? Icons.draw
+                          : Icons.draw_outlined,
+                      color: _scratchpadOpen ? colorScheme.primary : null,
+                    ),
+                    tooltip: _scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸（分屏/浮窗）',
+                    onPressed: _toggleScratchpad,
+                  ),
                   if (!kIsWeb && Platform.isAndroid)
                     IconButton(
                       icon: const Icon(Icons.auto_awesome),
@@ -2025,9 +2525,13 @@ class EditorState extends State<Editor> {
                     onPressed: () {
                       showDialog(
                         context: context,
-                        builder: (context) => AdaptiveAlertDialog(
+                        builder: (dialogContext) => AdaptiveAlertDialog(
                           title: Text(t.editor.pages),
-                          content: pageManager(context),
+                          content: pageManager(
+                            dialogContext,
+                            onNavigateDone: () =>
+                                Navigator.of(dialogContext).pop(),
+                          ),
                           actions: const [],
                         ),
                       );
@@ -2051,7 +2555,7 @@ class EditorState extends State<Editor> {
                   ),
                 ],
               ),
-        body: body,
+        body: _wrapBodyWithScratchpad(body),
         floatingActionButton:
             (DynamicMaterialApp.isFullscreen &&
                 !stows.editorToolbarShowInFullscreen.value)
@@ -2195,10 +2699,14 @@ class EditorState extends State<Editor> {
     );
   }
 
-  Widget pageManager(BuildContext context) {
+  Widget pageManager(
+    BuildContext context, {
+    VoidCallback? onNavigateDone,
+  }) {
     return EditorPageManager(
       coreInfo: coreInfo,
       currentPageIndex: currentPageIndex,
+      onNavigateDone: onNavigateDone,
       redrawAndSave: () => setState(() {
         if (coreInfo.readOnly) return;
         autosaveAfterDelay();

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/home/trash_dialog.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/app_info.dart';
 import 'package:saber/components/settings/nextcloud_profile.dart';
@@ -632,6 +633,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   pref: stows.autoStraightenLines,
                 ),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.advanced),
+                SettingsButton(
+                  title: '回收站（恢复误删笔记）',
+                  subtitle: '查看、还原或清空已删除的笔记',
+                  icon: Icons.delete_outline,
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const TrashDialog(),
+                  ),
+                ),
                 SettingsButton(
                   title: '一键备份全部笔记与错题 (.zip)',
                   subtitle: '导出所有手写笔记、PDF 资源与错题复习记录到本地或云盘',

@@ -6,22 +6,38 @@ import 'package:saber/i18n/strings.g.dart';
 class SelectionBar extends StatelessWidget {
   final VoidCallback duplicateSelection;
   final VoidCallback deleteSelection;
+  final ValueChanged<double>? scaleSelection;
+  final ValueChanged<Color>? setColor;
+
+  static const quickColors = <Color>[
+    Color(0xFF111111),
+    Color(0xFFD32F2F),
+    Color(0xFF1565C0),
+    Color(0xFF2E7D32),
+    Color(0xFF6A1B9A),
+  ];
 
   const new({
     super.key,
     required this.duplicateSelection,
     required this.deleteSelection,
+    this.scaleSelection,
+    this.setColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: .center,
+    final colorScheme = ColorScheme.of(context);
+    return Wrap(
+      alignment: .center,
+      crossAxisAlignment: .center,
+      spacing: 2,
+      runSpacing: 2,
       children: [
         IconButton(
           onPressed: duplicateSelection,
           style: TextButton.styleFrom(
-            foregroundColor: ColorScheme.of(context).secondary,
+            foregroundColor: colorScheme.secondary,
             backgroundColor: Colors.transparent,
             shape: const CircleBorder(),
           ),
@@ -31,10 +47,56 @@ class SelectionBar extends StatelessWidget {
             cupertinoIcon: CupertinoIcons.doc_on_clipboard,
           ),
         ),
+        if (scaleSelection != null) ...[
+          IconButton(
+            onPressed: () => scaleSelection!(0.85),
+            style: TextButton.styleFrom(
+              foregroundColor: colorScheme.secondary,
+              backgroundColor: Colors.transparent,
+              shape: const CircleBorder(),
+            ),
+            tooltip: '缩小选区',
+            icon: const Icon(Icons.zoom_out),
+          ),
+          IconButton(
+            onPressed: () => scaleSelection!(1.15),
+            style: TextButton.styleFrom(
+              foregroundColor: colorScheme.secondary,
+              backgroundColor: Colors.transparent,
+              shape: const CircleBorder(),
+            ),
+            tooltip: '放大选区',
+            icon: const Icon(Icons.zoom_in),
+          ),
+        ],
+        if (setColor != null)
+          for (final color in quickColors)
+            Tooltip(
+              message: '一键改色',
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setColor!(color),
+                child: Padding(
+                  padding: const .all(5),
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: .circle,
+                      border: Border.all(
+                        color: colorScheme.outlineVariant,
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         IconButton(
           onPressed: deleteSelection,
           style: TextButton.styleFrom(
-            foregroundColor: ColorScheme.of(context).secondary,
+            foregroundColor: colorScheme.secondary,
             backgroundColor: Colors.transparent,
             shape: const CircleBorder(),
           ),
