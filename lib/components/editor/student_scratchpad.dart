@@ -210,7 +210,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
 
   void _cyclePattern() {
     setState(() {
-      final values = ScratchpadPaperPattern.values;
+      const values = ScratchpadPaperPattern.values;
       data.pattern = values[(data.pattern.index + 1) % values.length];
     });
     _scheduleSave();

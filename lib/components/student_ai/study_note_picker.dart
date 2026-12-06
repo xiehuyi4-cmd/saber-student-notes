@@ -377,7 +377,7 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
     });
     try {
       final titleParts = <String>[
-        if (subjectFilter != null) subjectFilter!,
+        ?subjectFilter,
         '错题集',
         if (masteryFilter != null) '（${masteryFilter!.label}）',
       ];
