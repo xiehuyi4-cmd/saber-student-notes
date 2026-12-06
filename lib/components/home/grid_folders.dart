@@ -43,11 +43,12 @@ class GridFolders extends StatelessWidget {
     ];
 
     return SliverPadding(
-      padding: const .symmetric(horizontal: 12, vertical: 8),
+      padding: const .symmetric(horizontal: 18, vertical: 8),
       sliver: SliverAlignedGrid.count(
         itemCount: folders.length + extraCards.length,
         crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 8,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
         itemBuilder: (context, index) {
           final cardType = extraCards.getOrNull(index) ?? .realFolder;
           final folderName = cardType == .realFolder
@@ -135,7 +136,7 @@ class _GridFolderState extends State<_GridFolder> {
             : null,
         child: Card(
           child: Padding(
-            padding: const .all(8),
+            padding: const .symmetric(horizontal: 10, vertical: 12),
             child: Column(
               mainAxisSize: .min,
               children: [
@@ -150,19 +151,35 @@ class _GridFolderState extends State<_GridFolder> {
                             .newFolder => t.home.newFolder.newFolder,
                             .realFolder => '',
                           },
-                          child: AdaptiveIcon(
-                            icon: switch (widget.cardType) {
-                              .backFolder => Icons.folder_open,
-                              .newFolder => Icons.create_new_folder,
-                              .realFolder => Icons.folder,
-                            },
-                            cupertinoIcon: switch (widget.cardType) {
-                              .backFolder => CupertinoIcons.folder_open,
-                              .newFolder =>
-                                CupertinoIcons.folder_fill_badge_plus,
-                              .realFolder => CupertinoIcons.folder_fill,
-                            },
-                            size: 50,
+                          child: Container(
+                            width: 52,
+                            height: 52,
+                            alignment: .center,
+                            decoration: BoxDecoration(
+                              color: widget.cardType == .realFolder
+                                  ? colorScheme.primaryContainer.withValues(
+                                      alpha: 0.55,
+                                    )
+                                  : colorScheme.surfaceContainerLow,
+                              borderRadius: const .all(.circular(14)),
+                            ),
+                            child: AdaptiveIcon(
+                              icon: switch (widget.cardType) {
+                                .backFolder => Icons.folder_open_outlined,
+                                .newFolder => Icons.create_new_folder_outlined,
+                                .realFolder => Icons.folder_outlined,
+                              },
+                              cupertinoIcon: switch (widget.cardType) {
+                                .backFolder => CupertinoIcons.folder_open,
+                                .newFolder =>
+                                  CupertinoIcons.folder_fill_badge_plus,
+                                .realFolder => CupertinoIcons.folder_fill,
+                              },
+                              size: 28,
+                              color: widget.cardType == .realFolder
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),

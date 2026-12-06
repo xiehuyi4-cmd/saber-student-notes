@@ -2457,6 +2457,14 @@ class EditorState extends State<Editor> {
             ? null
             : AppBar(
                 toolbarHeight: kToolbarHeight,
+                backgroundColor: colorScheme.surface,
+                bottom: PreferredSize(
+                  preferredSize: const Size.fromHeight(1),
+                  child: Divider(
+                    height: 1,
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.65),
+                  ),
+                ),
                 title: widget.customTitle != null
                     ? Text(widget.customTitle!)
                     : Form(
@@ -2465,6 +2473,14 @@ class EditorState extends State<Editor> {
                         child: TextFormField(
                           decoration: const InputDecoration(
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
+                            isDense: true,
+                          ),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: .w600,
                           ),
                           controller: filenameTextEditingController,
                           onChanged: renameFile,

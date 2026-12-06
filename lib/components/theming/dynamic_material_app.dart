@@ -23,7 +23,7 @@ class DynamicMaterialApp extends StatefulHookWidget {
     super.key,
     required this.title,
     required this.router,
-    this.defaultSwatch = Colors.yellow,
+    this.defaultSwatch = const Color(0xFF335C81),
   });
 
   final String title;

@@ -232,11 +232,16 @@ class _PreviewCardState extends State<PreviewCard> {
               ),
             ),
             Padding(
-              padding: const .all(8),
+              padding: const .fromLTRB(10, 8, 10, 10),
               child: Text(
                 widget.filePath.substring(widget.filePath.lastIndexOf('/') + 1),
                 maxLines: 2,
                 overflow: .ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: .w500,
+                  height: 1.3,
+                ),
               ),
             ),
           ],
@@ -254,8 +259,8 @@ class _PreviewCardState extends State<PreviewCard> {
             side: BorderSide(
               color: expanded
                   ? colorScheme.primary
-                  : colorScheme.onSurface.withValues(alpha: 0.12),
-              width: borderWidth,
+                  : colorScheme.onSurface.withValues(alpha: 0.08),
+              width: expanded ? 1.5 : borderWidth,
             ),
             borderRadius: const .all(.circular(kSaberCardRadius)),
           ),

@@ -11,17 +11,31 @@ abstract class SaberTheme {
     TargetPlatform platform,
   ) {
     colorScheme = _adjustColorScheme(colorScheme, platform);
+    final isDark = colorScheme.brightness == .dark;
+    final scaffoldBg = isDark
+        ? const Color(0xFF13161B)
+        : const Color(0xFFF6F7F9);
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      scaffoldBackgroundColor: scaffoldBg,
       textTheme: _Components.textTheme(platform, colorScheme),
       platform: platform,
       progressIndicatorTheme: _Components.progressIndicatorTheme,
       cardColor: colorScheme.surface,
       cardTheme: _Components.cardTheme(colorScheme),
       cupertinoOverrideTheme: _Components.cupertinoOverrideTheme,
-      appBarTheme: _Components.appBarTheme,
+      appBarTheme: _Components.appBarThemeFor(colorScheme, scaffoldBg),
+      dialogTheme: _Components.dialogTheme(colorScheme),
+      bottomSheetTheme: _Components.bottomSheetTheme(colorScheme),
+      snackBarTheme: _Components.snackBarTheme,
+      inputDecorationTheme: _Components.inputDecorationTheme(colorScheme),
+      dividerTheme: DividerThemeData(
+        color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+        thickness: 1,
+        space: 1,
+      ),
     );
   }
 
@@ -60,25 +74,34 @@ abstract class SaberTheme {
     return createTheme(colorScheme, platform);
   }
 
-  /// Adjusts certain colors in the [ColorScheme].
+  /// Adjusts certain colors in the [ColorScheme] into a calm, airy
+  /// minimalist paper-and-ink palette while preserving the user's accent color.
   static ColorScheme _adjustColorScheme(
     ColorScheme colorScheme,
     TargetPlatform platform,
   ) {
+    final isDark = colorScheme.brightness == .dark;
+    if (isDark) {
+      return colorScheme.copyWith(
+        surface: const Color(0xFF1B1F26),
+        surfaceTint: Colors.transparent,
+        surfaceContainerLowest: const Color(0xFF15181E),
+        surfaceContainerLow: const Color(0xFF1E222B),
+        surfaceContainer: const Color(0xFF171A21),
+        surfaceContainerHigh: const Color(0xFF252A34),
+        surfaceContainerHighest: const Color(0xFF2B313D),
+        outlineVariant: const Color(0xFF313846),
+      );
+    }
     return colorScheme.copyWith(
-      surface: platform.isCupertino
-          ? (colorScheme.brightness == .light
-                ? CupertinoColors.white
-                : CupertinoColors.darkBackgroundGray)
-          : null,
-      // Hack: Mimic Material 3 Expressive color schemes by making
-      // surfaceContainer much closer to surface.
-      // Remove this when Flutter supports M3E natively.
-      surfaceContainer: Color.lerp(
-        colorScheme.surface,
-        colorScheme.surfaceTint,
-        0.02,
-      )!,
+      surface: Colors.white,
+      surfaceTint: Colors.transparent,
+      surfaceContainerLowest: Colors.white,
+      surfaceContainerLow: const Color(0xFFF4F6F9),
+      surfaceContainer: const Color(0xFFEFF2F6),
+      surfaceContainerHigh: const Color(0xFFE9EDF3),
+      surfaceContainerHighest: const Color(0xFFE3E8F0),
+      outlineVariant: const Color(0xFFE2E6EE),
     );
   }
 
@@ -181,6 +204,7 @@ abstract class _Components {
   );
 
   static CardThemeData cardTheme(ColorScheme colorScheme) {
+    final isDark = colorScheme.brightness == .dark;
     return CardThemeData(
       elevation: 0,
       color: colorScheme.surface,
@@ -189,7 +213,7 @@ abstract class _Components {
       shape: RoundedRectangleBorder(
         borderRadius: const .all(.circular(kSaberCardRadius)),
         side: BorderSide(
-          color: colorScheme.onSurface.withValues(alpha: 0.12),
+          color: colorScheme.onSurface.withValues(alpha: isDark ? 0.12 : 0.08),
           width: colorScheme.isHighContrast
               ? kSaberBorderWidthAccessible
               : kSaberBorderWidthInaccessible,
@@ -202,7 +226,74 @@ abstract class _Components {
     applyThemeToAll: true,
   );
 
-  static const appBarTheme = AppBarTheme(centerTitle: false);
+  static const appBarTheme = AppBarTheme(
+    centerTitle: false,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    surfaceTintColor: Colors.transparent,
+  );
+
+  static AppBarTheme appBarThemeFor(
+    ColorScheme colorScheme,
+    Color backgroundColor,
+  ) => AppBarTheme(
+    centerTitle: false,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    surfaceTintColor: Colors.transparent,
+    backgroundColor: backgroundColor,
+    foregroundColor: colorScheme.onSurface,
+    titleTextStyle: TextStyle(
+      color: colorScheme.onSurface,
+      fontSize: 19,
+      fontWeight: .w600,
+      letterSpacing: -0.2,
+    ),
+  );
+
+  static DialogThemeData dialogTheme(ColorScheme colorScheme) =>
+      DialogThemeData(
+        elevation: 0,
+        backgroundColor: colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: .all(.circular(20)),
+        ),
+      );
+
+  static BottomSheetThemeData bottomSheetTheme(ColorScheme colorScheme) =>
+      BottomSheetThemeData(
+        backgroundColor: colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: .vertical(top: .circular(22)),
+        ),
+      );
+
+  static const snackBarTheme = SnackBarThemeData(
+    behavior: .floating,
+    shape: RoundedRectangleBorder(
+      borderRadius: .all(.circular(12)),
+    ),
+  );
+
+  static InputDecorationTheme inputDecorationTheme(ColorScheme colorScheme) =>
+      InputDecorationTheme(
+        filled: true,
+        fillColor: colorScheme.surfaceContainerLow,
+        border: OutlineInputBorder(
+          borderRadius: const .all(.circular(12)),
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: const .all(.circular(12)),
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: const .all(.circular(12)),
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+        ),
+      );
 }
 
 extension SaberThemePlatform on TargetPlatform {

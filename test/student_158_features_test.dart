@@ -9,7 +9,9 @@ import 'package:saber/components/canvas/_circle_stroke.dart';
 import 'package:saber/components/canvas/_rectangle_stroke.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/editor/student_scratchpad.dart';
+import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/toolbar/editor_page_manager.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
@@ -282,10 +284,28 @@ void main() {
     expect(find.text('书签'), findsOneWidget);
 
     await tester.tap(find.text('书签'));
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('将当前第 2 页加入书签'));
     await tester.pump();
     expect(stows.noteBookmarks.value, contains('/书签测试|1'));
     stows.noteBookmarks.value = [];
+  });
+
+  test('SaberTheme uses minimalist light paper and dark graphite surfaces', () {
+    expect(kSaberCardRadius, 14.0);
+    final light = SaberTheme.createThemeFromSeed(
+      const Color(0xFF335C81),
+      Brightness.light,
+      TargetPlatform.android,
+    );
+    final dark = SaberTheme.createThemeFromSeed(
+      const Color(0xFF335C81),
+      Brightness.dark,
+      TargetPlatform.android,
+    );
+    expect(light.scaffoldBackgroundColor, const Color(0xFFF6F7F9));
+    expect(light.colorScheme.surface, Colors.white);
+    expect(dark.scaffoldBackgroundColor, const Color(0xFF13161B));
+    expect(dark.colorScheme.surface, const Color(0xFF1B1F26));
   });
 }

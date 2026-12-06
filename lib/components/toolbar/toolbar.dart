@@ -317,8 +317,25 @@ class _ToolbarState extends State<Toolbar> {
         },
       ),
       Center(
-        child: Padding(
-          padding: const .all(8),
+        child: Container(
+          margin: const .symmetric(horizontal: 10, vertical: 6),
+          padding: const .symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            borderRadius: const .all(.circular(20)),
+            border: Border.all(
+              color: colorScheme.outlineVariant.withValues(alpha: 0.85),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: Theme.brightnessOf(context) == .dark ? 0.22 : 0.05,
+                ),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
           child: Wrap(
             direction: isToolbarVertical ? .vertical : .horizontal,
             alignment: WrapAlignment.center,

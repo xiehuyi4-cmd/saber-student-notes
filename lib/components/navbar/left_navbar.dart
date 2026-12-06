@@ -42,15 +42,17 @@ class const LeftNavbar({
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: backgroundColor,
-          border: theme.platform == .linux
-              ? BoxBorder.fromSTEB(end: BorderSide(color: theme.dividerColor))
-              : null,
+          border: BoxBorder.fromSTEB(
+            end: BorderSide(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.8),
+            ),
+          ),
         ),
         child: Padding(
-          padding: const .symmetric(horizontal: 12),
+          padding: const .symmetric(horizontal: 10),
           child: Column(
             crossAxisAlignment: .start,
-            spacing: 12,
+            spacing: 10,
             children: [
               const SizedBox(height: kToolbarHeight - 2),
               TextButton(
@@ -114,25 +116,33 @@ class const _RouteTile({
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     return Row(
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
             color: selected
-                ? theme.navigationRailTheme.indicatorColor ??
-                      theme.colorScheme.secondaryContainer
+                ? colorScheme.primaryContainer.withValues(alpha: 0.9)
                 : null,
-            borderRadius: const .all(.circular(32)),
+            borderRadius: const .all(.circular(14)),
           ),
           child: InkWell(
             onTap: onTap,
-            borderRadius: const .all(.circular(32)),
+            borderRadius: const .all(.circular(14)),
             child: Padding(
-              padding: const .symmetric(vertical: 6, horizontal: 18),
-              child: Semantics(
-                label: route.destination.label,
-                selected: selected,
-                child: route.destination.icon,
+              padding: const .symmetric(vertical: 8, horizontal: 16),
+              child: IconTheme.merge(
+                data: IconThemeData(
+                  color: selected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                  size: 22,
+                ),
+                child: Semantics(
+                  label: route.destination.label,
+                  selected: selected,
+                  child: route.destination.icon,
+                ),
               ),
             ),
           ),
