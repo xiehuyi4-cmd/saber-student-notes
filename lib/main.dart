@@ -24,6 +24,7 @@ import 'package:saber/data/pdf_font_fallback.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
+import 'package:saber/data/student_batch_import.dart';
 import 'package:saber/data/tools/stroke_properties.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -272,22 +273,43 @@ class const App({super.key}) extends StatefulWidget {
     ],
   );
 
-  static void openFile(SharedFile file) async {
+  static Future<String?> _resolveSharedFilePath(SharedFile file) async {
     var filePath = file.value;
-    if (filePath == null) return;
+    if (filePath == null) return null;
     final isAndroidContentUri =
         Platform.isAndroid && Uri.tryParse(filePath)?.scheme == 'content';
-    if (file.type != SharedMediaType.FILE && !isAndroidContentUri) return;
+    if (file.type != SharedMediaType.FILE && !isAndroidContentUri) return null;
     if (isAndroidContentUri) {
       try {
         filePath = await const MethodChannel('org.saberstudent.notes/import')
             .invokeMethod<String>('copyContentUri', {'uri': filePath});
       } on PlatformException catch (error, stackTrace) {
         log.warning('Unable to read shared file', error, stackTrace);
-        return;
+        return null;
       }
-      if (filePath == null) return;
     }
+    return filePath;
+  }
+
+  static Future<void> openFiles(List<SharedFile> files) async {
+    if (files.isEmpty) return;
+    if (files.length == 1) {
+      openFile(files.single);
+      return;
+    }
+    final items = <BatchImportItem>[];
+    for (final file in files) {
+      final resolved = await _resolveSharedFilePath(file);
+      if (resolved == null) continue;
+      items.add(BatchImportItem(name: p.basename(resolved), path: resolved));
+    }
+    if (items.isEmpty) return;
+    await StudentBatchImport.importFiles(items, parentDir: '/');
+  }
+
+  static void openFile(SharedFile file) async {
+    final filePath = await _resolveSharedFilePath(file);
+    if (filePath == null) return;
 
     var extension = p.extension(filePath).toLowerCase();
     if (extension.isEmpty) {
@@ -336,17 +358,13 @@ class _AppState extends State<App> {
       FlutterSharingIntent.instance.getInitialSharing().then((
         List<SharedFile> files,
       ) {
-        for (final file in files) {
-          App.openFile(file);
-        }
+        App.openFiles(files);
       });
 
       // for files opened while the app is open
       final stream = FlutterSharingIntent.instance.getMediaStream();
       _intentDataStreamSubscription = stream.listen((List<SharedFile> files) {
-        for (final file in files) {
-          App.openFile(file);
-        }
+        App.openFiles(files);
       });
     }
   }

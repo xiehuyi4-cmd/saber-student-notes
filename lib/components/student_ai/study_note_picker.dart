@@ -179,33 +179,51 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
       error = null;
     });
     try {
-      final picked = await FilePicker.pickFile(
+      final pickedFiles = await FilePicker.pickFiles(
         type: FileType.image,
       );
-      if (picked == null || !mounted) return;
-      final bytes = await picked.readAsBytes();
-      if (bytes.isEmpty) {
+      if (pickedFiles.isEmpty || !mounted) return;
+      final images = <Uint8List>[];
+      for (final file in pickedFiles) {
+        final data = await file.readAsBytes();
+        if (data.isNotEmpty) images.add(data);
+      }
+      if (images.isEmpty) {
         throw StateError('无法读取所选图片文件');
       }
       if (!mounted) return;
-      final selection = await showDialog<StudyRegionSelection>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => StudyRegionDialog(png: bytes),
-      );
-      if (!mounted || selection == null) return;
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => StudentAiDialog(
-          sourceImage: selection.bytes,
-          sourceReference: '外部图片 · ${picked.name}',
-          captureDateRange: (r) => captureStudyNotesInDateRange(r, context),
-          sourceNotice: selection.wholePage
-              ? '已载入整张图片；可直接离线收入错题集，或调用自配 AI 接口解析。'
-              : '已框选图片区域；可直接离线收入错题集，或调用自配 AI 接口解析。',
-        ),
-      );
+      if (images.length == 1) {
+        final selection = await showDialog<StudyRegionSelection>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => StudyRegionDialog(png: images.first),
+        );
+        if (!mounted || selection == null) return;
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => StudentAiDialog(
+            sourceImage: selection.bytes,
+            sourceReference: '外部图片 · ${pickedFiles.first.name}',
+            captureDateRange: (r) => captureStudyNotesInDateRange(r, context),
+            sourceNotice: selection.wholePage
+                ? '已载入整张图片；可直接离线收入错题集，或调用自配 AI 接口解析。'
+                : '已框选图片区域；可直接离线收入错题集，或调用自配 AI 接口解析。',
+          ),
+        );
+      } else {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => StudentAiDialog(
+            sourceImage: images.first,
+            extraImages: images.skip(1).toList(),
+            sourceReference: '外部图片 · 共 ${images.length} 张',
+            captureDateRange: (r) => captureStudyNotesInDateRange(r, context),
+            sourceNotice: '已载入 ${images.length} 张图片；可直接离线收入错题集，或调用自配 AI 接口解析。',
+          ),
+        );
+      }
       if (mounted) _reloadReviewItems();
     } catch (e) {
       if (mounted) setState(() => error = '读取图片失败：$e');

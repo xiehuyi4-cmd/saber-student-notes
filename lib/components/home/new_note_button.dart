@@ -2,10 +2,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:saber/components/navbar/bottom_navbar.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/student_batch_import.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -79,46 +81,115 @@ class _NewNoteButtonState extends State<NewNoteButton> {
           child: const Icon(Icons.note_add),
           label: t.home.create.importNote,
           onTap: () async {
-            final file = await FilePicker.pickFile(type: FileType.any);
-            if (file == null) return;
+            final files = await FilePicker.pickFiles(type: FileType.any);
+            if (files.isEmpty) return;
 
-            final filePath = file.path;
-            final fileName = file.name;
-            if (filePath == null) return;
+            final parentDir = StudentBatchImport.normalizeParentDir(widget.path);
 
-            if (filePath.toLowerCase().endsWith('.sbn') ||
-                filePath.toLowerCase().endsWith('.sbn2') ||
-                filePath.toLowerCase().endsWith('.sba')) {
-              final path = await FileManager.importFile(
-                filePath,
-                '${widget.path ?? ''}/',
+            if (files.length == 1) {
+              final file = files.single;
+              final ext = StudentBatchImport.extensionOf(
+                name: file.name,
+                path: file.path,
               );
-              if (path == null) return;
-              if (!context.mounted) return;
-
-              context.push(RoutePaths.editFilePath(path));
-            } else if (filePath.toLowerCase().endsWith('.pdf')) {
-              if (!Editor.canRasterPdf) return;
-              if (!mounted) return;
-
-              final fileNameWithoutExtension = fileName.substring(
-                0,
-                fileName.length - '.pdf'.length,
+              final resolved = await StudentBatchImport.resolveLocalPath(
+                BatchImportItem(
+                  name: file.name,
+                  path: file.path,
+                  readBytes: file.readAsBytes,
+                ),
               );
-              final sbnFilePath =
-                  await FileManager.suffixFilePathToMakeItUnique(
-                    '${widget.path ?? ''}/$fileNameWithoutExtension',
-                  );
-              if (!context.mounted) return;
+              if (resolved == null || !context.mounted) return;
+              final filePath = resolved.path;
 
-              context.push(RoutePaths.editImportPdf(sbnFilePath, filePath));
-            } else {
-              if (context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(t.home.invalidFormat)));
+              if (StudentBatchImport.isSaberNoteExtension(ext)) {
+                final path = await FileManager.importFile(
+                  filePath,
+                  parentDir,
+                  extension: ext,
+                );
+                if (path == null || !context.mounted) return;
+                context.push(RoutePaths.editFilePath(path));
+              } else if (ext == '.pdf') {
+                if (!Editor.canRasterPdf || !mounted) return;
+                final safeBase = StudentBatchImport.sanitizeBaseName(
+                  p.basenameWithoutExtension(file.name),
+                );
+                final sbnFilePath =
+                    await FileManager.suffixFilePathToMakeItUnique(
+                      '$parentDir$safeBase',
+                    );
+                if (!context.mounted) return;
+                context.push(RoutePaths.editImportPdf(sbnFilePath, filePath));
+              } else {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(t.home.invalidFormat)));
+                }
               }
-              throw 'Invalid file type';
+              return;
+            }
+
+            if (!context.mounted) return;
+            final progress = ValueNotifier<String>(
+              '正在准备导入 ${files.length} 个文件…',
+            );
+            var dialogOpen = true;
+            showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => PopScope(
+                canPop: false,
+                child: AlertDialog(
+                  title: const Text('批量导入文件'),
+                  content: Row(
+                    children: [
+                      const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: ValueListenableBuilder<String>(
+                          valueListenable: progress,
+                          builder: (_, label, _) => Text(label),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ).whenComplete(() => dialogOpen = false);
+
+            late final BatchImportResult result;
+            try {
+              result = await StudentBatchImport.importFiles(
+                [
+                  for (final file in files)
+                    BatchImportItem(
+                      name: file.name,
+                      path: file.path,
+                      readBytes: file.readAsBytes,
+                    ),
+                ],
+                parentDir: parentDir,
+                onProgress: (current, total, fileName) {
+                  progress.value = '正在导入（$current / $total）：$fileName';
+                },
+              );
+            } finally {
+              if (dialogOpen && context.mounted) {
+                Navigator.of(context, rootNavigator: true).pop();
+              }
+              progress.dispose();
+            }
+
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(result.summaryMessage())),
+              );
             }
           },
         ),

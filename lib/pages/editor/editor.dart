@@ -45,6 +45,7 @@ import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
+import 'package:saber/data/student_batch_import.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -1434,19 +1435,32 @@ class EditorState extends State<Editor> {
     ]).then((list) => list.nonNulls.toList());
   }
 
-  /// Prompts the user to pick a PDF to import.
-  /// Returns whether a PDF was picked.
+  /// Prompts the user to pick one or more PDFs to import.
+  /// Returns whether at least one PDF was imported.
   Future<bool> importPdf() async {
     if (coreInfo.readOnly) return false;
     if (!Editor.canRasterPdf) return false;
 
-    final file = await FilePicker.pickFile(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
     );
-    if (file == null) return false;
+    if (files.isEmpty) return false;
 
-    return importPdfFromFilePath(file.path!);
+    var importedAny = false;
+    for (final file in files) {
+      final resolved = await StudentBatchImport.resolveLocalPath(
+        BatchImportItem(
+          name: file.name,
+          path: file.path,
+          readBytes: file.readAsBytes,
+        ),
+      );
+      if (resolved == null) continue;
+      final ok = await importPdfFromFilePath(resolved.path);
+      if (ok) importedAny = true;
+    }
+    return importedAny;
   }
 
   Future<bool> importPdfFromFilePath(String path) async {

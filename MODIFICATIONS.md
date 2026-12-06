@@ -26,7 +26,8 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
    - Added 4 customizable one-tap quick pen preset slots in the editor toolbar (`lib/data/tools/quick_pen_presets.dart`, `lib/components/toolbar/toolbar.dart`).
    - Added touch-only two-finger tap undo and three-finger tap redo in the canvas (`lib/components/canvas/canvas_gesture_detector.dart`).
    - Eliminated blocking save SnackBar and double-back-press when leaving the Editor or Whiteboard (`lib/pages/editor/editor.dart`, `lib/pages/home/whiteboard.dart`, `lib/components/toolbar/save_indicator.dart`).
-5. **Home Search, Pinning, Mistake Review, Local ZIP Backup & Self-Update**:
+5. **Home Search, Pinning, Batch Multi-File Import, Mistake Review, Local ZIP Backup & Self-Update**:
+   - Enabled multi-file selection and headless batch import (`.pdf`, `.sbn`, `.sbn2`, `.sba`) across Home/Browse import, Editor PDF import, mistake image clipper, and Android `ACTION_SEND_MULTIPLE` sharing (`lib/data/student_batch_import.dart`, `lib/components/home/new_note_button.dart`, `lib/pages/editor/editor.dart`, `lib/main.dart`, `android/app/src/main/AndroidManifest.xml`).
    - Added toggleable search bar and note pinning on Recent Notes and Browse pages (`lib/pages/home/recent_notes.dart`, `lib/pages/home/browse.dart`, `lib/components/home/preview_card.dart`).
    - Added full-screen dark studio cropper, spoiler-masked mistake review cards with one-tap jump to Editor, and external image/photo mistake clipping (`lib/components/student_ai/`).
    - Added one-tap full local ZIP backup and path-safe restore for notes and mistake review data (`lib/data/student_backup.dart`, `lib/pages/home/settings.dart`).

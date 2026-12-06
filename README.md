@@ -4,7 +4,7 @@
 
 ## 主要功能
 
-- **微信分享 PDF 与中文完整显示**：修复 Android `content://` 分享导入流程，接入系统 CJK 字体回退与 `PdfDocumentMissingFontsEvent` 子集前缀字体（如 `AAAAAA+SimSun`）动态映射。
+- **多文件批量导入与中文 PDF 完整显示**：首页/浏览页「导入笔记」、编辑器「导入 PDF」、错题图片导入及 Android 系统分享（`ACTION_SEND_MULTIPLE`）均支持一次多选多个文件批量导入；修复 Android `content://` 分享导入流程，接入系统 CJK 字体回退与 `PdfDocumentMissingFontsEvent` 子集前缀字体（如 `AAAAAA+SimSun`）动态映射。
 - **手写与橡皮擦优化**：
   - 支持**双指轻点撤销 / 三指轻点重做**与工具栏 **4 组自定义常用笔刷快捷槽**（黑笔/红批/蓝笔/荧光，点击秒切、长按保存当前笔刷）；
   - 笔刷栏新增**笔迹手感调节**（防抖流线 / 平滑度 / 压感粗细变化滑块 + 4 组预设 + 实时笔迹预览）；
@@ -24,7 +24,7 @@
 
 ## 下载与安装
 
-- 在本仓库 [Releases](../../releases) 页面下载最新正式签名 APK（`Saber-1.38.0-1530000-arm64-release.apk`）。
+- 在本仓库 [Releases](../../releases) 页面下载最新正式签名 APK（`Saber-1.38.0-1570000-arm64-release.apk`）。
 - 独立包名 `org.saberstudent.notes`，可与官方版 Saber 共存，互不覆盖。
 - 若从早期测试签名包升级，请先在旧版导出备份笔记，卸载后再安装正式签名版。
 
