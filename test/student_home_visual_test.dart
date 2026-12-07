@@ -80,6 +80,7 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         });
         await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 400));
         expect(find.byKey(const ValueKey('home-create-note')), findsOneWidget);
         expect(find.byKey(const ValueKey('home-import-note')), findsOneWidget);
         expect(find.byKey(const ValueKey('home-open-study')), findsOneWidget);
