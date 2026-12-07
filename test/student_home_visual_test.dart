@@ -59,10 +59,13 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         stows.recentFiles.value = [];
         final key = GlobalKey();
+        final theme = SaberTheme.createThemeFromSeed(
+          const Color(0xFF2563EB), brightness, TargetPlatform.android,
+        );
         await tester.runAsync(() async {
           await tester.pumpWidget(TranslationProvider(
             child: MaterialApp(
-              theme: SaberTheme.createThemeFromSeed(const Color(0xFF2563EB), brightness, TargetPlatform.android).copyWith(fontFamily: 'HomeCjk'),
+              theme: theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'HomeCjk')),
               home: RepaintBoundary(
                 key: key,
                 child: const ResponsiveNavbar(body: RecentPage()),
