@@ -8,6 +8,7 @@ class SelectionBar extends StatelessWidget {
   final VoidCallback deleteSelection;
   final ValueChanged<double>? scaleSelection;
   final ValueChanged<Color>? setColor;
+  final VoidCallback? recognizeSelection;
 
   static const quickColors = <Color>[
     Color(0xFF111111),
@@ -23,6 +24,7 @@ class SelectionBar extends StatelessWidget {
     required this.deleteSelection,
     this.scaleSelection,
     this.setColor,
+    this.recognizeSelection,
   });
 
   @override
@@ -34,6 +36,18 @@ class SelectionBar extends StatelessWidget {
       spacing: 2,
       runSpacing: 2,
       children: [
+        if (recognizeSelection != null)
+          IconButton(
+            key: const ValueKey('selection-recognize-btn'),
+            onPressed: recognizeSelection,
+            style: TextButton.styleFrom(
+              foregroundColor: colorScheme.primary,
+              backgroundColor: Colors.transparent,
+              shape: const CircleBorder(),
+            ),
+            tooltip: '识别手写文字与公式',
+            icon: const Icon(Icons.auto_fix_high_outlined),
+          ),
         IconButton(
           onPressed: duplicateSelection,
           style: TextButton.styleFrom(

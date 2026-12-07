@@ -1,12 +1,15 @@
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:one_dollar_unistroke_recognizer/one_dollar_unistroke_recognizer.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/highlighter.dart';
+import 'package:saber/data/tools/hold_to_shape.dart';
 import 'package:saber/data/tools/pencil.dart';
+import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:sbn/tool_id.dart';
 
@@ -60,9 +63,36 @@ class Pen extends Tool {
   static const ballpointPenIcon = FontAwesomeIcons.pen;
 
   static Stroke? currentStroke;
+  static RecognizedUnistroke? holdDetectedShape;
+  static VoidCallback? onHoldShapeChanged;
+  static final _holdToShapeTracker = HoldToShapeTracker();
+  static RecognizedUnistroke? _mirroredPreviewShape;
+
   Color color;
   bool pressureEnabled;
   StrokeOptions options;
+
+  bool get _supportsHoldToShape =>
+      stows.holdToShape.value && this is! ShapePen && this is! Pencil;
+
+  static void _syncHoldDetectedShape(RecognizedUnistroke? next) {
+    final previous = _mirroredPreviewShape;
+    holdDetectedShape = next;
+    if (next != null) {
+      ShapePen.detectedShape = next;
+      _mirroredPreviewShape = next;
+    } else {
+      if (previous != null && identical(ShapePen.detectedShape, previous)) {
+        ShapePen.detectedShape = null;
+      }
+      _mirroredPreviewShape = null;
+    }
+  }
+
+  static void cancelHoldToShape() {
+    _holdToShapeTracker.cancel();
+    _syncHoldDetectedShape(null);
+  }
 
   static var _currentPen = Pen.fountainPen();
   static Pen get currentPen => _currentPen;
@@ -89,21 +119,47 @@ class Pen extends Tool {
       page: page,
       toolId: toolId,
     );
+    if (this is! ShapePen) {
+      _syncHoldDetectedShape(null);
+      _holdToShapeTracker.start(
+        position,
+        enabled: _supportsHoldToShape,
+        onStateChanged: () {
+          _syncHoldDetectedShape(_holdToShapeTracker.snappedShape);
+          onHoldShapeChanged?.call();
+        },
+      );
+    }
     onDragUpdate(position, pressure);
   }
 
   void onDragUpdate(Offset position, double? pressure) {
     currentStroke?.addPoint(position, pressure);
+    if (_supportsHoldToShape) {
+      _holdToShapeTracker.update(position, currentStroke);
+    }
   }
 
   Stroke? onDragEnd() {
+    final snappedShape = this is! ShapePen
+        ? _holdToShapeTracker.finish()
+        : null;
+    if (this is! ShapePen) {
+      _syncHoldDetectedShape(null);
+    }
+
     final stroke = currentStroke;
     currentStroke = null;
     if (stroke == null) return null;
 
-    return stroke
+    final completedStroke = stroke
       ..options.isComplete = true
       ..markPolygonNeedsUpdating();
+
+    if (snappedShape != null) {
+      return convertDetectedShapeToStroke(completedStroke, snappedShape);
+    }
+    return completedStroke;
   }
 
   /// The default stroke options.

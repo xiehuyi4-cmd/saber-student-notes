@@ -44,6 +44,16 @@ class StudyAiClient {
     if (!hasImages) {
       return makeStudyPrompt(task, trimmed);
     }
+    if (task == StudyTask.handwritingRecognize) {
+      final extra = trimmed.isEmpty ? '' : '\n补充提示：$trimmed';
+      return '你是专业手写文字与数学公式识别引擎（MyScript/Nebo 风格）。请忠实转录图片中的手写中英文与数学/物理/电路公式：\n'
+          '1. 只输出转录后的正文与公式，不要开场白、不要解释、不要替用户解题；\n'
+          r'2. 行内公式用 $...$，独立公式用 $$...$$，严格使用标准 LaTeX（保留上下标、分数、积分、矢量 \vec{}、希腊字母、矩阵等）；'
+          '\n'
+          r'3. 中文文字必须写在公式外面，不要把中文放进 $...$ 内，不要用代码块包裹公式；'
+          '\n'
+          '4. 无法辨认的字或符号标为 [?]。$extra';
+    }
     final instructions = switch (task) {
       StudyTask.mistakeReview =>
         '请仔细查看图片中的题目、手写过程和批改/叉号标记，用简体中文整理错题：'
@@ -58,6 +68,12 @@ class StudyAiClient {
             '2. 关键公式及符号含义；'
             '3. 适用条件与解题套路；'
             '4. 常见易错点。看不清的地方标为[待核对]，不要编造内容。',
+      StudyTask.handwritingRecognize =>
+        '请像专业手写数学与笔记识别引擎（MyScript/Nebo）一样，忠实转录图片中的手写中文、英文和数学/物理/电路公式：'
+            '1. 只输出转录后的最终正文与公式，不要寒暄、不要解释、不要替用户解题；'
+            '2. 行内公式用 \$...\$，独立公式用 \$\$...\$\$，严格使用标准 LaTeX（保留上下标、分数、积分、矢量 \\vec{}、希腊字母与矩阵等）；'
+            '3. 中文文字请写在公式外面，不要把中文放进 \$...\$ 内部，也不要用代码块包裹；'
+            '4. 实在辨认不清的局部标为 [?]。',
     };
     final extra = trimmed.isEmpty ? '' : '\n\n【补充文字说明】\n$trimmed';
     return '你是大学生学习助手。仅依据用户提供的图片与文字资料回答。\n'

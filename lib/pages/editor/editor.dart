@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -25,6 +27,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/editor/student_scratchpad.dart';
+import 'package:saber/components/student_ai/handwriting_recognition_dialog.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/student_ai/study_region_dialog.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
@@ -199,11 +202,23 @@ class EditorState extends State<Editor> {
   @override
   void initState() {
     DynamicMaterialApp.addFullscreenListener(_setState);
+    Pen.onHoldShapeChanged = _onHoldShapeChanged;
 
     _initAsync();
     _assignKeybindings();
 
     super.initState();
+  }
+
+  void _onHoldShapeChanged() {
+    if (!mounted) return;
+    final pageIndex = dragPageIndex;
+    if (pageIndex != null &&
+        pageIndex >= 0 &&
+        pageIndex < coreInfo.pages.length) {
+      coreInfo.pages[pageIndex].redrawStrokes();
+    }
+    setState(() {});
   }
 
   void _initAsync() async {
@@ -1607,6 +1622,165 @@ class EditorState extends State<Editor> {
     });
   }
 
+  static Future<Size> _decodePngSize(Uint8List bytes) async {
+    try {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      try {
+        final descriptor = await ui.ImageDescriptor.encoded(buffer);
+        try {
+          if (descriptor.width > 0 && descriptor.height > 0) {
+            return Size(
+              descriptor.width.toDouble(),
+              descriptor.height.toDouble(),
+            );
+          }
+        } finally {
+          descriptor.dispose();
+        }
+      } finally {
+        buffer.dispose();
+      }
+    } catch (_) {
+      // Fall back to a sensible default aspect ratio if PNG decoding fails.
+    }
+    return const Size(360, 120);
+  }
+
+  static Rect _computeTypesetPasteRect({
+    required Rect? strokesBounds,
+    required Size naturalSize,
+    required Size pageSize,
+  }) {
+    final aspect = (naturalSize.width > 0 && naturalSize.height > 0)
+        ? naturalSize.width / naturalSize.height
+        : 3.0;
+    const margin = 16.0;
+    final maxW = math.max(80.0, pageSize.width - margin * 2);
+    final maxH = math.max(48.0, pageSize.height - margin * 2);
+
+    final naturalLogicalW = naturalSize.width / 3.0;
+    final targetBaseW = strokesBounds != null
+        ? math.max(strokesBounds.width, math.min(naturalLogicalW, maxW))
+        : math.min(naturalLogicalW, maxW);
+    var width = targetBaseW.clamp(math.min(180.0, maxW), maxW);
+    var height = width / aspect;
+    if (height > maxH) {
+      height = maxH;
+      width = (height * aspect).clamp(math.min(80.0, maxW), maxW);
+    }
+    if (height < CanvasImage.minImageSize) {
+      height = CanvasImage.minImageSize;
+      width = (height * aspect).clamp(CanvasImage.minImageSize, maxW);
+    }
+
+    final center =
+        strokesBounds?.center ??
+        Offset(pageSize.width / 2, pageSize.height / 3);
+    final left = (center.dx - width / 2).clamp(
+      margin,
+      math.max(margin, pageSize.width - width - margin),
+    );
+    final top = (center.dy - height / 2).clamp(
+      margin,
+      math.max(margin, pageSize.height - height - margin),
+    );
+    return Rect.fromLTWH(left, top, width, height);
+  }
+
+  Future<void> _recognizeSelectedHandwriting() async {
+    if (coreInfo.readOnly) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前笔记为只读模式，无法贴回识别结果')),
+        );
+      }
+      return;
+    }
+    if (currentTool is! Select) return;
+    final select = currentTool as Select;
+    if (!select.doneSelecting) return;
+
+    final selectedStrokes = select.selectResult.strokes.toList();
+    if (selectedStrokes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 2),
+            content: Text('请先用套索圈选需要识别的手写笔迹'),
+          ),
+        );
+      }
+      return;
+    }
+
+    final targetPageIndex = select.selectResult.pageIndex;
+    if (targetPageIndex < 0 || targetPageIndex >= coreInfo.pages.length) return;
+
+    final result = await showDialog<HandwritingPasteResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => HandwritingRecognitionDialog(strokes: selectedStrokes),
+    );
+    if (!mounted || result == null || result.pngBytes.isEmpty) return;
+
+    final naturalSize = await _decodePngSize(result.pngBytes);
+    if (!mounted || targetPageIndex >= coreInfo.pages.length) return;
+
+    final page = coreInfo.pages[targetPageIndex];
+    final bounds = computeStrokesBounds(selectedStrokes);
+    final dstRect = _computeTypesetPasteRect(
+      strokesBounds: bounds,
+      naturalSize: naturalSize,
+      pageSize: page.size,
+    );
+
+    final image = PngEditorImage(
+      id: coreInfo.nextImageId++,
+      extension: '.png',
+      imageProvider: MemoryImage(result.pngBytes),
+      pageIndex: targetPageIndex,
+      pageSize: page.size,
+      naturalSize: naturalSize,
+      dstRect: dstRect,
+      srcRect: Offset.zero & naturalSize,
+      onMoveImage: onMoveImage,
+      onDeleteImage: onDeleteImage,
+      onMiscChange: autosaveAfterDelay,
+      onLoad: () => setState(() {}),
+      assetCache: coreInfo.assetCache,
+    );
+
+    setState(() {
+      if (result.replaceOriginal) {
+        final removedStrokes = <Stroke>[];
+        for (final stroke in selectedStrokes) {
+          if (page.strokes.remove(stroke)) {
+            removedStrokes.add(stroke);
+          }
+        }
+        select.unselect();
+        if (removedStrokes.isNotEmpty) {
+          history.recordChange(
+            HistoricDelete(strokes: removedStrokes, images: const []),
+          );
+        }
+      }
+      createPage(targetPageIndex);
+      page.images.add(image);
+      history.recordChange(HistoricAdd(strokes: const [], images: [image]));
+      page.redrawStrokes();
+    });
+    autosaveAfterDelay();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('已转换为印刷体贴入当前页'),
+        ),
+      );
+    }
+  }
+
   Future<void> _openQuickNoteSwitcher() async {
     final recent = await FileManager.getRecentlyAccessed();
     final pinned = stows.pinnedNotes.value;
@@ -2338,6 +2512,9 @@ class EditorState extends State<Editor> {
               tool = _lastNonEraserTool;
             }
 
+            if (tool != currentTool) {
+              Pen.cancelHoldToShape();
+            }
             currentTool = tool;
 
             if (tool is Highlighter) {
@@ -2417,6 +2594,7 @@ class EditorState extends State<Editor> {
             });
           },
           scaleSelection: _scaleSelection,
+          recognizeSelection: _recognizeSelectedHandwriting,
           setColor: (color) {
             setState(() {
               updateColorBar(color);
@@ -2879,10 +3057,11 @@ class EditorState extends State<Editor> {
       textEditing: currentTool == Tool.textEditing,
       coreInfo: coreInfo,
       currentStroke: currentStroke,
-      currentStrokeDetectedShape:
-          currentTool is ShapePen && currentStroke != null
-          ? ShapePen.detectedShape
-          : null,
+      currentStrokeDetectedShape: currentStroke == null
+          ? null
+          : (currentTool is ShapePen
+                ? ShapePen.detectedShape
+                : Pen.holdDetectedShape),
       currentSelection: () {
         if (currentTool is! Select) return null;
         final selectResult = (currentTool as Select).selectResult;
@@ -3080,6 +3259,10 @@ class EditorState extends State<Editor> {
     unawaited(_cleanUpAsync());
 
     DynamicMaterialApp.removeFullscreenListener(_setState);
+    if (identical(Pen.onHoldShapeChanged, _onHoldShapeChanged)) {
+      Pen.onHoldShapeChanged = null;
+    }
+    Pen.cancelHoldToShape();
 
     _delayedSaveTimer?.cancel();
     _watchServerTimer?.cancel();

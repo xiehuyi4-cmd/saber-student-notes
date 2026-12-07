@@ -200,6 +200,13 @@ class Stows {
     true,
     volatile: !_isOnMainIsolate,
   );
+  /// Goodnotes-style hold-at-end on regular pens to snap into clean geometric
+  /// shapes (lines, rectangles, circles, triangles) without switching tools.
+  final holdToShape = PlainStow(
+    'holdToShape',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
 
   final printPageIndicators = PlainStow(
     'printPageIndicators',
@@ -330,6 +337,12 @@ class Stows {
   final pinnedNotes = PlainStow<List<String>>(
     'pinnedNotes',
     [],
+    volatile: !_isOnMainIsolate,
+  );
+  /// JSON map of normalized folder path -> ARGB int for subtle subject dots.
+  final folderColorsJson = PlainStow(
+    'folderColorsJson',
+    '{}',
     volatile: !_isOnMainIsolate,
   );
   final quickPenPresets = PlainStow<List<String>>(

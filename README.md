@@ -29,7 +29,7 @@
 
 ## 下载与安装
 
-- 在本仓库 [Releases](../../releases) 页面下载最新正式签名 APK（`Saber-1.38.0-1630000-arm64-release.apk`）。
+- 在本仓库 [Releases](../../releases) 页面下载最新正式签名 APK（`Saber-1.38.0-1640000-arm64-release.apk`）。
 - 独立包名 `org.saberstudent.notes`，可与官方版 Saber 共存，互不覆盖。
 - 若从早期测试签名包升级，请先在旧版导出备份笔记，卸载后再安装正式签名版。
 

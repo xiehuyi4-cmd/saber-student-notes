@@ -24,19 +24,56 @@ class PreviewCard extends StatefulWidget {
     required this.toggleSelection,
     required this.selected,
     required this.isAnythingSelected,
+    this.showUnfiledAtRoot = false,
+    this.onQuickMove,
+    this.onQuickRename,
+    this.onQuickDelete,
   }) : super(key: ValueKey('PreviewCard$filePath'));
 
   final String filePath;
   final bool selected;
   final bool isAnythingSelected;
+  final bool showUnfiledAtRoot;
   final void Function(String, bool) toggleSelection;
+  final VoidCallback? onQuickMove;
+  final VoidCallback? onQuickRename;
+  final VoidCallback? onQuickDelete;
+
+  static bool isPinned(String filePath) =>
+      stows.pinnedNotes.value.contains(filePath);
+
+  static void togglePin(String filePath) {
+    final current = List<String>.from(stows.pinnedNotes.value);
+    if (current.contains(filePath)) {
+      current.remove(filePath);
+    } else {
+      current.insert(0, filePath);
+    }
+    stows.pinnedNotes.value = current;
+  }
+
+  static DateTime? readModifiedTime(String filePath) {
+    try {
+      final f = FileManager.getFile('$filePath${Editor.extension}');
+      if (f.existsSync()) return f.lastModifiedSync();
+      final legacy = FileManager.getFile('$filePath${Editor.extensionOldJson}');
+      if (legacy.existsSync()) return legacy.lastModifiedSync();
+    } catch (_) {
+      // Ignore file stat issues on restricted storage or mocks.
+    }
+    return null;
+  }
 
   /// Formats a clean human-readable card subtitle (relative date, prefixed by
   /// subfolder name only when not at root — never showing raw "根目录").
+  ///
+  /// When [showUnfiledAtRoot] is true and the note is at root, prefixes with
+  /// `'未归类'`.
   static String formatSubtitle(
     String filePath,
     DateTime? modifiedAt, {
     DateTime? now,
+    bool showUnfiledAtRoot = false,
   }) {
     final lastSlash = filePath.lastIndexOf('/');
     final folder = lastSlash > 0 ? filePath.substring(1, lastSlash) : null;
@@ -44,7 +81,11 @@ class PreviewCard extends StatefulWidget {
     if (modifiedAt != null) {
       final ref = now ?? DateTime.now();
       final today = DateTime(ref.year, ref.month, ref.day);
-      final target = DateTime(modifiedAt.year, modifiedAt.month, modifiedAt.day);
+      final target = DateTime(
+        modifiedAt.year,
+        modifiedAt.month,
+        modifiedAt.day,
+      );
       final diffDays = today.difference(target).inDays;
       String pad(int v) => v.toString().padLeft(2, '0');
       if (diffDays == 0) {
@@ -59,6 +100,9 @@ class PreviewCard extends StatefulWidget {
     }
     if (folder != null && dateText != null) return '$folder · $dateText';
     if (folder != null) return folder;
+    if (showUnfiledAtRoot) {
+      return dateText != null ? '未归类 · $dateText' : '未归类';
+    }
     return dateText ?? '最近编辑';
   }
 
@@ -78,6 +122,15 @@ class _PreviewCardState extends State<PreviewCard> {
 
     expanded.value = widget.selected;
     super.initState();
+  }
+
+  @override
+  void didUpdateWidget(covariant PreviewCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected &&
+        expanded.value != widget.selected) {
+      expanded.value = widget.selected;
+    }
   }
 
   @override
@@ -179,9 +232,11 @@ class _PreviewCardState extends State<PreviewCard> {
                       duration: const Duration(milliseconds: 300),
                       child: ConstrainedBox(
                         key: ValueKey(thumbnail.updateCount),
-                        constraints: const BoxConstraints(
+                        constraints: BoxConstraints(
                           minWidth: double.infinity,
-                          minHeight: 100,
+                          minHeight: stows.homeLayout.value.fillVertical
+                              ? 64
+                              : 100,
                         ),
                         child: Padding(
                           padding: EdgeInsets.only(
@@ -278,13 +333,14 @@ class _PreviewCardState extends State<PreviewCard> {
               ),
             ),
             Padding(
-              padding: const .fromLTRB(16, 16, 12, 16),
+              padding: const .fromLTRB(12, 10, 8, 12),
               child: Row(
                 crossAxisAlignment: .center,
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: .start,
+                      mainAxisSize: .min,
                       children: [
                         Text(
                           widget.filePath.substring(
@@ -293,23 +349,24 @@ class _PreviewCardState extends State<PreviewCard> {
                           maxLines: 2,
                           overflow: .ellipsis,
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 14.5,
                             fontWeight: .w500,
                             letterSpacing: -0.15,
-                            height: 1.4,
+                            height: 1.35,
                             color: colorScheme.onSurface,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           PreviewCard.formatSubtitle(
                             widget.filePath,
-                            _readModifiedTime(),
+                            PreviewCard.readModifiedTime(widget.filePath),
+                            showUnfiledAtRoot: widget.showUnfiledAtRoot,
                           ),
                           maxLines: 1,
                           overflow: .ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 12,
                             fontWeight: .w400,
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -318,30 +375,14 @@ class _PreviewCardState extends State<PreviewCard> {
                     ),
                   ),
                   if (!widget.isAnythingSelected) ...[
-                    const SizedBox(width: 8),
-                    Tooltip(
-                      message: '从该笔记摘录错题',
-                      child: IconButton(
-                        style: IconButton.styleFrom(
-                          tapTargetSize: .shrinkWrap,
-                          minimumSize: const Size(32, 32),
-                          fixedSize: const Size(32, 32),
-                          padding: .zero,
-                          backgroundColor: colorScheme.surfaceContainerHigh
-                              .withValues(alpha: 0.7),
-                          shape: const RoundedRectangleBorder(
-                            borderRadius: .all(.circular(kSaberCardRadius)),
-                          ),
-                        ),
-                        icon: Icon(
-                          Icons.bookmark_add_outlined,
-                          size: 16,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        onPressed: () => unawaited(
-                          StudyClipper.clipFromNote(context, widget.filePath),
-                        ),
-                      ),
+                    const SizedBox(width: 4),
+                    PreviewCardQuickMenu(
+                      menuKey: ValueKey('card-quick-menu-${widget.filePath}'),
+                      filePath: widget.filePath,
+                      onSelect: _toggleCardSelection,
+                      onQuickMove: widget.onQuickMove,
+                      onQuickRename: widget.onQuickRename,
+                      onQuickDelete: widget.onQuickDelete,
                     ),
                   ],
                 ],
@@ -393,25 +434,184 @@ class _PreviewCardState extends State<PreviewCard> {
     );
   }
 
-  DateTime? _readModifiedTime() {
-    try {
-      final f = FileManager.getFile('${widget.filePath}${Editor.extension}');
-      if (f.existsSync()) return f.lastModifiedSync();
-      final legacy = FileManager.getFile(
-        '${widget.filePath}${Editor.extensionOldJson}',
-      );
-      if (legacy.existsSync()) return legacy.lastModifiedSync();
-    } catch (_) {
-      // Ignore file stat issues on restricted storage or mocks.
-    }
-    return null;
-  }
-
   @override
   void dispose() {
     _refreshThumbnailTimer?.cancel();
     fileWriteSubscription?.cancel();
+    expanded.dispose();
+    thumbnail.dispose();
     super.dispose();
+  }
+}
+
+enum _CardQuickAction { togglePin, move, clip, rename, delete, select }
+
+/// Understated overflow action menu shared by grid [PreviewCard]s and compact
+/// list rows.
+class PreviewCardQuickMenu extends StatelessWidget {
+  const new({
+    super.key,
+    required this.menuKey,
+    required this.filePath,
+    required this.onSelect,
+    this.onQuickMove,
+    this.onQuickRename,
+    this.onQuickDelete,
+  });
+
+  final Key menuKey;
+  final String filePath;
+  final VoidCallback onSelect;
+  final VoidCallback? onQuickMove;
+  final VoidCallback? onQuickRename;
+  final VoidCallback? onQuickDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return PopupMenuButton<_CardQuickAction>(
+      key: menuKey,
+      tooltip: '更多操作',
+      padding: .zero,
+      elevation: 4,
+      color: colorScheme.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: .all(.circular(kSaberCardRadius)),
+      ),
+      onSelected: (action) {
+        switch (action) {
+          case .togglePin:
+            PreviewCard.togglePin(filePath);
+          case .move:
+            if (onQuickMove != null) {
+              onQuickMove!();
+            } else {
+              onSelect();
+            }
+          case .clip:
+            unawaited(StudyClipper.clipFromNote(context, filePath));
+          case .rename:
+            if (onQuickRename != null) {
+              onQuickRename!();
+            } else {
+              onSelect();
+            }
+          case .delete:
+            if (onQuickDelete != null) {
+              onQuickDelete!();
+            } else {
+              onSelect();
+            }
+          case .select:
+            onSelect();
+        }
+      },
+      itemBuilder: (context) {
+        final pinned = PreviewCard.isPinned(filePath);
+        return [
+          PopupMenuItem<_CardQuickAction>(
+            value: _CardQuickAction.togglePin,
+            height: 40,
+            child: _QuickMenuEntry(
+              icon: pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+              label: pinned ? '取消置顶' : '置顶笔记',
+              color: pinned ? colorScheme.primary : colorScheme.onSurface,
+            ),
+          ),
+          PopupMenuItem<_CardQuickAction>(
+            value: _CardQuickAction.move,
+            height: 40,
+            child: _QuickMenuEntry(
+              icon: Icons.drive_file_move_outlined,
+              label: '移动到文件夹',
+              color: colorScheme.onSurface,
+            ),
+          ),
+          PopupMenuItem<_CardQuickAction>(
+            value: _CardQuickAction.clip,
+            height: 40,
+            child: _QuickMenuEntry(
+              icon: Icons.bookmark_add_outlined,
+              label: '摘录错题',
+              color: colorScheme.onSurface,
+            ),
+          ),
+          if (onQuickRename != null)
+            PopupMenuItem<_CardQuickAction>(
+              value: _CardQuickAction.rename,
+              height: 40,
+              child: _QuickMenuEntry(
+                icon: Icons.drive_file_rename_outline,
+                label: '重命名',
+                color: colorScheme.onSurface,
+              ),
+            ),
+          if (onQuickDelete != null)
+            PopupMenuItem<_CardQuickAction>(
+              value: _CardQuickAction.delete,
+              height: 40,
+              child: _QuickMenuEntry(
+                icon: Icons.delete_outline,
+                label: '删除',
+                color: colorScheme.error,
+              ),
+            ),
+          const PopupMenuDivider(height: 8),
+          PopupMenuItem<_CardQuickAction>(
+            value: _CardQuickAction.select,
+            height: 40,
+            child: _QuickMenuEntry(
+              icon: Icons.check_circle_outline_rounded,
+              label: '选择 / 更多操作',
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ];
+      },
+      child: SizedBox(
+        width: 30,
+        height: 30,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.6),
+            borderRadius: const .all(.circular(kSaberCardRadius)),
+          ),
+          child: Icon(
+            Icons.more_horiz_rounded,
+            size: 18,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickMenuEntry extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: .min,
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 10),
+        Text(
+          label,
+          style: TextStyle(fontSize: 13.5, fontWeight: .w500, color: color),
+        ),
+      ],
+    );
   }
 }
 

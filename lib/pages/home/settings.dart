@@ -635,6 +635,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.straighten,
                   pref: stows.autoStraightenLines,
                 ),
+                SettingsSwitch(
+                  title: '画完停顿自动规整图形',
+                  subtitle: '用普通笔画出直线、圆、矩形或三角形后，笔尖停顿片刻即自动吸附为标准图形（无需切换图形笔）',
+                  icon: Icons.auto_fix_normal_outlined,
+                  pref: stows.holdToShape,
+                ),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.advanced),
                 SettingsButton(
                   title: '回收站（恢复误删笔记）',

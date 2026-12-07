@@ -4,13 +4,13 @@ import 'package:collapsible/collapsible.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 import 'package:saber/components/home/delete_note_button.dart';
 import 'package:saber/components/home/export_note_button.dart';
 import 'package:saber/components/home/grid_folders.dart';
 import 'package:saber/components/home/home_layout_button.dart';
 import 'package:saber/components/home/masonry_files.dart';
 import 'package:saber/components/home/move_note_button.dart';
+import 'package:saber/components/home/new_folder_dialog.dart';
 import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/no_files.dart';
 import 'package:saber/components/home/path_components.dart';
@@ -22,12 +22,14 @@ import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/student_folder_style.dart';
 import 'package:saber/i18n/strings.g.dart';
 
 class BrowsePage extends StatefulHookWidget {
-  const new({super.key, String? path}) : initialPath = path;
+  const new({super.key, String? path, this.onQuickMove}) : initialPath = path;
 
   final String? initialPath;
+  final void Function(BuildContext context, String filePath)? onQuickMove;
 
   @visibleForTesting
   static DirectoryChildren? overrideChildren;
@@ -38,6 +40,8 @@ class BrowsePage extends StatefulHookWidget {
 
 class _BrowsePageState extends State<BrowsePage> {
   DirectoryChildren? children;
+  Map<String, int> folderNoteCounts = const {};
+  var _loadGeneration = 0;
 
   String? path;
   var searching = false;
@@ -47,7 +51,8 @@ class _BrowsePageState extends State<BrowsePage> {
 
   @override
   void initState() {
-    path = widget.initialPath;
+    final norm = StudentFolderStyle.normalizeFolderPath(widget.initialPath);
+    path = norm.isEmpty ? null : norm;
 
     findChildrenOfPath();
     fileWriteSubscription = FileManager.fileWriteStream.stream.listen(
@@ -59,9 +64,24 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 
   @override
+  void didUpdateWidget(covariant BrowsePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldNorm = StudentFolderStyle.normalizeFolderPath(
+      oldWidget.initialPath,
+    );
+    final newNorm = StudentFolderStyle.normalizeFolderPath(widget.initialPath);
+    if (oldNorm != newNorm) {
+      path = newNorm.isEmpty ? null : newNorm;
+      selectedFiles.value = [];
+      findChildrenOfPath();
+    }
+  }
+
+  @override
   void dispose() {
     searchController.dispose();
     selectedFiles.removeListener(_setState);
+    selectedFiles.dispose();
     fileWriteSubscription?.cancel();
     super.dispose();
   }
@@ -90,44 +110,87 @@ class _BrowsePageState extends State<BrowsePage> {
 
   void _setState() => setState(() {});
 
+  String? _currentRouterLocation() {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return null;
+    try {
+      return GoRouterState.of(context).uri.toString();
+    } catch (_) {
+      try {
+        return router.routerDelegate.currentConfiguration.uri.toString();
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
   Future findChildrenOfPath({bool fromFileListener = false}) async {
     if (!mounted) return;
 
     if (fromFileListener) {
       // don't refresh if we're not on the home page
-      final location = GoRouterState.of(context).uri.toString();
-      if (!location.startsWith(RoutePaths.prefixOfHome)) return;
+      final location = _currentRouterLocation();
+      if (location != null && !location.startsWith(RoutePaths.prefixOfHome)) {
+        return;
+      }
     }
 
-    children =
+    final generation = ++_loadGeneration;
+    final currentNorm = StudentFolderStyle.normalizeFolderPath(path);
+    final loadedChildren =
         BrowsePage.overrideChildren ??
         await FileManager.getChildrenOfDirectory(
-          path ?? '/',
+          StudentFolderStyle.toDirectoryApiPath(currentNorm),
           sortMetric: stows.browseSortMetric.value,
         );
 
-    if (mounted) setState(() {});
+    var counts = const <String, int>{};
+    final dirs = loadedChildren?.directories ?? const <String>[];
+    if (BrowsePage.overrideChildren == null && dirs.isNotEmpty) {
+      final allFiles = await FileManager.getAllFiles();
+      final computed = <String, int>{for (final d in dirs) d: 0};
+      final prefix = currentNorm.isEmpty ? '/' : '$currentNorm/';
+      for (final raw in allFiles) {
+        final norm = StudentFolderStyle.normalizeFolderPath(raw);
+        if (!norm.startsWith(prefix)) continue;
+        final rest = norm.substring(prefix.length);
+        final slashIdx = rest.indexOf('/');
+        if (slashIdx <= 0) continue;
+        final childDir = rest.substring(0, slashIdx);
+        if (computed.containsKey(childDir)) {
+          computed[childDir] = computed[childDir]! + 1;
+        }
+      }
+      counts = computed;
+    }
+
+    if (!mounted || generation != _loadGeneration) return;
+    setState(() {
+      children = loadedChildren;
+      folderNoteCounts = counts;
+    });
   }
 
   void onDirectoryTap(String folder) {
     selectedFiles.value = [];
     if (folder == '..') {
-      path = p.dirname(path ?? '/');
-      if (path == '/') path = null;
+      final parent = StudentFolderStyle.parentFolderOf(path ?? '');
+      path = parent.isEmpty ? null : parent;
     } else {
-      path = p.join(path ?? '/', folder);
+      final next = StudentFolderStyle.normalizeFolderPath(
+        '${path ?? ''}/$folder',
+      );
+      path = next.isEmpty ? null : next;
     }
-    context.go(HomeRoutes.browseFilePath(path ?? '/'));
+    GoRouter.maybeOf(context)?.go(HomeRoutes.browseFilePath(path ?? '/'));
     findChildrenOfPath();
   }
 
   void onPathComponentTap(String? newPath) {
     selectedFiles.value = [];
-    if (newPath == null || newPath.isEmpty || newPath == '/') {
-      newPath = null;
-    }
-    path = newPath;
-    context.go(HomeRoutes.browseFilePath(path ?? '/'));
+    final norm = StudentFolderStyle.normalizeFolderPath(newPath);
+    path = norm.isEmpty ? null : norm;
+    GoRouter.maybeOf(context)?.go(HomeRoutes.browseFilePath(path ?? '/'));
     findChildrenOfPath();
   }
 
@@ -135,6 +198,18 @@ class _BrowsePageState extends State<BrowsePage> {
     final folderPath = '${path ?? ''}/$folderName';
     await FileManager.createFolder(folderPath);
     findChildrenOfPath();
+  }
+
+  void _openNewFolderDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => NewFolderDialog(
+        createFolder: createFolder,
+        doesFolderExist: (String folderName) {
+          return children?.directories.contains(folderName) ?? false;
+        },
+      ),
+    );
   }
 
   @override
@@ -146,7 +221,8 @@ class _BrowsePageState extends State<BrowsePage> {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 640;
     final contentWidth = screenWidth >= 600 ? screenWidth - 80 : screenWidth;
-    final crossAxisCount = (contentWidth / 290).floor().clamp(2, 4);
+    final crossAxisCount = (contentWidth / 225).floor().clamp(2, 4);
+    final isAtRoot = path?.isEmpty ?? true;
     useListenable(stows.homeLayout);
     useListenable(stows.pinnedNotes);
     useOnListenableChange(stows.browseSortMetric, findChildrenOfPath);
@@ -158,7 +234,7 @@ class _BrowsePageState extends State<BrowsePage> {
     ];
     final rawFiles = [
       for (final filePath in children?.files ?? const <String>[])
-        "${path ?? ""}/$filePath",
+        '${path ?? ''}/$filePath',
     ];
     final pinnedSet = stows.pinnedNotes.value.toSet();
     final orderedFiles = [
@@ -170,6 +246,7 @@ class _BrowsePageState extends State<BrowsePage> {
     final visibleFiles = query.isEmpty
         ? orderedFiles
         : orderedFiles.where((f) => f.toLowerCase().contains(query)).toList();
+    final showFolderGrid = filteredFolders.isNotEmpty || !isAtRoot;
 
     return Scaffold(
       body: CustomScrollView(
@@ -327,51 +404,124 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
             ),
           SliverToBoxAdapter(
+            child: PathComponents(
+              path,
+              onPathComponentTap: onPathComponentTap,
+            ),
+          ),
+          SliverToBoxAdapter(
             child: Padding(
-              padding: const .fromLTRB(8, 6, 8, 2),
-              child: PathComponents(
-                path,
-                onPathComponentTap: onPathComponentTap,
+              key: const ValueKey('browse-folders-header'),
+              padding: const .fromLTRB(24, 10, 24, 4),
+              child: Row(
+                crossAxisAlignment: .center,
+                children: [
+                  Text(
+                    '文件夹 (${filteredFolders.length})',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: .w600,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  _BrowseNewFolderButton(
+                    key: const ValueKey('browse-new-folder-btn'),
+                    onTap: _openNewFolderDialog,
+                  ),
+                ],
               ),
             ),
           ),
-          const SliverPadding(padding: .only(bottom: 4)),
-          GridFolders(
-            isAtRoot: path?.isEmpty ?? true,
-            crossAxisCount: crossAxisCount,
-            onTap: onDirectoryTap,
-            createFolder: createFolder,
-            doesFolderExist: (String folderName) {
-              return children?.directories.contains(folderName) ?? false;
-            },
-            renameFolder: (String oldName, String newName) async {
-              final oldPath = '${path ?? ''}/$oldName';
-              await FileManager.renameDirectory(oldPath, newName);
-              findChildrenOfPath();
-            },
-            isFolderEmpty: (String folderName) async {
-              final folderPath = '${path ?? ''}/$folderName';
-              final children = await FileManager.getChildrenOfDirectory(
-                folderPath,
-              );
-              return children?.isEmpty ?? true;
-            },
-            deleteFolder: (String folderName) async {
-              final folderPath = '${path ?? ''}/$folderName';
-              await FileManager.deleteDirectory(folderPath);
-              findChildrenOfPath();
-            },
-            folders: filteredFolders,
-          ),
+          if (showFolderGrid)
+            GridFolders(
+              isAtRoot: isAtRoot,
+              showNewFolderCard: false,
+              currentDirPath: path ?? '',
+              folderCounts: folderNoteCounts,
+              crossAxisCount: crossAxisCount,
+              onTap: onDirectoryTap,
+              createFolder: createFolder,
+              doesFolderExist: (String folderName) {
+                return children?.directories.contains(folderName) ?? false;
+              },
+              renameFolder: (String oldName, String newName) async {
+                final oldPath = '${path ?? ''}/$oldName';
+                await FileManager.renameDirectory(oldPath, newName);
+                findChildrenOfPath();
+              },
+              isFolderEmpty: (String folderName) async {
+                final folderPath = '${path ?? ''}/$folderName';
+                final dirChildren = await FileManager.getChildrenOfDirectory(
+                  folderPath,
+                );
+                return dirChildren?.isEmpty ?? true;
+              },
+              deleteFolder: (String folderName) async {
+                final folderPath = '${path ?? ''}/$folderName';
+                await FileManager.deleteDirectory(folderPath);
+                findChildrenOfPath();
+              },
+              folders: filteredFolders,
+            ),
+          if (children != null && visibleFiles.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                key: const ValueKey('browse-notes-header'),
+                padding: const .fromLTRB(24, 14, 24, 4),
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 4,
+                  crossAxisAlignment: .center,
+                  children: [
+                    Text(
+                      isAtRoot
+                          ? '未归类文档 (${visibleFiles.length})'
+                          : '文档 (${visibleFiles.length})',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: .w600,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (isAtRoot)
+                      Text(
+                        '长按或点 ⋯ 可归类到文件夹',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.72,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           if (children == null) ...[
             // loading
           ] else if (children!.isEmpty) ...[
             const SliverSafeArea(sliver: SliverToBoxAdapter(child: NoFiles())),
+          ] else if (visibleFiles.isEmpty && query.isNotEmpty) ...[
+            const SliverSafeArea(
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Center(child: Text('未找到匹配的笔记')),
+                ),
+              ),
+            ),
+          ] else if (visibleFiles.isEmpty) ...[
+            const SliverSafeArea(
+              top: false,
+              minimum: .only(bottom: 70),
+              sliver: SliverToBoxAdapter(child: SizedBox.shrink()),
+            ),
           ] else ...[
             SliverSafeArea(
               top: false,
               minimum: const .only(
-                top: 8,
+                top: 4,
                 // Allow space for the FloatingActionButton
                 bottom: 70,
               ),
@@ -379,6 +529,20 @@ class _BrowsePageState extends State<BrowsePage> {
                 crossAxisCount: crossAxisCount,
                 files: visibleFiles,
                 selectedFiles: selectedFiles,
+                showUnfiledAtRoot: isAtRoot,
+                onQuickMove: (file) {
+                  if (widget.onQuickMove != null) {
+                    widget.onQuickMove!(context, file);
+                  } else {
+                    unawaited(
+                      MoveNoteButton.openMoveDialog(
+                        context,
+                        filesToMove: [file],
+                        unselectNotes: () => selectedFiles.value = [],
+                      ),
+                    );
+                  }
+                },
               ),
             ),
           ],
@@ -392,7 +556,9 @@ class _BrowsePageState extends State<BrowsePage> {
           ? null
           : [
               IconButton(
-                tooltip: selectedFiles.value.every(stows.pinnedNotes.value.contains)
+                tooltip: selectedFiles.value.every(
+                  stows.pinnedNotes.value.contains,
+                )
                     ? '取消置顶'
                     : '置顶笔记',
                 icon: Icon(
@@ -422,6 +588,43 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
               ExportNoteButton(selectedFiles: selectedFiles.value),
             ],
+    );
+  }
+}
+
+class _BrowseNewFolderButton extends StatelessWidget {
+  const new({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return Material(
+      color: colorScheme.primaryContainer.withValues(alpha: 0.7),
+      borderRadius: const .all(.circular(kSaberCardRadius)),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const .all(.circular(kSaberCardRadius)),
+        child: Padding(
+          padding: const .symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              Icon(Icons.add_rounded, size: 16, color: colorScheme.primary),
+              const SizedBox(width: 4),
+              Text(
+                '新建文件夹',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: .w600,
+                  color: colorScheme.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

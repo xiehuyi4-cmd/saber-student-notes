@@ -151,13 +151,15 @@ class const LeftNavbar({
                           ? Offstage(
                               offstage: isFullyCollapsed,
                               child: Column(
-                                crossAxisAlignment: .start,
+                                crossAxisAlignment: .stretch,
                                 children: [
                                   Padding(
-                                    padding: const .symmetric(vertical: 10),
+                                    padding: const .fromLTRB(8, 8, 8, 6),
                                     child: Divider(
                                       height: 1,
-                                      color: colorScheme.outlineVariant,
+                                      thickness: 0.75,
+                                      color: colorScheme.outlineVariant
+                                          .withValues(alpha: 0.65),
                                     ),
                                   ),
                                   const Expanded(child: FileTree()),

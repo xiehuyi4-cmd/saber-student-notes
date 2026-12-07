@@ -20,16 +20,25 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
+import 'package:saber/data/student_folder_style.dart';
 import 'package:saber/i18n/strings.g.dart';
 
-class const RecentPage({super.key}) extends StatefulHookWidget {
+class RecentPage extends StatefulHookWidget {
+  const new({super.key, this.onQuickMove});
+
+  final void Function(BuildContext context, String filePath)? onQuickMove;
+
   @override
   State<RecentPage> createState() => _RecentPageState();
 }
 
 class _RecentPageState extends State<RecentPage> {
+  static const _maxHomeRecentFiles = 8;
+
   final List<String> filePaths = [];
   List<String> allLibraryFiles = [];
+  List<String> topFolders = [];
+  Map<String, int> topFolderCounts = const {};
   var failed = false;
   var searching = false;
   var pinnedOnly = false;
@@ -70,6 +79,7 @@ class _RecentPageState extends State<RecentPage> {
   @override
   void initState() {
     findRecentlyAccessedNotes();
+    _refreshSubjectFolders();
     fileWriteSubscription = FileManager.fileWriteStream.stream.listen(
       fileWriteListener,
     );
@@ -83,6 +93,7 @@ class _RecentPageState extends State<RecentPage> {
   void dispose() {
     searchController.dispose();
     selectedFiles.removeListener(_setState);
+    selectedFiles.dispose();
     fileWriteSubscription?.cancel();
     super.dispose();
   }
@@ -111,12 +122,57 @@ class _RecentPageState extends State<RecentPage> {
     });
   }
 
+  String? _currentRouterLocation() {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return null;
+    try {
+      return GoRouterState.of(context).uri.toString();
+    } catch (_) {
+      try {
+        return router.routerDelegate.currentConfiguration.uri.toString();
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
+  Future<void> _refreshSubjectFolders({bool fromFileListener = false}) async {
+    if (!mounted) return;
+    if (fromFileListener) {
+      final location = _currentRouterLocation();
+      if (location != null && !location.startsWith(RoutePaths.prefixOfHome)) {
+        return;
+      }
+    }
+
+    final root = await FileManager.getChildrenOfDirectory('/');
+    final dirs = root?.directories ?? const <String>[];
+    final all = await FileManager.getAllFiles();
+    final counts = <String, int>{for (final d in dirs) d: 0};
+    for (final rawFile in all) {
+      final norm = StudentFolderStyle.normalizeFolderPath(rawFile);
+      if (norm.isEmpty) continue;
+      final parts = norm.substring(1).split('/');
+      if (parts.length >= 2) {
+        final top = parts.first;
+        if (counts.containsKey(top)) {
+          counts[top] = counts[top]! + 1;
+        }
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      topFolders = dirs;
+      topFolderCounts = counts;
+      allLibraryFiles = all;
+    });
+  }
+
   StreamSubscription? fileWriteSubscription;
   void fileWriteListener(FileOperation event) {
     findRecentlyAccessedNotes(fromFileListener: true);
-    if (searching || searchController.text.isNotEmpty) {
-      _refreshAllLibraryFiles();
-    }
+    _refreshSubjectFolders(fromFileListener: true);
   }
 
   void _setState() => setState(() {});
@@ -126,8 +182,10 @@ class _RecentPageState extends State<RecentPage> {
 
     if (fromFileListener) {
       // don't refresh if we're not on the home page
-      final location = GoRouterState.of(context).uri.toString();
-      if (!location.startsWith(RoutePaths.prefixOfHome)) return;
+      final location = _currentRouterLocation();
+      if (location != null && !location.startsWith(RoutePaths.prefixOfHome)) {
+        return;
+      }
     }
 
     final children = await FileManager.getRecentlyAccessed();
@@ -151,26 +209,33 @@ class _RecentPageState extends State<RecentPage> {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 640;
     final contentWidth = screenWidth >= 600 ? screenWidth - 80 : screenWidth;
-    final crossAxisCount = (contentWidth / 290).floor().clamp(2, 4);
+    final crossAxisCount = (contentWidth / 225).floor().clamp(2, 4);
     useListenable(stows.homeLayout);
     useListenable(stows.pinnedNotes);
+    useListenable(stows.folderColorsJson);
 
     final query = searchController.text.trim().toLowerCase();
     final pinnedSet = stows.pinnedNotes.value.toSet();
     final sourcePool = query.isEmpty
         ? filePaths
         : (allLibraryFiles.isNotEmpty ? allLibraryFiles : filePaths);
+    final hasAnyPinned = filePaths.any(pinnedSet.contains);
+    final effectivePinnedOnly = query.isEmpty && pinnedOnly && hasAnyPinned;
     final orderedFiles = [
       for (final p in stows.pinnedNotes.value)
         if (sourcePool.contains(p)) p,
-      if (!pinnedOnly)
+      if (!effectivePinnedOnly)
         for (final p in sourcePool)
           if (!pinnedSet.contains(p)) p,
     ];
-    final hasAnyPinned = filePaths.any(pinnedSet.contains);
     final visibleFiles = query.isEmpty
         ? orderedFiles
         : orderedFiles.where((p) => p.toLowerCase().contains(query)).toList();
+    final hasOverflowRecent =
+        query.isEmpty && visibleFiles.length > _maxHomeRecentFiles;
+    final displayFiles = hasOverflowRecent
+        ? visibleFiles.take(_maxHomeRecentFiles).toList(growable: false)
+        : visibleFiles;
 
     return Scaffold(
       body: CustomScrollView(
@@ -195,18 +260,20 @@ class _RecentPageState extends State<RecentPage> {
                 ),
                 if (visibleFiles.isNotEmpty) ...[
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const .symmetric(horizontal: 8, vertical: 3),
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHigh,
                       borderRadius: const .all(.circular(kSaberCardRadius)),
                     ),
-                    child: Text(
-                      '${visibleFiles.length} 份',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: .w500,
-                        color: colorScheme.onSurfaceVariant,
+                    child: Padding(
+                      padding: const .symmetric(horizontal: 8, vertical: 3),
+                      child: Text(
+                        '${visibleFiles.length} 份',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: .w500,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -313,7 +380,9 @@ class _RecentPageState extends State<RecentPage> {
                 IconButton(
                   tooltip: searching ? '关闭搜索' : '全库搜索笔记',
                   icon: Icon(
-                    searching ? Icons.search_off_outlined : Icons.search_outlined,
+                    searching
+                        ? Icons.search_off_outlined
+                        : Icons.search_outlined,
                   ),
                   onPressed: () {
                     final next = !searching;
@@ -353,38 +422,94 @@ class _RecentPageState extends State<RecentPage> {
                 ),
               ),
             ),
-          if (query.isEmpty)
+          if (query.isEmpty) ...[
             SliverToBoxAdapter(
               child: Padding(
                 padding: const .fromLTRB(24, 8, 24, 8),
                 child: _QuickWorkspaceStrip(
-                  onNewNote: () => context.push(RoutePaths.edit),
+                  onNewNote: () => GoRouter.maybeOf(context)?.push(
+                    RoutePaths.edit,
+                  ),
                   onImport: () => NewNoteButton.importNotes(context),
-                  onOpenStudyHub: () => context.go(HomeRoutes.studyPath()),
-                  trailing: !failed && hasAnyPinned
-                      ? SegmentedButton<bool>(
-                          showSelectedIcon: false,
-                          style: const ButtonStyle(
-                            visualDensity: .compact,
-                            tapTargetSize: .shrinkWrap,
-                          ),
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('全部')),
-                            ButtonSegment(value: true, label: Text('已置顶')),
-                          ],
-                          selected: {pinnedOnly},
-                          onSelectionChanged: (s) =>
-                              setState(() => pinnedOnly = s.first),
-                        )
-                      : null,
+                  onOpenStudyHub: () => GoRouter.maybeOf(context)?.go(
+                    HomeRoutes.studyPath(),
+                  ),
                 ),
               ),
-            )
-          else
+            ),
+            if (topFolders.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _SubjectFolderShelf(
+                  key: const ValueKey('home-subject-shelf'),
+                  folders: topFolders,
+                  folderCounts: topFolderCounts,
+                  onOpenAll: () => GoRouter.maybeOf(context)?.go(
+                    HomeRoutes.browseFilePath('/'),
+                  ),
+                  onOpenFolder: (folder) => GoRouter.maybeOf(context)?.go(
+                    HomeRoutes.browseFilePath('/$folder'),
+                  ),
+                ),
+              ),
+          ] else
             const SliverToBoxAdapter(child: SizedBox(height: 6)),
-          if (failed) ...[
+          if (!failed || query.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                key: const ValueKey('home-recent-section'),
+                padding: const .fromLTRB(24, 12, 24, 4),
+                child: Row(
+                  crossAxisAlignment: .center,
+                  children: [
+                    Text(
+                      query.isEmpty ? '最近学习' : '搜索结果',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: .w600,
+                        letterSpacing: -0.2,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Wrap(
+                        alignment: .end,
+                        crossAxisAlignment: .center,
+                        spacing: 10,
+                        runSpacing: 6,
+                        children: [
+                          if (query.isEmpty && !failed && hasAnyPinned)
+                            SegmentedButton<bool>(
+                              showSelectedIcon: false,
+                              style: const ButtonStyle(
+                                visualDensity: .compact,
+                                tapTargetSize: .shrinkWrap,
+                              ),
+                              segments: const [
+                                ButtonSegment(value: false, label: Text('全部')),
+                                ButtonSegment(value: true, label: Text('已置顶')),
+                              ],
+                              selected: {effectivePinnedOnly},
+                              onSelectionChanged: (s) =>
+                                  setState(() => pinnedOnly = s.first),
+                            ),
+                          if (hasOverflowRecent)
+                            _SectionLinkButton(
+                              label: '查看全部 ›',
+                              onTap: () => GoRouter.maybeOf(context)?.go(
+                                HomeRoutes.browseFilePath('/'),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (failed && query.isEmpty) ...[
             const SliverSafeArea(sliver: SliverToBoxAdapter(child: Welcome())),
-          ] else if (visibleFiles.isEmpty && query.isNotEmpty) ...[
+          ] else if (displayFiles.isEmpty && query.isNotEmpty) ...[
             const SliverSafeArea(
               sliver: SliverToBoxAdapter(
                 child: Padding(
@@ -395,14 +520,28 @@ class _RecentPageState extends State<RecentPage> {
             ),
           ] else ...[
             SliverSafeArea(
+              top: false,
               minimum: const .only(
                 // Allow space for the FloatingActionButton
                 bottom: 70,
               ),
               sliver: MasonryFiles(
                 crossAxisCount: crossAxisCount,
-                files: visibleFiles,
+                files: displayFiles,
                 selectedFiles: selectedFiles,
+                onQuickMove: (file) {
+                  if (widget.onQuickMove != null) {
+                    widget.onQuickMove!(context, file);
+                  } else {
+                    unawaited(
+                      MoveNoteButton.openMoveDialog(
+                        context,
+                        filesToMove: [file],
+                        unselectNotes: () => selectedFiles.value = [],
+                      ),
+                    );
+                  }
+                },
               ),
             ),
           ],
@@ -413,7 +552,9 @@ class _RecentPageState extends State<RecentPage> {
           ? null
           : [
               IconButton(
-                tooltip: selectedFiles.value.every(stows.pinnedNotes.value.contains)
+                tooltip: selectedFiles.value.every(
+                  stows.pinnedNotes.value.contains,
+                )
                     ? '取消置顶'
                     : '置顶笔记',
                 icon: Icon(
@@ -447,19 +588,201 @@ class _RecentPageState extends State<RecentPage> {
   }
 }
 
+class _SubjectFolderShelf extends StatelessWidget {
+  const new({
+    super.key,
+    required this.folders,
+    required this.folderCounts,
+    required this.onOpenAll,
+    required this.onOpenFolder,
+  });
+
+  final List<String> folders;
+  final Map<String, int> folderCounts;
+  final VoidCallback onOpenAll;
+  final void Function(String folder) onOpenFolder;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    final isDark = Theme.brightnessOf(context) == .dark;
+
+    return Padding(
+      padding: const .only(top: 10, bottom: 2),
+      child: Column(
+        crossAxisAlignment: .start,
+        children: [
+          Padding(
+            padding: const .symmetric(horizontal: 24),
+            child: Row(
+              children: [
+                Text(
+                  '学科文件夹',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: .w600,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const Spacer(),
+                _SectionLinkButton(label: '管理全部 ›', onTap: onOpenAll),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: .horizontal,
+            padding: const .symmetric(horizontal: 24, vertical: 2),
+            child: Row(
+              children: [
+                for (var i = 0; i < folders.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  _SubjectFolderPill(
+                    name: folders[i],
+                    dotColor: StudentFolderStyle.dotColorFor(
+                      '/${folders[i]}',
+                      colorScheme.primary,
+                    ),
+                    count: folderCounts[folders[i]] ?? 0,
+                    isDark: isDark,
+                    onTap: () => onOpenFolder(folders[i]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubjectFolderPill extends StatelessWidget {
+  const new({
+    required this.name,
+    required this.dotColor,
+    required this.count,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  final String name;
+  final Color dotColor;
+  final int count;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+
+    return TactilePress(
+      pressedScale: 0.975,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colorScheme.surface,
+          borderRadius: const .all(.circular(kSaberCardRadius)),
+          border: isDark
+              ? Border.all(
+                  color: colorScheme.onSurface.withValues(alpha: 0.08),
+                  width: 0.75,
+                )
+              : null,
+          boxShadow: isDark ? null : kSaberSoftShadow,
+        ),
+        child: Material(
+          type: .transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: const .all(.circular(kSaberCardRadius)),
+            child: Padding(
+              padding: const .symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                mainAxisSize: .min,
+                children: [
+                  SizedBox(
+                    width: 8,
+                    height: 8,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: .circle,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: .w500,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: .w500,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLinkButton extends StatelessWidget {
+  const new({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return Material(
+      type: .transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const .all(.circular(8)),
+        child: Padding(
+          padding: const .symmetric(horizontal: 6, vertical: 4),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: .w500,
+              color: colorScheme.primary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _QuickWorkspaceStrip extends StatelessWidget {
   const new({
     required this.onNewNote,
     required this.onImport,
     required this.onOpenStudyHub,
-    this.trailing,
   });
 
   final VoidCallback onNewNote;
   final VoidCallback onImport;
   final VoidCallback onOpenStudyHub;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -468,50 +791,40 @@ class _QuickWorkspaceStrip extends StatelessWidget {
     final obsidianBg = isDark ? SaberTheme.darkInk : SaberTheme.lightInk;
     final obsidianFg = isDark ? SaberTheme.darkCanvas : SaberTheme.lightSurface;
 
-    return Row(
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: .center,
       children: [
-        Expanded(
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: .center,
-            children: [
-              _ActionPillButton(
-                icon: Icons.add_rounded,
-                label: '新建笔记',
-                backgroundColor: obsidianBg,
-                foregroundColor: obsidianFg,
-                iconColor: obsidianFg,
-                isPrimary: true,
-                onTap: onNewNote,
-              ),
-              _ActionPillButton(
-                icon: Icons.file_upload_outlined,
-                label: '导入 PDF / 笔记',
-                backgroundColor: colorScheme.surface,
-                foregroundColor: colorScheme.onSurface,
-                iconColor: colorScheme.primary,
-                onTap: onImport,
-              ),
-              ValueListenableBuilder<int>(
-                valueListenable: StudyReviewStore.pendingCount,
-                builder: (context, pending, _) => _ActionPillButton(
-                  icon: Icons.auto_stories_outlined,
-                  label: '错题本',
-                  badgeText: pending > 0 ? '$pending 待复盘' : null,
-                  backgroundColor: colorScheme.surface,
-                  foregroundColor: colorScheme.onSurface,
-                  iconColor: colorScheme.primary,
-                  onTap: onOpenStudyHub,
-                ),
-              ),
-            ],
+        _ActionPillButton(
+          icon: Icons.add_rounded,
+          label: '新建笔记',
+          backgroundColor: obsidianBg,
+          foregroundColor: obsidianFg,
+          iconColor: obsidianFg,
+          isPrimary: true,
+          onTap: onNewNote,
+        ),
+        _ActionPillButton(
+          icon: Icons.file_upload_outlined,
+          label: '导入 PDF / 笔记',
+          backgroundColor: colorScheme.surface,
+          foregroundColor: colorScheme.onSurface,
+          iconColor: colorScheme.primary,
+          onTap: onImport,
+        ),
+        ValueListenableBuilder<int>(
+          valueListenable: StudyReviewStore.pendingCount,
+          builder: (context, pending, _) => _ActionPillButton(
+            icon: Icons.auto_stories_outlined,
+            label: '错题本',
+            badgeText: pending > 0 ? '$pending 待复盘' : null,
+            backgroundColor: colorScheme.surface,
+            foregroundColor: colorScheme.onSurface,
+            iconColor: colorScheme.primary,
+            onTap: onOpenStudyHub,
           ),
         ),
-        if (trailing != null) ...[
-          const SizedBox(width: 16),
-          trailing!,
-        ],
       ],
     );
   }
@@ -579,18 +892,20 @@ class _ActionPillButton extends StatelessWidget {
                   ),
                   if (badgeText != null) ...[
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const .symmetric(horizontal: 8, vertical: 2),
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         color: colorScheme.primaryContainer,
                         borderRadius: const .all(.circular(kSaberCardRadius)),
                       ),
-                      child: Text(
-                        badgeText!,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: .w500,
-                          color: colorScheme.primary,
+                      child: Padding(
+                        padding: const .symmetric(horizontal: 8, vertical: 2),
+                        child: Text(
+                          badgeText!,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: .w500,
+                            color: colorScheme.primary,
+                          ),
                         ),
                       ),
                     ),

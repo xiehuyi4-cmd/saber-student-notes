@@ -72,6 +72,7 @@ class _HomeLayoutDialogOption extends StatelessWidget {
       title: Text(switch (homeLayout) {
         .masonryGrid => t.home.layout.masonryGrid,
         .simpleGrid => t.home.layout.simpleGrid,
+        .compactList => '简洁列表视图',
       }),
       trailing: selected ? const Icon(Icons.check) : null,
       selected: selected,
@@ -85,12 +86,14 @@ enum HomeLayout({
   required final bool fillVertical,
 }) {
   masonryGrid(fillVertical: false),
-  simpleGrid(fillVertical: true);
+  simpleGrid(fillVertical: true),
+  compactList(fillVertical: false);
 
   static const codec = EnumCodec(values);
 
   Widget get icon => switch (this) {
     .masonryGrid => const Icon(Symbols.browse),
     .simpleGrid => const Icon(Icons.grid_view),
+    .compactList => const Icon(Icons.view_list_outlined),
   };
 }
