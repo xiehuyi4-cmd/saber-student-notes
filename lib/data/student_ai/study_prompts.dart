@@ -27,7 +27,7 @@ String formatStudyMarkdownForPlainNote(String markdown) {
   if (normalized.isEmpty) return '';
 
   // Convert display and inline LaTeX delimiters to readable Unicode math.
-  var out = normalized.replaceAllMapped(
+  final out = normalized.replaceAllMapped(
     RegExp(
       r'\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|\$([^\$\n]+?)\$',
     ),
@@ -60,8 +60,10 @@ String formatStudyMarkdownForPlainNote(String markdown) {
         .replaceAllMapped(RegExp(r'`([^`\n]+?)`'), (m) => m.group(1)!);
     formattedLines.add(line);
   }
-  out = formattedLines.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
-  return out;
+  return formattedLines
+      .join('\n')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
 }
 
 /// Paginates formatted study text along paragraph/line boundaries so sentences
