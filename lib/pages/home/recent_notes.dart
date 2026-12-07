@@ -10,6 +10,7 @@ import 'package:saber/components/home/move_note_button.dart';
 import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/note_selection_bar.dart';
 import 'package:saber/components/home/welcome.dart';
+import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';

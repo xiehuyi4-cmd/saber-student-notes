@@ -2372,7 +2372,7 @@ class EditorState extends State<Editor> {
 
   void _openVocabQuickDrawer() {
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final activePage = currentPageIndex ?? 0;
+    final activePage = currentPageIndex;
     if (screenWidth >= 720) {
       showGeneralDialog<void>(
         context: context,
@@ -2915,7 +2915,8 @@ class EditorState extends State<Editor> {
                       tooltip: '查看本笔记关联错题',
                       onPressed: _openNoteMistakesSheet,
                     ),
-                  if (!widget.isWhiteboard && coreInfo.filePath.isNotEmpty)
+                  if (widget.customTitle == null &&
+                      coreInfo.filePath.isNotEmpty)
                     IconButton(
                       key: const ValueKey('editor-vocab-drawer-btn'),
                       icon: const Icon(Icons.translate_rounded, size: 20),
