@@ -317,7 +317,7 @@ class const _RouteTile({
                           SizeTransition(
                             sizeFactor: ReverseAnimation(expandAnimation),
                             axis: .vertical,
-                            axisAlignment: -1.0,
+                            alignment: .topCenter,
                             child: SizedBox(
                               width: 60,
                               child: Padding(

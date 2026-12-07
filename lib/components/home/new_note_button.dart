@@ -177,7 +177,7 @@ class _NewNoteButtonState extends State<NewNoteButton> {
                   message: t.home.tooltips.newNote,
                   child: Center(
                     child: Icon(
-                      open.value ? Icons.close_rounded : Icons.add_rounded,
+                      open ? Icons.close_rounded : Icons.add_rounded,
                       size: 22,
                       color: fg,
                     ),
