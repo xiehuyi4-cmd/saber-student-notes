@@ -393,15 +393,15 @@ class _StudyHubPageState extends State<StudyHubPage> {
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 72,
+          height: isWide ? 72 : 64,
           child: Padding(
-            padding: const .symmetric(horizontal: 24),
+            padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14),
             child: Row(
               children: [
                 Text(
                   '错题本',
                   style: TextStyle(
-                    fontSize: 24,
+                    fontSize: isWide ? 24 : 19,
                     fontWeight: .w600,
                     letterSpacing: -0.4,
                     color: colorScheme.onSurface,
@@ -416,7 +416,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                       borderRadius: const .all(.circular(kSaberCardRadius)),
                     ),
                     child: Text(
-                      '${items.length} 道',
+                      isWide ? '${items.length} 道' : '${items.length}',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: .w500,
@@ -509,9 +509,9 @@ class _StudyHubPageState extends State<StudyHubPage> {
                         borderRadius: const .all(.circular(kSaberCardRadius)),
                         onTap: busy ? null : _openAiSettings,
                         child: Padding(
-                          padding: const .symmetric(
-                            horizontal: 14,
-                            vertical: 10,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isWide ? 14 : 10,
+                            vertical: isWide ? 10 : 8,
                           ),
                           child: Row(
                             mainAxisSize: .min,
@@ -526,17 +526,22 @@ class _StudyHubPageState extends State<StudyHubPage> {
                                       : colorScheme.outline,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                aiConfig.isConfigured
-                                    ? aiConfig.model
-                                    : '配置 AI',
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: .w500,
-                                  color: colorScheme.onSurface,
+                              const SizedBox(width: 6),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: isWide ? 160 : 72,
+                                ),
+                                child: Text(
+                                  aiConfig.isConfigured
+                                      ? aiConfig.model
+                                      : '配置 AI',
+                                  maxLines: 1,
+                                  overflow: .ellipsis,
+                                  style: TextStyle(
+                                    fontSize: isWide ? 13 : 12,
+                                    fontWeight: .w500,
+                                    color: colorScheme.onSurface,
+                                  ),
                                 ),
                               ),
                             ],
@@ -547,7 +552,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                   ),
                 ),
                 if (filtered.isNotEmpty) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Tooltip(
                     message: '导出当前筛选为 A4 试卷 PDF',
                     child: DecoratedBox(
@@ -557,6 +562,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                         boxShadow: isDark ? null : kSaberSoftShadow,
                       ),
                       child: IconButton(
+                        visualDensity: isWide ? null : .compact,
                         onPressed: busy ? null : () => _exportPdf(filtered),
                         icon: Icon(
                           Icons.picture_as_pdf_outlined,
@@ -567,7 +573,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                     ),
                   ),
                 ],
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 PopupMenuButton<_StudyAddAction>(
                   tooltip: '录入新错题',
                   onSelected: _handleAddAction,
@@ -614,7 +620,10 @@ class _StudyHubPageState extends State<StudyHubPage> {
                   ],
                   child: TactilePress(
                     child: Container(
-                      padding: const .symmetric(horizontal: 16, vertical: 10),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isWide ? 16 : 11,
+                        vertical: isWide ? 10 : 8,
+                      ),
                       decoration: BoxDecoration(
                         color: primaryBg,
                         borderRadius: const .all(.circular(kSaberCardRadius)),
@@ -625,14 +634,14 @@ class _StudyHubPageState extends State<StudyHubPage> {
                         children: [
                           Icon(
                             Icons.add_rounded,
-                            size: 17,
+                            size: 16,
                             color: primaryFg,
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 4),
                           Text(
                             '录错题',
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: isWide ? 13.5 : 12.5,
                               fontWeight: .w600,
                               color: primaryFg,
                             ),

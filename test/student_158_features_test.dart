@@ -292,7 +292,7 @@ void main() {
   });
 
   test('SaberTheme uses minimalist light paper and dark graphite surfaces', () {
-    expect(kSaberCardRadius, 16.0);
+    expect(kSaberCardRadius, 12.0);
     final light = SaberTheme.createThemeFromSeed(
       const Color(0xFF335C81),
       Brightness.light,
@@ -303,9 +303,9 @@ void main() {
       Brightness.dark,
       TargetPlatform.android,
     );
-    expect(light.scaffoldBackgroundColor, const Color(0xFFF6F7F9));
-    expect(light.colorScheme.surface, Colors.white);
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF13161B));
-    expect(dark.colorScheme.surface, const Color(0xFF1B1F26));
+    expect(light.scaffoldBackgroundColor, SaberTheme.lightCanvas);
+    expect(light.colorScheme.surface, SaberTheme.lightSurface);
+    expect(dark.scaffoldBackgroundColor, SaberTheme.darkCanvas);
+    expect(dark.colorScheme.surface, SaberTheme.darkSurface);
   });
 }

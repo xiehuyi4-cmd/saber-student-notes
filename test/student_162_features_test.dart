@@ -85,8 +85,10 @@ void main() {
     testWidgets(
       'all 5 collapsed zh-Hans labels render cleanly without truncation and center directly under icons',
       (tester) async {
-        LocaleSettings.setLocaleRawSync('zh-Hans-CN');
-        addTearDown(() => LocaleSettings.setLocaleRawSync('en'));
+        await tester.runAsync(() => LocaleSettings.setLocaleRaw('zh-Hans-CN'));
+        addTearDown(() async {
+          await LocaleSettings.setLocale(AppLocale.en);
+        });
 
         tester.view.physicalSize = const Size(1280, 800);
         tester.view.devicePixelRatio = 1.0;
@@ -160,11 +162,13 @@ void main() {
     expect(find.byKey(const ValueKey('editor-toolbar-fab')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('editor-toolbar-fab')));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.byKey(const ValueKey('editor-toolbar-fab')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('editor-toolbar-toggle')));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.byKey(const ValueKey('editor-toolbar-fab')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
