@@ -73,18 +73,15 @@ abstract final class HandwritingBeautifier {
         stroke.toolId != .pencil) {
       return false;
     }
-    if (stroke.points.length < 4) return false;
+    if (stroke.length < 4) return false;
 
     final polished = polishPoints(
-      stroke.points,
+      stroke.pointVectors,
       strokeSize: stroke.options.size,
       pressureEnabled: stroke.pressureEnabled,
       level: level,
     );
-    stroke.points
-      ..clear()
-      ..addAll(polished);
-    stroke.markPolygonNeedsUpdating();
+    stroke.replacePoints(polished);
     return true;
   }
 

@@ -28,6 +28,18 @@ class Stroke {
     for (final p in points) if (p.isFinite) [p.x, p.y],
   ];
 
+  /// Read-only view of the stroke's point vectors for geometric tools such as
+  /// handwriting beautification and scribble-to-erase.
+  List<PointVector> get pointVectors => List.unmodifiable(points);
+
+  /// Replaces the stroke's point vectors and invalidates cached geometry.
+  void replacePoints(Iterable<PointVector> newPoints) {
+    points
+      ..clear()
+      ..addAll(newPoints);
+    markPolygonNeedsUpdating();
+  }
+
   /// Whether the stroke's polygon forms a closed outline (e.g. shapes).
   ///
   /// Closed shapes additionally check the segment from the last polygon

@@ -30,7 +30,10 @@ abstract final class ScribbleEraser {
         stroke.toolId != .pencil) {
       return false;
     }
-    return isScribblePoints(stroke.points, strokeSize: stroke.options.size);
+    return isScribblePoints(
+      stroke.pointVectors,
+      strokeSize: stroke.options.size,
+    );
   }
 
   /// Pure point-level geometry check for unit testing and gesture detection.
@@ -143,7 +146,10 @@ abstract final class ScribbleEraser {
     if (existingStrokes.isEmpty) return const [];
     if (!isScribbleGesture(candidateScribble)) return const [];
 
-    final scribbleSamples = _samplePoints(candidateScribble.points, step: 8.0);
+    final scribbleSamples = _samplePoints(
+      candidateScribble.pointVectors,
+      step: 8.0,
+    );
     if (scribbleSamples.isEmpty) return const [];
 
     final scribbleBounds = _boundsOf(scribbleSamples);
