@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:one_dollar_unistroke_recognizer/one_dollar_unistroke_recognizer.dart';
@@ -220,17 +221,55 @@ class HoldToShapeTracker {
       final offsets = [
         for (final p in stroke.recognitionPoints) Offset(p[0], p[1]),
       ];
-      if (offsets.length >= 3) {
-        final lineShape = recognizeUnistroke(
-          offsets,
-          overrideReferenceUnistrokes: default$1Unistrokes
-              .where((u) => u.name == DefaultUnistrokeNames.line)
-              .toList(),
+      if (offsets.length >= 2) {
+        return RecognizedUnistroke(
+          DefaultUnistrokeNames.line,
+          1.0,
+          originalPoints: offsets,
+          referenceUnistrokes: default$1Unistrokes,
         );
-        if (lineShape != null && lineShape.score >= _minLineScore) {
-          return lineShape;
-        }
       }
+    }
+
+    return _detectGeometricLine(stroke);
+  }
+
+  /// Pure geometric straight-line detector that works even for perfectly
+  /// horizontal or vertical strokes where `$1` bounding-box scaling divides
+  /// by zero.
+  RecognizedUnistroke? _detectGeometricLine(Stroke stroke) {
+    final offsets = [
+      for (final p in stroke.recognitionPoints) Offset(p[0], p[1]),
+    ];
+    if (offsets.length < 3) return null;
+
+    final start = offsets.first;
+    final end = offsets.last;
+    final dx = end.dx - start.dx;
+    final dy = end.dy - start.dy;
+    final chordLen = math.sqrt(dx * dx + dy * dy);
+    if (chordLen < minPathLength) return null;
+
+    var totalLen = 0.0;
+    var maxPerp = 0.0;
+    for (var i = 0; i < offsets.length; i++) {
+      final pt = offsets[i];
+      if (i > 0) {
+        totalLen += (pt - offsets[i - 1]).distance;
+      }
+      final perp = ((pt.dx - start.dx) * dy - (pt.dy - start.dy) * dx).abs() /
+          chordLen;
+      if (perp > maxPerp) maxPerp = perp;
+    }
+
+    final maxAllowedDeviation = math.max(8.0, chordLen * 0.045);
+    if (maxPerp <= maxAllowedDeviation && totalLen <= chordLen * 1.15) {
+      return RecognizedUnistroke(
+        DefaultUnistrokeNames.line,
+        1.0,
+        originalPoints: offsets,
+        referenceUnistrokes: default$1Unistrokes,
+      );
     }
     return null;
   }

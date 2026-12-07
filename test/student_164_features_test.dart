@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +29,16 @@ import 'package:saber/pages/home/browse.dart';
 import 'package:sbn/tool_id.dart';
 
 import 'utils/test_mock_channel_handlers.dart';
+
+/// Valid 1x1 white PNG for deterministic widget tests without blocking on Skia.
+final _kTinyPng = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00,
+  0x0C, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0xF8, 0xFF, 0xFF, 0x3F,
+  0x00, 0x05, 0xFE, 0x02, 0xFE, 0xDC, 0xCC, 0x59, 0xE7, 0x00, 0x00, 0x00,
+  0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+]);
 
 class _FakeRecognitionClient extends StudyAiClient {
   new(this.chunks);
@@ -63,6 +74,15 @@ Stroke _makeLineStroke() {
   return stroke;
 }
 
+Future<void> _flushRealIo(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setupMockPathProvider();
@@ -70,8 +90,21 @@ void main() {
   setupMockWindowManager();
   FlavorConfig.setup();
 
+  late Directory isolatedRoot;
+  late String previousDocsDir;
+
   setUpAll(() async {
     await FileManager.init(shouldWatchRootDirectory: false);
+    previousDocsDir = FileManager.documentsDirectory;
+    isolatedRoot = Directory.systemTemp.createTempSync('saber_164_test_');
+    FileManager.documentsDirectory = isolatedRoot.path;
+  });
+
+  tearDownAll(() {
+    FileManager.documentsDirectory = previousDocsDir;
+    if (isolatedRoot.existsSync()) {
+      isolatedRoot.deleteSync(recursive: true);
+    }
   });
 
   group('StudentFolderStyle path normalization & subject colors', () {
@@ -150,9 +183,11 @@ void main() {
           );
         });
         addTearDown(() async {
-          await FileManager.deleteFile('/电工电子_164${Editor.extension}');
-          await FileManager.deleteDirectory('/大学物理_164');
-          await FileManager.deleteDirectory('/理论力学_164');
+          await tester.runAsync(() async {
+            await FileManager.deleteFile('/电工电子_164${Editor.extension}');
+            await FileManager.deleteDirectory('/大学物理_164');
+            await FileManager.deleteDirectory('/理论力学_164');
+          });
         });
 
         tester.view.physicalSize = const Size(1280, 800);
@@ -179,6 +214,8 @@ void main() {
         );
 
         await tester.tap(find.text('打开移动'));
+        await tester.pump();
+        await _flushRealIo(tester);
         await tester.pumpAndSettle();
 
         // Must never reuse cramped GridFolders inside MoveNoteDialog.
@@ -201,7 +238,8 @@ void main() {
 
         // Single tap selects target folder without leaving root.
         await tester.tap(physicsText);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await _flushRealIo(tester);
         expect(
           tester.widget<FilledButton>(confirmBtnFinder).onPressed,
           isNotNull,
@@ -213,11 +251,13 @@ void main() {
 
         // Trailing chevron enters subfolder; root breadcrumb returns.
         await tester.tap(find.byKey(const ValueKey('move-enter-大学物理_164')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await _flushRealIo(tester);
         expect(find.text('静力学'), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('move-breadcrumb-root')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await _flushRealIo(tester);
         expect(find.text('理论力学_164'), findsOneWidget);
 
         // Verify zero overflow on narrow 360x640 screen.
@@ -244,8 +284,10 @@ void main() {
           );
         });
         addTearDown(() async {
-          await FileManager.deleteFile('/根目录散落资料_164${Editor.extension}');
-          await FileManager.deleteDirectory('/电工测试_164');
+          await tester.runAsync(() async {
+            await FileManager.deleteFile('/根目录散落资料_164${Editor.extension}');
+            await FileManager.deleteDirectory('/电工测试_164');
+          });
         });
 
         await tester.pumpWidget(
@@ -253,9 +295,7 @@ void main() {
             home: Scaffold(body: SizedBox(width: 260, child: FileTree())),
           ),
         );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 80)),
-        );
+        await _flushRealIo(tester);
         await tester.pumpAndSettle();
 
         expect(
@@ -409,7 +449,7 @@ void main() {
     });
 
     testWidgets(
-      'SelectionBar exposes recognize button and HandwritingRecognitionDialog streams LaTeX & handles missing vision config',
+      'SelectionBar exposes recognize button, stroke rasterizer outputs valid PNG, and HandwritingRecognitionDialog streams LaTeX',
       (tester) async {
         var tapped = false;
         await tester.pumpWidget(
@@ -429,19 +469,28 @@ void main() {
         await tester.pump();
         expect(tapped, isTrue);
 
-        // Unconfigured vision state shows clear setup CTA.
+        // Verify real vector-to-PNG stroke rasterizer returns a valid PNG header.
         final strokes = [_makeLineStroke()];
+        final rasterized = await tester.runAsync(
+          () => renderSelectedStrokesToPng(strokes),
+        );
+        expect(rasterized, isNotNull);
+        expect(rasterized!.length, greaterThan(8));
+        expect(rasterized.sublist(0, 4), const [0x89, 0x50, 0x4E, 0x47]);
+
+        // Unconfigured vision state shows clear setup CTA.
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
               body: HandwritingRecognitionDialog(
                 strokes: strokes,
                 configOverride: const StudyAiConfig(),
+                strokeRendererOverride: (_) async => _kTinyPng,
               ),
             ),
           ),
         );
-        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('handwriting-configure-vision-btn')),
           findsOneWidget,
@@ -464,12 +513,10 @@ void main() {
                   model: 'qwen-vl-max',
                   supportsVision: true,
                 ),
+                strokeRendererOverride: (_) async => _kTinyPng,
               ),
             ),
           ),
-        );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 120)),
         );
         await tester.pumpAndSettle();
 

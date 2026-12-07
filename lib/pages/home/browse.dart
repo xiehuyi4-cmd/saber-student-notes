@@ -256,16 +256,21 @@ class _BrowsePageState extends State<BrowsePage> {
             pinned: true,
             scrolledUnderElevation: 0,
             backgroundColor: theme.scaffoldBackgroundColor,
-            titleSpacing: 24,
+            titleSpacing: isWide ? 24 : 16,
             title: Row(
               children: [
-                Text(
-                  t.home.titles.browse,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: .w600,
-                    letterSpacing: -0.4,
-                    color: colorScheme.onSurface,
+                Flexible(
+                  fit: isWide ? .loose : .tight,
+                  child: Text(
+                    t.home.titles.browse,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: TextStyle(
+                      fontSize: isWide ? 24 : 19,
+                      fontWeight: .w600,
+                      letterSpacing: -0.4,
+                      color: colorScheme.onSurface,
+                    ),
                   ),
                 ),
                 if (isWide) ...[
@@ -358,6 +363,7 @@ class _BrowsePageState extends State<BrowsePage> {
             actions: [
               if (!isWide)
                 IconButton(
+                  visualDensity: .compact,
                   tooltip: searching ? '关闭搜索' : '搜索当前目录',
                   icon: Icon(searching ? Icons.search_off : Icons.search),
                   onPressed: () => setState(() {
@@ -366,6 +372,7 @@ class _BrowsePageState extends State<BrowsePage> {
                   }),
                 ),
               IconButton(
+                visualDensity: isWide ? .standard : .compact,
                 tooltip: '回收站',
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () => showDialog<void>(
@@ -375,7 +382,7 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
               const BrowseSortButton(),
               const HomeLayoutButton(),
-              const SizedBox(width: 16),
+              SizedBox(width: isWide ? 16 : 6),
             ],
           ),
           if (!isWide && searching)

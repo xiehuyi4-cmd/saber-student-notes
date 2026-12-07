@@ -56,11 +56,14 @@ class HandwritingRecognitionDialog extends StatefulWidget {
     required this.strokes,
     this.clientOverride,
     this.configOverride,
+    this.strokeRendererOverride,
   });
 
   final List<Stroke> strokes;
   final StudyAiClient? clientOverride;
   final StudyAiConfig? configOverride;
+  final Future<Uint8List?> Function(List<Stroke> strokes)?
+  strokeRendererOverride;
 
   static const _maxEdgePx = 1600.0;
 
@@ -293,9 +296,10 @@ class _HandwritingRecognitionDialogState
 
     Uint8List? png;
     try {
-      png = await HandwritingRecognitionDialog.renderSelectedStrokesToPng(
-        widget.strokes,
-      );
+      final renderer =
+          widget.strokeRendererOverride ??
+          HandwritingRecognitionDialog.renderSelectedStrokesToPng;
+      png = await renderer(widget.strokes);
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = '手写选区渲染失败：$e');
