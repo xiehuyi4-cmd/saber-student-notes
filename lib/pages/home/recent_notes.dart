@@ -267,7 +267,8 @@ class _RecentPageState extends State<RecentPage> {
             titleSpacing: 24,
             title: Row(
               children: [
-                Column(
+                Flexible(
+                  child: Column(
                   mainAxisSize: .min,
                   crossAxisAlignment: .start,
                   children: [
@@ -284,8 +285,11 @@ class _RecentPageState extends State<RecentPage> {
                     Row(
                       mainAxisSize: .min,
                       children: [
-                        Text(
+                        Flexible(
+                          child: Text(
                           t.home.titles.home,
+                          maxLines: 1,
+                          overflow: .ellipsis,
                           style: TextStyle(
                             fontSize: 23,
                             fontWeight: .w600,
@@ -293,6 +297,7 @@ class _RecentPageState extends State<RecentPage> {
                             height: 1.15,
                             color: colorScheme.onSurface,
                           ),
+                        ),
                         ),
                         if (visibleFiles.isNotEmpty) ...[
                           const SizedBox(width: 8),
@@ -320,6 +325,7 @@ class _RecentPageState extends State<RecentPage> {
                       ],
                     ),
                   ],
+                ),
                 ),
                 if (isWide) ...[
                   const SizedBox(width: 24),
@@ -469,13 +475,19 @@ class _RecentPageState extends State<RecentPage> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const .fromLTRB(24, 8, 24, 8),
-                child: _QuickWorkspaceStrip(
-                  onNewNote: () => GoRouter.maybeOf(context)?.push(
-                    RoutePaths.edit,
-                  ),
-                  onImport: () => NewNoteButton.importNotes(context),
-                  onOpenStudyHub: () => GoRouter.maybeOf(context)?.go(
-                    HomeRoutes.studyPath(),
+                child: Align(
+                  alignment: .centerLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: _QuickWorkspaceStrip(
+                      onNewNote: () => GoRouter.maybeOf(context)?.push(
+                        RoutePaths.edit,
+                      ),
+                      onImport: () => NewNoteButton.importNotes(context),
+                      onOpenStudyHub: () => GoRouter.maybeOf(context)?.go(
+                        HomeRoutes.studyPath(),
+                      ),
+                    ),
                   ),
                 ),
               ),

@@ -68,13 +68,16 @@ void main() {
         expect(find.byKey(const ValueKey('home-import-note')), findsOneWidget);
         expect(find.byKey(const ValueKey('home-open-study')), findsOneWidget);
         expect(find.text('你的笔记，从这里开始'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final image = await boundary.toImage(pixelRatio: 1);
-        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        final folder = Directory('build/home-previews')..createSync(recursive: true);
-        File('${folder.path}/home-${size.width.toInt()}-${brightness.name}.png')
-            .writeAsBytesSync(bytes!.buffer.asUint8List());
+        final layoutError = tester.takeException();
+        await tester.runAsync(() async {
+          final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 1);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          final folder = Directory('build/home-previews')..createSync(recursive: true);
+          File('${folder.path}/home-${size.width.toInt()}-${brightness.name}.png')
+              .writeAsBytesSync(bytes!.buffer.asUint8List());
+        });
+        expect(layoutError, isNull);
       });
     }
   }
