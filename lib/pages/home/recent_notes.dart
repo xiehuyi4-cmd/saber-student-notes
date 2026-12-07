@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:collapsible/collapsible.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
@@ -15,11 +14,11 @@ import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/components/home/welcome.dart';
-import 'package:saber/components/student_ai/study_note_picker.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/i18n/strings.g.dart';
 
 class const RecentPage({super.key}) extends StatefulHookWidget {
@@ -32,6 +31,7 @@ class _RecentPageState extends State<RecentPage> {
   List<String> allLibraryFiles = [];
   var failed = false;
   var searching = false;
+  var pinnedOnly = false;
   final searchController = TextEditingController();
 
   final ValueNotifier<List<String>> selectedFiles = ValueNotifier([]);
@@ -147,7 +147,8 @@ class _RecentPageState extends State<RecentPage> {
     final platform = Theme.of(context).platform;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 640;
-    final crossAxisCount = screenWidth ~/ 260 + 1;
+    final contentWidth = screenWidth >= 600 ? screenWidth - 80 : screenWidth;
+    final crossAxisCount = (contentWidth / 290).floor().clamp(2, 4);
     useListenable(stows.homeLayout);
     useListenable(stows.pinnedNotes);
 
@@ -159,9 +160,11 @@ class _RecentPageState extends State<RecentPage> {
     final orderedFiles = [
       for (final p in stows.pinnedNotes.value)
         if (sourcePool.contains(p)) p,
-      for (final p in sourcePool)
-        if (!pinnedSet.contains(p)) p,
+      if (!pinnedOnly)
+        for (final p in sourcePool)
+          if (!pinnedSet.contains(p)) p,
     ];
+    final hasAnyPinned = filePaths.any(pinnedSet.contains);
     final visibleFiles = query.isEmpty
         ? orderedFiles
         : orderedFiles.where((p) => p.toLowerCase().contains(query)).toList();
@@ -174,12 +177,12 @@ class _RecentPageState extends State<RecentPage> {
             pinned: true,
             floating: false,
             scrolledUnderElevation: 0,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            backgroundColor: colorScheme.surface,
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(1),
               child: Divider(
                 height: 1,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+                color: colorScheme.outlineVariant.withValues(alpha: 0.75),
               ),
             ),
             titleSpacing: 20,
@@ -271,7 +274,7 @@ class _RecentPageState extends State<RecentPage> {
                                 ),
                               ),
                               filled: true,
-                              fillColor: colorScheme.surface,
+                              fillColor: colorScheme.surfaceContainerLow,
                               suffixIcon: searchController.text.isEmpty
                                   ? null
                                   : IconButton(
@@ -301,26 +304,6 @@ class _RecentPageState extends State<RecentPage> {
                     });
                     if (next) _refreshAllLibraryFiles();
                   },
-                ),
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-                Padding(
-                  padding: const .symmetric(horizontal: 4),
-                  child: Tooltip(
-                    message: '离线学习整理',
-                    child: FilledButton.tonalIcon(
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) => const StudyNotePicker(),
-                      ),
-                      style: FilledButton.styleFrom(
-                        visualDensity: .compact,
-                        padding: const .symmetric(horizontal: 12, vertical: 8),
-                      ),
-                      icon: const Icon(Icons.auto_awesome, size: 16),
-                      label: const Text('错题整理', style: TextStyle(fontSize: 13)),
-                    ),
-                  ),
                 ),
               const HomeLayoutButton(),
               const SyncingButton(),
@@ -352,7 +335,57 @@ class _RecentPageState extends State<RecentPage> {
                 ),
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 6)),
+          if (query.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const .fromLTRB(24, 18, 24, 4),
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    _QuickWorkspaceStrip(
+                      isWide: screenWidth >= 780,
+                      onNewNote: () => context.push(RoutePaths.edit),
+                      onImport: () => NewNoteButton.importNotes(context),
+                      onOpenStudyHub: () => context.go(HomeRoutes.studyPath()),
+                    ),
+                    if (!failed) ...[
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Text(
+                            '最近打开',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: .w600,
+                              color: colorScheme.onSurfaceVariant,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (hasAnyPinned)
+                            SegmentedButton<bool>(
+                              showSelectedIcon: false,
+                              style: const ButtonStyle(
+                                visualDensity: .compact,
+                                tapTargetSize: .shrinkWrap,
+                              ),
+                              segments: const [
+                                ButtonSegment(value: false, label: Text('全部')),
+                                ButtonSegment(value: true, label: Text('已置顶')),
+                              ],
+                              selected: {pinnedOnly},
+                              onSelectionChanged: (s) =>
+                                  setState(() => pinnedOnly = s.first),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            )
+          else
+            const SliverToBoxAdapter(child: SizedBox(height: 6)),
           if (failed) ...[
             const SliverSafeArea(sliver: SliverToBoxAdapter(child: Welcome())),
           ] else if (visibleFiles.isEmpty && query.isNotEmpty) ...[
@@ -414,6 +447,178 @@ class _RecentPageState extends State<RecentPage> {
               ),
               ExportNoteButton(selectedFiles: selectedFiles.value),
             ],
+    );
+  }
+}
+
+
+class _QuickWorkspaceStrip extends StatelessWidget {
+  const new({
+    required this.isWide,
+    required this.onNewNote,
+    required this.onImport,
+    required this.onOpenStudyHub,
+  });
+
+  final bool isWide;
+  final VoidCallback onNewNote;
+  final VoidCallback onImport;
+  final VoidCallback onOpenStudyHub;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    final cards = <Widget>[
+      _WorkspaceActionCard(
+        icon: Icons.edit_note_rounded,
+        iconBg: colorScheme.primaryContainer,
+        iconColor: colorScheme.onPrimaryContainer,
+        title: '新建笔记',
+        subtitle: '空白页或宽行距演算纸',
+        onTap: onNewNote,
+      ),
+      _WorkspaceActionCard(
+        icon: Icons.file_upload_outlined,
+        iconBg: const Color(0xFF0F766E).withValues(alpha: 0.11),
+        iconColor: Theme.brightnessOf(context) == .dark
+            ? const Color(0xFF5EEAD4)
+            : const Color(0xFF0F766E),
+        title: '批量导入资料',
+        subtitle: '一次多选 PDF 或笔记文件',
+        onTap: onImport,
+      ),
+      ValueListenableBuilder<int>(
+        valueListenable: StudyReviewStore.pendingCount,
+        builder: (context, pending, _) => _WorkspaceActionCard(
+          icon: Icons.auto_stories_outlined,
+          iconBg: const Color(0xFFD97706).withValues(alpha: 0.11),
+          iconColor: Theme.brightnessOf(context) == .dark
+              ? const Color(0xFFFBBF24)
+              : const Color(0xFFB45309),
+          title: '错题本二刷',
+          subtitle: pending > 0 ? '$pending 道错题待复习 · 点击进入' : '查看错题集与试卷导出',
+          onTap: onOpenStudyHub,
+        ),
+      ),
+    ];
+
+    if (isWide) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 960),
+        child: Row(
+          children: [
+            for (var i = 0; i < cards.length; i++) ...[
+              if (i > 0) const SizedBox(width: 12),
+              Expanded(child: cards[i]),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 68,
+      child: ListView.separated(
+        scrollDirection: .horizontal,
+        itemCount: cards.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (_, i) => SizedBox(width: 224, child: cards[i]),
+      ),
+    );
+  }
+}
+
+class _WorkspaceActionCard extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    final isDark = Theme.brightnessOf(context) == .dark;
+    return Material(
+      color: colorScheme.surface,
+      borderRadius: const .all(.circular(14)),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const .all(.circular(14)),
+        child: Container(
+          padding: const .symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: const .all(.circular(14)),
+            border: Border.all(color: colorScheme.outlineVariant),
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: const .all(.circular(11)),
+                ),
+                child: Icon(icon, size: 20, color: iconColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: .w600,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -164,7 +164,7 @@ class _GridFolderState extends State<_GridFolder> {
                           ),
                           child: AdaptiveIcon(
                             icon: switch (widget.cardType) {
-                              .backFolder => Icons.arrow_back_rounded,
+                              .backFolder => Icons.arrow_back,
                               .newFolder => Icons.create_new_folder_outlined,
                               .realFolder => Icons.folder_outlined,
                             },

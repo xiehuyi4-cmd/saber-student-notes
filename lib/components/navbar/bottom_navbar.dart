@@ -31,35 +31,43 @@ class const BottomNavbar({
 
     return SafeArea(
       child: Padding(
-        padding: const .all(16),
+        padding: const .symmetric(horizontal: 12, vertical: 14),
         child: Align(
           alignment: AlignmentDirectional.bottomEnd,
           child: GlassyContainer(
             child: Padding(
-              padding: platform.isCupertino ? const .all(4) : const .all(8),
+              padding: platform.isCupertino ? const .all(4) : const .all(6),
               child: Semantics(
                 role: SemanticsRole.tabBar,
                 explicitChildNodes: true,
                 container: true,
-                child: Row(
-                  mainAxisSize: .min,
-                  spacing: platform.isCupertino ? 0 : 4,
-                  children: [
-                    for (int i = 0; i < routes.length; i++)
-                      MergeSemantics(
-                        child: Semantics(
-                          role: SemanticsRole.tab,
-                          selected: i == selectedIndex,
-                          child: _ToolbarButton(
-                            destination: routes[i].destination,
-                            selected: i == selectedIndex,
-                            select: () {
-                              onDestinationSelected?.call(i);
-                            },
+                child: FittedBox(
+                  fit: .scaleDown,
+                  child: SizedBox(
+                    height:
+                        _heightForPlatform(platform) -
+                        (platform.isCupertino ? 8 : 12),
+                    child: Row(
+                      mainAxisSize: .min,
+                      spacing: platform.isCupertino ? 0 : 2,
+                      children: [
+                        for (int i = 0; i < routes.length; i++)
+                          MergeSemantics(
+                            child: Semantics(
+                              role: SemanticsRole.tab,
+                              selected: i == selectedIndex,
+                              child: _ToolbarButton(
+                                destination: routes[i].destination,
+                                selected: i == selectedIndex,
+                                select: () {
+                                  onDestinationSelected?.call(i);
+                                },
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -164,7 +172,7 @@ class _ToolbarButton extends StatelessWidget {
               : colorScheme.onSurface)
         : colorScheme.onPrimaryContainer;
     return AspectRatio(
-      aspectRatio: platform.isCupertino ? 1.5 : 1.4,
+      aspectRatio: platform.isCupertino ? 1.25 : 1.15,
       child: DecoratedBox(
         decoration: BoxDecoration(color: bgColor, borderRadius: borderRadius),
         child: InkWell(
@@ -197,7 +205,7 @@ class _ToolbarButton extends StatelessWidget {
                     fontSize: 10,
                     fontWeight: .w500,
                     height: 1,
-                    overflow: .clip,
+                    overflow: .ellipsis,
                     color: fgColor,
                   ),
                   textAlign: .center,

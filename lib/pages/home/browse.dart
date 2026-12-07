@@ -143,7 +143,8 @@ class _BrowsePageState extends State<BrowsePage> {
     final platform = Theme.of(context).platform;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 640;
-    final crossAxisCount = screenWidth ~/ 260 + 1;
+    final contentWidth = screenWidth >= 600 ? screenWidth - 80 : screenWidth;
+    final crossAxisCount = (contentWidth / 290).floor().clamp(2, 4);
     useListenable(stows.homeLayout);
     useListenable(stows.pinnedNotes);
     useOnListenableChange(stows.browseSortMetric, findChildrenOfPath);
@@ -175,12 +176,12 @@ class _BrowsePageState extends State<BrowsePage> {
             toolbarHeight: 64,
             pinned: true,
             scrolledUnderElevation: 0,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            backgroundColor: colorScheme.surface,
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(1),
               child: Divider(
                 height: 1,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+                color: colorScheme.outlineVariant.withValues(alpha: 0.75),
               ),
             ),
             titleSpacing: 20,
@@ -244,7 +245,7 @@ class _BrowsePageState extends State<BrowsePage> {
                                 ),
                               ),
                               filled: true,
-                              fillColor: colorScheme.surface,
+                              fillColor: colorScheme.surfaceContainerLow,
                               suffixIcon: searchController.text.isEmpty
                                   ? null
                                   : IconButton(

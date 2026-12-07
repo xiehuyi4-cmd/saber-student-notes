@@ -20,15 +20,16 @@ class ResponsiveNavbar extends HookWidget {
   static var isLargeScreen = true;
 
   Future<void> onDestinationSelected(BuildContext context, int index) async {
-    if (index == selectedIndex) return;
     final routes = HomeRoutes.routes;
+    if (index < 0 || index >= routes.length || index == selectedIndex) return;
 
     // If leaving whiteboard with pending edits, save silently first and then
     // navigate immediately in one tap without showing a blocking SnackBar.
     final whiteboardPath = pathToFunction(RoutePaths.home)({
       'subpage': HomePage.whiteboardSubpage,
     });
-    final prevRoute = HomeRoutes.routes[selectedIndex];
+    final safePrevIndex = selectedIndex.clamp(0, routes.length - 1);
+    final prevRoute = routes[safePrevIndex];
     if (prevRoute.path == whiteboardPath) {
       switch (Whiteboard.savingState) {
         case null:

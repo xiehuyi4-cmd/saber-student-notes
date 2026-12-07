@@ -6,6 +6,7 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/canvas/invert_widget.dart';
 import 'package:saber/components/home/sync_indicator.dart';
+import 'package:saber/components/student_ai/study_clipper.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -233,40 +234,80 @@ class _PreviewCardState extends State<PreviewCard> {
             ),
             Divider(
               height: 1,
-              color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.65),
             ),
             Padding(
-              padding: const .fromLTRB(12, 9, 12, 10),
-              child: Column(
-                crossAxisAlignment: .start,
+              padding: const .fromLTRB(14, 11, 10, 11),
+              child: Row(
+                crossAxisAlignment: .center,
                 children: [
-                  Text(
-                    widget.filePath.substring(
-                      widget.filePath.lastIndexOf('/') + 1,
-                    ),
-                    maxLines: 2,
-                    overflow: .ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: .w600,
-                      height: 1.3,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        Text(
+                          widget.filePath.substring(
+                            widget.filePath.lastIndexOf('/') + 1,
+                          ),
+                          maxLines: 2,
+                          overflow: .ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: .w600,
+                            height: 1.35,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.folder_outlined,
+                              size: 12,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                widget.filePath.lastIndexOf('/') > 0
+                                    ? widget.filePath.substring(
+                                        1,
+                                        widget.filePath.lastIndexOf('/'),
+                                      )
+                                    : '根目录',
+                                maxLines: 1,
+                                overflow: .ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  if (widget.filePath.lastIndexOf('/') > 0) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      widget.filePath.substring(
-                        1,
-                        widget.filePath.lastIndexOf('/'),
-                      ),
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: colorScheme.onSurfaceVariant,
+                  if (!widget.isAnythingSelected)
+                    Tooltip(
+                      message: '从该笔记摘录错题',
+                      child: IconButton(
+                        style: IconButton.styleFrom(
+                          tapTargetSize: .shrinkWrap,
+                          minimumSize: const Size(30, 30),
+                          fixedSize: const Size(30, 30),
+                          padding: .zero,
+                        ),
+                        icon: Icon(
+                          Icons.bookmark_add_outlined,
+                          size: 17,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        onPressed: () => unawaited(
+                          StudyClipper.clipFromNote(context, widget.filePath),
+                        ),
                       ),
                     ),
-                  ],
                 ],
               ),
             ),
@@ -290,7 +331,7 @@ class _PreviewCardState extends State<PreviewCard> {
             ),
             borderRadius: const .all(.circular(kSaberCardRadius)),
           ),
-          closedElevation: theme.brightness == .dark ? 0 : 1,
+          closedElevation: theme.brightness == .dark ? 0 : 1.5,
           closedBuilder: (context, action) => card,
           openColor: colorScheme.surface,
           openBuilder: (context, action) => Editor(path: widget.filePath),

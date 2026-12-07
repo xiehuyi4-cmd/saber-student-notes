@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/home/sentry_consent_dialog.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/pages/home/browse.dart';
 import 'package:saber/pages/home/recent_notes.dart';
 import 'package:saber/pages/home/settings.dart';
+import 'package:saber/pages/home/study_hub.dart';
 import 'package:saber/pages/home/whiteboard.dart';
 
 class HomePage extends StatefulWidget {
@@ -20,11 +24,13 @@ class HomePage extends StatefulWidget {
 
   static const recentSubpage = 'recent';
   static const browseSubpage = 'browse';
+  static const studySubpage = 'study';
   static const whiteboardSubpage = 'whiteboard';
   static const settingsSubpage = 'settings';
   static const List<String> subpages = [
     recentSubpage,
     browseSubpage,
+    studySubpage,
     whiteboardSubpage,
     settingsSubpage,
   ];
@@ -35,6 +41,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     DynamicMaterialApp.addFullscreenListener(_setState);
     super.initState();
+    unawaited(StudyReviewStore.loadAll());
     _showDialogs();
   }
 
@@ -56,6 +63,7 @@ class _HomePageState extends State<HomePage> {
         key: ValueKey(widget.subpage),
         child: switch (widget.subpage) {
           HomePage.browseSubpage => BrowsePage(path: widget.path),
+          HomePage.studySubpage => StudyHubPage(initialNotePath: widget.path),
           HomePage.whiteboardSubpage => const Whiteboard(),
           HomePage.settingsSubpage => const SettingsPage(),
           _ => const RecentPage(),
@@ -72,8 +80,9 @@ class _HomePageState extends State<HomePage> {
       return body;
     }
 
+    final idx = HomePage.subpages.indexOf(widget.subpage);
     return ResponsiveNavbar(
-      selectedIndex: HomePage.subpages.indexOf(widget.subpage),
+      selectedIndex: idx < 0 ? 0 : idx,
       body: body,
     );
   }

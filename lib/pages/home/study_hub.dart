@@ -1,0 +1,2064 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/student_ai/study_clipper.dart';
+import 'package:saber/components/student_ai/study_result_view.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/routes.dart';
+import 'package:saber/data/student_ai/study_ai_config.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
+import 'package:saber/pages/editor/editor.dart';
+
+enum _StudyAddAction { fromImage, fromNote, fromDateRange }
+
+/// First-class minimalist tablet Study & Mistake Review Workspace (`/home/study`).
+/// Uses a Master-Detail 2-column layout on tablets (`>= 840dp`) and collapses
+/// cleanly into a single-column card stream on narrow screens.
+class StudyHubPage extends StatefulWidget {
+  const new({super.key, this.initialNotePath});
+
+  /// Optional note path passed when jumping directly from a note card.
+  final String? initialNotePath;
+
+  @override
+  State<StudyHubPage> createState() => _StudyHubPageState();
+}
+
+class _StudyHubPageState extends State<StudyHubPage> {
+  final searchController = TextEditingController();
+  final revealedIds = <String>{};
+
+  List<StudyReviewItem> items = const [];
+  StudyAiConfig aiConfig = const StudyAiConfig();
+  var loading = true;
+  var busy = false;
+  String? error;
+
+  StudyMastery? masteryFilter;
+  String? subjectFilter;
+  String? selectedId;
+
+  String? editingNoteId;
+  final noteEditController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    StudyReviewStore.revision.addListener(_onStoreChanged);
+    _loadData();
+    if (widget.initialNotePath != null &&
+        widget.initialNotePath!.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_clipFromSpecificNote(widget.initialNotePath!));
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    StudyReviewStore.revision.removeListener(_onStoreChanged);
+    searchController.dispose();
+    noteEditController.dispose();
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (mounted) unawaited(_loadData(silent: true));
+  }
+
+  Future<void> _loadData({bool silent = false}) async {
+    if (!silent && mounted) {
+      setState(() => loading = true);
+    }
+    try {
+      final results = await Future.wait([
+        StudyReviewStore.loadAll(),
+        StudyAiConfigStore.load(),
+      ]);
+      if (!mounted) return;
+      final loadedItems = results[0] as List<StudyReviewItem>;
+      final loadedConfig = results[1] as StudyAiConfig;
+      setState(() {
+        items = loadedItems;
+        aiConfig = loadedConfig;
+        loading = false;
+        if (selectedId != null &&
+            !loadedItems.any((e) => e.id == selectedId)) {
+          selectedId = loadedItems.isNotEmpty ? loadedItems.first.id : null;
+        } else if (selectedId == null && loadedItems.isNotEmpty) {
+          selectedId = loadedItems.first.id;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = '读取错题记录失败：$e';
+      });
+    }
+  }
+
+  Future<void> _clipFromSpecificNote(String path) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await StudyClipper.clipFromNote(context, path);
+    } catch (e) {
+      if (mounted) setState(() => error = '打开笔记失败：$e');
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        unawaited(_loadData(silent: true));
+      }
+    }
+  }
+
+  Future<void> _pickNoteAndClip() async {
+    final files = await FileManager.getAllFiles();
+    final notes =
+        files.where((path) => !Editor.isReservedPath(path)).toSet().toList()
+          ..sort();
+    if (!mounted) return;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (sheetCtx) => _NoteQuickPickSheet(notes: notes),
+    );
+    if (picked == null || !mounted) return;
+    await _clipFromSpecificNote(picked);
+  }
+
+  Future<void> _handleAddAction(_StudyAddAction action) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      switch (action) {
+        case .fromImage:
+          await StudyClipper.clipFromImages(context);
+        case .fromNote:
+          setState(() => busy = false);
+          await _pickNoteAndClip();
+          return;
+        case .fromDateRange:
+          final msg = await StudyClipper.clipFromDateRange(context);
+          if (msg != null && mounted) {
+            setState(() => error = msg);
+          }
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        unawaited(_loadData(silent: true));
+      }
+    }
+  }
+
+  Future<void> _openAiSettings() async {
+    final updated = await StudyClipper.openAiSettings(context);
+    if (updated != null && mounted) {
+      setState(() => aiConfig = updated);
+    }
+  }
+
+  Future<void> _openInEditor(StudyReviewItem item) async {
+    final exists =
+        FileManager.doesFileExist(item.notePath + Editor.extension) ||
+        FileManager.doesFileExist(item.notePath + Editor.extensionOldJson);
+    if (!exists) {
+      if (mounted) {
+        setState(
+          () => error =
+              '未找到归档笔记 ${StudyReviewStore.cleanDisplayPath(item.notePath)}，可能已被移动或删除。',
+        );
+      }
+      return;
+    }
+    GoRouter.of(context).push(RoutePaths.editFilePath(item.notePath));
+  }
+
+  Future<void> _exportPdf(List<StudyReviewItem> filtered) async {
+    if (filtered.isEmpty || busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await StudyClipper.exportFilteredReviewPdf(
+        context,
+        items: filtered,
+        subjectFilter: subjectFilter,
+        masteryFilter: masteryFilter,
+      );
+    } catch (e) {
+      if (mounted) setState(() => error = '导出错题 PDF 失败：$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _updateMastery(StudyReviewItem item, StudyMastery next) async {
+    await StudyReviewStore.updateMastery(item.id, next);
+  }
+
+  Future<void> _deleteItem(StudyReviewItem item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('移出错题卡片'),
+        content: const Text('仅移除本条二刷复习记录，不会删除已归档的手写错题本文件。确定继续吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('移除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await StudyReviewStore.deleteItem(item.id);
+  }
+
+  Future<void> _saveEditedNote(StudyReviewItem item) async {
+    await StudyReviewStore.updateUserNote(item.id, noteEditController.text);
+    if (mounted) {
+      setState(() => editingNoteId = null);
+    }
+  }
+
+  void _openImageLightbox(String imagePath) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black.withValues(alpha: 0.92),
+        child: Stack(
+          children: [
+            Center(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 5.0,
+                child: Image.file(File(imagePath), fit: .contain),
+              ),
+            ),
+            Positioned(
+              top: 16,
+              right: 16,
+              child: SafeArea(
+                child: IconButton.filledTonal(
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color _masteryAccent(StudyMastery mastery, ColorScheme cs) => switch (mastery) {
+    StudyMastery.needsReview => const Color(0xFFD97706),
+    StudyMastery.practiceAgain => cs.primary,
+    StudyMastery.mastered => const Color(0xFF15803D),
+  };
+
+  String _formatShortDate(DateTime dt) {
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$m-$d';
+  }
+
+  List<StudyReviewItem> _filteredItems() {
+    final q = searchController.text.trim().toLowerCase();
+    return items.where((item) {
+      if (masteryFilter != null && item.mastery != masteryFilter) return false;
+      if (subjectFilter != null && item.subject != subjectFilter) return false;
+      if (q.isNotEmpty) {
+        final haystack = [
+          item.subject,
+          item.category,
+          item.notePath,
+          item.sourceReference ?? '',
+          item.userNote,
+          item.aiResult,
+          ...item.tags,
+        ].join(' ').toLowerCase();
+        if (!haystack.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = screenWidth >= 840;
+    final filtered = _filteredItems();
+    final subjects =
+        items
+            .map((e) => e.subject)
+            .where((s) => s.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
+
+    StudyReviewItem? selected;
+    if (filtered.isNotEmpty) {
+      selected = filtered.firstWhere(
+        (e) => e.id == selectedId,
+        orElse: () => filtered.first,
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: Column(
+        children: [
+          _buildTopBar(context, filtered, isWide),
+          if (busy) const LinearProgressIndicator(minHeight: 2),
+          if (error != null)
+            Material(
+              color: colorScheme.errorContainer.withValues(alpha: 0.45),
+              child: Padding(
+                padding: const .symmetric(horizontal: 20, vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        error!,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: colorScheme.error,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: .compact,
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () => setState(() => error = null),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : items.isEmpty
+                ? _buildEmptyStudio(context)
+                : isWide
+                ? _buildMasterDetail(context, filtered, subjects, selected)
+                : _buildCompactList(context, filtered, subjects),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopBar(
+    BuildContext context,
+    List<StudyReviewItem> filtered,
+    bool isWide,
+  ) {
+    final colorScheme = ColorScheme.of(context);
+    return Material(
+      color: colorScheme.surface,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            SizedBox(
+              height: 64,
+              child: Padding(
+                padding: const .symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    Text(
+                      '错题本',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: .w700,
+                        letterSpacing: -0.3,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    if (items.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const .symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHigh,
+                          borderRadius: const .all(.circular(10)),
+                        ),
+                        child: Text(
+                          '${items.length}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: .w600,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (isWide) ...[
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: Align(
+                          alignment: .centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: SizedBox(
+                              height: 38,
+                              child: TextField(
+                                controller: searchController,
+                                onChanged: (_) => setState(() {}),
+                                style: const TextStyle(fontSize: 13.5),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  contentPadding: const .symmetric(
+                                    horizontal: 14,
+                                    vertical: 9,
+                                  ),
+                                  prefixIcon: Icon(
+                                    Icons.search,
+                                    size: 18,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                  hintText: '搜索学科、标签、自注或笔记…',
+                                  hintStyle: TextStyle(
+                                    fontSize: 13,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                  border: const OutlineInputBorder(
+                                    borderRadius: .all(.circular(19)),
+                                    borderSide: .none,
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: const .all(.circular(19)),
+                                    borderSide: BorderSide(
+                                      color: colorScheme.outlineVariant,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: const .all(.circular(19)),
+                                    borderSide: BorderSide(
+                                      color: colorScheme.primary,
+                                      width: 1.4,
+                                    ),
+                                  ),
+                                  fillColor: colorScheme.surfaceContainerLow,
+                                  filled: true,
+                                  suffixIcon: searchController.text.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          icon: const Icon(
+                                            Icons.clear,
+                                            size: 16,
+                                          ),
+                                          onPressed: () => setState(
+                                            searchController.clear,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ] else
+                      const Spacer(),
+                    OutlinedButton.icon(
+                      key: const ValueKey('study-hub-ai-settings'),
+                      onPressed: busy ? null : _openAiSettings,
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: .compact,
+                        padding: const .symmetric(horizontal: 12, vertical: 9),
+                      ),
+                      icon: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: .circle,
+                          color: aiConfig.isConfigured
+                              ? const Color(0xFF16A34A)
+                              : colorScheme.outline,
+                        ),
+                      ),
+                      label: Text(
+                        aiConfig.isConfigured ? aiConfig.model : '配置 AI',
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                    if (filtered.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      IconButton.outlined(
+                        tooltip: '导出当前筛选为 A4 试卷 PDF',
+                        style: IconButton.styleFrom(
+                          side: BorderSide(color: colorScheme.outlineVariant),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: .all(.circular(11)),
+                          ),
+                        ),
+                        onPressed: busy ? null : () => _exportPdf(filtered),
+                        icon: const Icon(
+                          Icons.picture_as_pdf_outlined,
+                          size: 18,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    PopupMenuButton<_StudyAddAction>(
+                      tooltip: '录入新错题',
+                      onSelected: _handleAddAction,
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: .fromImage,
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: .zero,
+                            leading: Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 20,
+                            ),
+                            title: Text('拍照 / 相册录错题'),
+                            subtitle: Text('支持多图导入与框选'),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: .fromNote,
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: .zero,
+                            leading: Icon(
+                              Icons.note_add_outlined,
+                              size: 20,
+                            ),
+                            title: Text('从已有笔记摘录'),
+                            subtitle: Text('挑一页直接框选归档'),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: .fromDateRange,
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: .zero,
+                            leading: Icon(
+                              Icons.date_range_outlined,
+                              size: 20,
+                            ),
+                            title: Text('按日期范围批量整理'),
+                            subtitle: Text('汇总近期笔记统一复盘'),
+                          ),
+                        ),
+                      ],
+                      child: Container(
+                        padding: const .symmetric(horizontal: 14, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary,
+                          borderRadius: const .all(.circular(11)),
+                        ),
+                        child: Row(
+                          mainAxisSize: .min,
+                          children: [
+                            Icon(
+                              Icons.add,
+                              size: 17,
+                              color: colorScheme.onPrimary,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '录错题',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: .w600,
+                                color: colorScheme.onPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Divider(
+              height: 1,
+              color: colorScheme.outlineVariant.withValues(alpha: 0.75),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyStudio(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const .all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Container(
+            padding: const .all(28),
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              borderRadius: const .all(.circular(20)),
+              border: Border.all(color: colorScheme.outlineVariant),
+            ),
+            child: Column(
+              mainAxisSize: .min,
+              crossAxisAlignment: .start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer,
+                        borderRadius: const .all(.circular(13)),
+                      ),
+                      child: Icon(
+                        Icons.auto_stories_outlined,
+                        color: colorScheme.primary,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: .start,
+                        children: [
+                          Text(
+                            '开始整理你的错题本',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: .w700,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '刷题时在编辑页右上角点 ✨ 即可原地框选入库，完全支持离线二刷与导卷。',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                _EmptyActionTile(
+                  icon: Icons.note_add_outlined,
+                  title: '从已有笔记摘录',
+                  subtitle: '选择任意讲义或练习卷的指定页面进行框选归档',
+                  onTap: () => _handleAddAction(.fromNote),
+                ),
+                const SizedBox(height: 10),
+                _EmptyActionTile(
+                  icon: Icons.add_photo_alternate_outlined,
+                  title: '拍照 / 相册录错题',
+                  subtitle: '直接导入纸质试卷或截图（支持一次多选）',
+                  onTap: () => _handleAddAction(.fromImage),
+                ),
+                const SizedBox(height: 10),
+                _EmptyActionTile(
+                  icon: Icons.date_range_outlined,
+                  title: '按日期范围批量整理',
+                  subtitle: '按修改时间汇集近期笔记，考前集中复盘',
+                  onTap: () => _handleAddAction(.fromDateRange),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMasterDetail(
+    BuildContext context,
+    List<StudyReviewItem> filtered,
+    List<String> subjects,
+    StudyReviewItem? selected,
+  ) {
+    final colorScheme = ColorScheme.of(context);
+    return Row(
+      key: const ValueKey('study-hub-master-detail'),
+      children: [
+        SizedBox(
+          width: 368,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              border: Border(
+                right: BorderSide(color: colorScheme.outlineVariant),
+              ),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const .fromLTRB(14, 14, 14, 10),
+                  child: _buildMasteryStrip(context),
+                ),
+                if (subjects.isNotEmpty)
+                  SizedBox(
+                    height: 36,
+                    child: ListView(
+                      scrollDirection: .horizontal,
+                      padding: const .symmetric(horizontal: 14),
+                      children: [
+                        _SubjectPill(
+                          label: '全部学科',
+                          selected: subjectFilter == null,
+                          onTap: () => setState(() => subjectFilter = null),
+                        ),
+                        for (final s in subjects) ...[
+                          const SizedBox(width: 6),
+                          _SubjectPill(
+                            label: s,
+                            selected: subjectFilter == s,
+                            onTap: () => setState(
+                              () => subjectFilter = subjectFilter == s ? null : s,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Divider(height: 1, color: colorScheme.outlineVariant),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? Center(
+                          child: Text(
+                            '当前筛选条件下没有错题',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const .all(12),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final item = filtered[index];
+                            final isSelected = selected?.id == item.id;
+                            return _buildMasterTile(context, item, isSelected);
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: selected == null
+              ? Center(
+                  child: Text(
+                    '在左侧选择一道错题开始二刷复习',
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                  ),
+                )
+              : _buildDetailDesk(context, selected),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCompactList(
+    BuildContext context,
+    List<StudyReviewItem> filtered,
+    List<String> subjects,
+  ) {
+    final colorScheme = ColorScheme.of(context);
+    return Column(
+      children: [
+        Padding(
+          padding: const .fromLTRB(16, 12, 16, 8),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 38,
+                child: TextField(
+                  controller: searchController,
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(fontSize: 13.5),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    hintText: '搜索学科、标签或自注…',
+                    contentPadding: const .symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    border: const OutlineInputBorder(
+                      borderRadius: .all(.circular(19)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              _buildMasteryStrip(context),
+            ],
+          ),
+        ),
+        if (subjects.isNotEmpty)
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: .horizontal,
+              padding: const .symmetric(horizontal: 16),
+              children: [
+                _SubjectPill(
+                  label: '全部学科',
+                  selected: subjectFilter == null,
+                  onTap: () => setState(() => subjectFilter = null),
+                ),
+                for (final s in subjects) ...[
+                  const SizedBox(width: 6),
+                  _SubjectPill(
+                    label: s,
+                    selected: subjectFilter == s,
+                    onTap: () => setState(
+                      () => subjectFilter = subjectFilter == s ? null : s,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: filtered.isEmpty
+              ? Center(
+                  child: Text(
+                    '当前筛选条件下没有错题',
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const .fromLTRB(16, 8, 16, 24),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final item = filtered[index];
+                    return _buildMasterTile(
+                      context,
+                      item,
+                      false,
+                      onTapOverride: () {
+                        showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          showDragHandle: true,
+                          useSafeArea: true,
+                          backgroundColor:
+                              Theme.of(context).scaffoldBackgroundColor,
+                          builder: (_) => FractionallySizedBox(
+                            heightFactor: 0.9,
+                            child: StatefulBuilder(
+                              builder: (ctx, setSheetState) {
+                                final fresh = items.firstWhere(
+                                  (e) => e.id == item.id,
+                                  orElse: () => item,
+                                );
+                                return _buildDetailDesk(
+                                  ctx,
+                                  fresh,
+                                  onLocalRefresh: () => setSheetState(() {}),
+                                );
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMasteryStrip(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return Row(
+      children: [
+        for (var i = 0; i < StudyMastery.values.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final m = StudyMastery.values[i];
+                final count = items.where((e) => e.mastery == m).length;
+                final active = masteryFilter == m;
+                final accent = _masteryAccent(m, colorScheme);
+                return InkWell(
+                  borderRadius: const .all(.circular(12)),
+                  onTap: () => setState(
+                    () => masteryFilter = active ? null : m,
+                  ),
+                  child: Container(
+                    padding: const .symmetric(horizontal: 10, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: active
+                          ? accent.withValues(alpha: 0.12)
+                          : colorScheme.surfaceContainerLow,
+                      borderRadius: const .all(.circular(12)),
+                      border: Border.all(
+                        color: active ? accent : colorScheme.outlineVariant,
+                        width: active ? 1.3 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                shape: .circle,
+                                color: accent,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                m.label,
+                                maxLines: 1,
+                                overflow: .ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: active ? .w600 : .w500,
+                                  color: active
+                                      ? accent
+                                      : colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '$count',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: .w700,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildMasterTile(
+    BuildContext context,
+    StudyReviewItem item,
+    bool isSelected, {
+    VoidCallback? onTapOverride,
+  }) {
+    final colorScheme = ColorScheme.of(context);
+    final accent = _masteryAccent(item.mastery, colorScheme);
+    final hasImage =
+        item.imagePath != null && File(item.imagePath!).existsSync();
+    final titleText = item.subject.isNotEmpty
+        ? '${item.subject} · ${item.category}'
+        : item.category;
+    final cleanNote = StudyReviewStore.cleanDisplayPath(item.notePath);
+
+    return InkWell(
+      borderRadius: const .all(.circular(14)),
+      onTap:
+          onTapOverride ??
+          () => setState(() {
+            selectedId = item.id;
+            editingNoteId = null;
+          }),
+      child: Container(
+        padding: const .all(11),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? colorScheme.primaryContainer.withValues(alpha: 0.72)
+              : colorScheme.surface,
+          borderRadius: const .all(.circular(14)),
+          border: Border.all(
+            color: isSelected ? colorScheme.primary : colorScheme.outlineVariant,
+            width: isSelected ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: .start,
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerLow,
+                borderRadius: const .all(.circular(10)),
+                border: Border.all(color: colorScheme.outlineVariant),
+              ),
+              clipBehavior: .antiAlias,
+              child: hasImage
+                  ? Image.file(File(item.imagePath!), fit: .cover)
+                  : Icon(
+                      Icons.description_outlined,
+                      size: 22,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(shape: .circle, color: accent),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          titleText,
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: .w600,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        _formatShortDate(item.createdAt),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (cleanNote.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      cleanNote,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (item.tags.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        for (final tag in item.tags.take(3))
+                          Container(
+                            padding: const .symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHigh,
+                              borderRadius: const .all(.circular(6)),
+                            ),
+                            child: Text(
+                              tag,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailDesk(
+    BuildContext context,
+    StudyReviewItem item, {
+    VoidCallback? onLocalRefresh,
+  }) {
+    final colorScheme = ColorScheme.of(context);
+    final accent = _masteryAccent(item.mastery, colorScheme);
+    final hasImage =
+        item.imagePath != null && File(item.imagePath!).existsSync();
+    final revealed = revealedIds.contains(item.id);
+    final isEditingNote = editingNoteId == item.id;
+    final hasAnswer = item.userNote.isNotEmpty || item.aiResult.isNotEmpty;
+    final cleanNote = StudyReviewStore.cleanDisplayPath(item.notePath);
+    final cleanSource = item.sourceReference == null
+        ? ''
+        : StudyReviewStore.cleanDisplayPath(item.sourceReference!);
+
+    void refresh() {
+      if (mounted) setState(() {});
+      onLocalRefresh?.call();
+    }
+
+    return SingleChildScrollView(
+      padding: const .symmetric(horizontal: 28, vertical: 22),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 780),
+          child: Column(
+            crossAxisAlignment: .start,
+            children: [
+              // Top metadata & action bar
+              Container(
+                padding: const .all(18),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: const .all(.circular(16)),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                ),
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: .start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: .start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const .symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: accent.withValues(alpha: 0.13),
+                                      borderRadius: const .all(.circular(7)),
+                                    ),
+                                    child: Text(
+                                      item.mastery.label,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: .w600,
+                                        color: accent,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    item.subject.isNotEmpty
+                                        ? '${item.subject} · ${item.category}'
+                                        : item.category,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: .w700,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (cleanNote.isNotEmpty ||
+                                  cleanSource.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  [
+                                    if (cleanNote.isNotEmpty) '归档：$cleanNote',
+                                    if (cleanSource.isNotEmpty)
+                                      '来源：$cleanSource',
+                                  ].join('   ·   '),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (item.notePath.isNotEmpty)
+                          FilledButton.icon(
+                            onPressed: () => _openInEditor(item),
+                            icon: const Icon(Icons.edit_outlined, size: 17),
+                            label: const Text('打开错题本手写'),
+                          ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: '移除错题卡片',
+                          onPressed: () => _deleteItem(item),
+                          icon: Icon(
+                            Icons.delete_outline,
+                            size: 20,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (item.tags.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final tag in item.tags)
+                            Container(
+                              padding: const .symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.surfaceContainerLow,
+                                borderRadius: const .all(.circular(8)),
+                                border: Border.all(
+                                  color: colorScheme.outlineVariant,
+                                ),
+                              ),
+                              child: Text(
+                                '# $tag',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    SegmentedButton<StudyMastery>(
+                      showSelectedIcon: false,
+                      segments: [
+                        for (final m in StudyMastery.values)
+                          ButtonSegment(value: m, label: Text(m.label)),
+                      ],
+                      selected: {item.mastery},
+                      onSelectionChanged: (s) async {
+                        await _updateMastery(item, s.first);
+                        refresh();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              if (hasImage) ...[
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: const .all(.circular(16)),
+                    border: Border.all(color: colorScheme.outlineVariant),
+                  ),
+                  clipBehavior: .antiAlias,
+                  child: Stack(
+                    children: [
+                      GestureDetector(
+                        onTap: () => _openImageLightbox(item.imagePath!),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: 160,
+                            maxHeight: 380,
+                          ),
+                          child: Center(
+                            child: Image.file(
+                              File(item.imagePath!),
+                              fit: .contain,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: Material(
+                          color: Colors.black.withValues(alpha: 0.56),
+                          borderRadius: const .all(.circular(18)),
+                          child: InkWell(
+                            borderRadius: const .all(.circular(18)),
+                            onTap: () => _openImageLightbox(item.imagePath!),
+                            child: const Padding(
+                              padding: .symmetric(horizontal: 10, vertical: 5),
+                              child: Row(
+                                mainAxisSize: .min,
+                                children: [
+                                  Icon(
+                                    Icons.zoom_in,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    '放大查看',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              // Spoiler-masked analysis & editable self-note card
+              Container(
+                width: double.infinity,
+                padding: const .all(18),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: const .all(.circular(16)),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                ),
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          revealed
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 18,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '解析与错因反思',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: .w600,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (!isEditingNote)
+                          TextButton.icon(
+                            onPressed: () {
+                              noteEditController.text = item.userNote;
+                              revealedIds.add(item.id);
+                              editingNoteId = item.id;
+                              refresh();
+                            },
+                            icon: const Icon(Icons.edit_note, size: 17),
+                            label: const Text('编辑自注'),
+                          ),
+                        if (hasAnswer)
+                          TextButton(
+                            onPressed: () {
+                              if (revealed) {
+                                revealedIds.remove(item.id);
+                              } else {
+                                revealedIds.add(item.id);
+                              }
+                              refresh();
+                            },
+                            child: Text(revealed ? '收起防剧透' : '展开解析'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (isEditingNote) ...[
+                      TextField(
+                        controller: noteEditController,
+                        maxLines: 4,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: '写下这道题的错因、关键思路或提醒…',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: .end,
+                        children: [
+                          TextButton(
+                            onPressed: () {
+                              editingNoteId = null;
+                              refresh();
+                            },
+                            child: const Text('取消'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: () async {
+                              await _saveEditedNote(item);
+                              refresh();
+                            },
+                            child: const Text('保存自注'),
+                          ),
+                        ],
+                      ),
+                    ] else if (!hasAnswer) ...[
+                      Text(
+                        '暂无自注或解析，点击右上角「编辑自注」随时补充错因与思路。',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ] else if (!revealed) ...[
+                      InkWell(
+                        borderRadius: const .all(.circular(12)),
+                        onTap: () {
+                          revealedIds.add(item.id);
+                          refresh();
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const .symmetric(
+                            horizontal: 16,
+                            vertical: 22,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerLow,
+                            borderRadius: const .all(.circular(12)),
+                            border: Border.all(
+                              color: colorScheme.outlineVariant,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.lock_open_outlined,
+                                size: 22,
+                                color: colorScheme.primary,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '解析已遮罩（防剧透模式）',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: .w600,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '先自己重做一遍，点击此处核对自注与解答',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      if (item.userNote.isNotEmpty) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const .all(12),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerLow,
+                            borderRadius: const .all(.circular(10)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: .start,
+                            children: [
+                              Text(
+                                '我的错因与自注',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: .w600,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              SelectableText(
+                                item.userNote,
+                                style: const TextStyle(height: 1.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (item.aiResult.isNotEmpty)
+                          const SizedBox(height: 12),
+                      ],
+                      if (item.aiResult.isNotEmpty)
+                        StudyResultView(text: item.aiResult),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyActionTile extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return InkWell(
+      borderRadius: const .all(.circular(14)),
+      onTap: onTap,
+      child: Container(
+        padding: const .symmetric(horizontal: 14, vertical: 13),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerLow,
+          borderRadius: const .all(.circular(14)),
+          border: Border.all(color: colorScheme.outlineVariant),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: colorScheme.surface,
+                borderRadius: const .all(.circular(10)),
+                border: Border.all(color: colorScheme.outlineVariant),
+              ),
+              child: Icon(icon, size: 19, color: colorScheme.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: .w600,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SubjectPill extends StatelessWidget {
+  const new({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return InkWell(
+      borderRadius: const .all(.circular(16)),
+      onTap: onTap,
+      child: Container(
+        alignment: .center,
+        padding: const .symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? colorScheme.primaryContainer
+              : colorScheme.surfaceContainerLow,
+          borderRadius: const .all(.circular(16)),
+          border: Border.all(
+            color: selected ? colorScheme.primary : colorScheme.outlineVariant,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? .w600 : .w500,
+            color: selected
+                ? colorScheme.onPrimaryContainer
+                : colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NoteQuickPickSheet extends StatefulWidget {
+  const new({required this.notes});
+
+  final List<String> notes;
+
+  @override
+  State<_NoteQuickPickSheet> createState() => _NoteQuickPickSheetState();
+}
+
+class _NoteQuickPickSheetState extends State<_NoteQuickPickSheet> {
+  var query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    final filtered = widget.notes
+        .where((p) => query.isEmpty || p.toLowerCase().contains(query))
+        .toList();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        4,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: SizedBox(
+        height: (MediaQuery.sizeOf(context).height * 0.62).clamp(260.0, 520.0),
+        child: Column(
+          crossAxisAlignment: .start,
+          children: [
+            Text(
+              '选择要摘录的笔记',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: .w700,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+              decoration: const InputDecoration(
+                isDense: true,
+                prefixIcon: Icon(Icons.search, size: 18),
+                hintText: '搜索笔记名称…',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        '没有找到匹配的笔记',
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
+                      itemBuilder: (context, index) {
+                        final path = filtered[index];
+                        final clean = StudyReviewStore.cleanDisplayPath(path);
+                        return InkWell(
+                          borderRadius: const .all(.circular(12)),
+                          onTap: () => Navigator.pop(context, path),
+                          child: Container(
+                            padding: const .symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerLow,
+                              borderRadius: const .all(.circular(12)),
+                              border: Border.all(
+                                color: colorScheme.outlineVariant,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.description_outlined,
+                                  size: 19,
+                                  color: colorScheme.primary,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    clean,
+                                    maxLines: 1,
+                                    overflow: .ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: .w500,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right,
+                                  size: 18,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact drawer/sheet opened right inside [Editor] so students can review
+/// mistakes related to the currently open note or jump to the full study hub
+/// without leaving their PDF/worksheet.
+class EditorNoteMistakesSheet extends StatefulWidget {
+  const new({
+    super.key,
+    required this.notePath,
+    required this.noteName,
+    required this.onClipCurrentPage,
+  });
+
+  final String notePath;
+  final String noteName;
+  final VoidCallback onClipCurrentPage;
+
+  @override
+  State<EditorNoteMistakesSheet> createState() =>
+      _EditorNoteMistakesSheetState();
+}
+
+class _EditorNoteMistakesSheetState extends State<EditorNoteMistakesSheet> {
+  var showAll = false;
+  final revealedIds = <String>{};
+  late Future<List<StudyReviewItem>> itemsFuture = StudyReviewStore.loadAll();
+
+  @override
+  void initState() {
+    super.initState();
+    StudyReviewStore.revision.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    StudyReviewStore.revision.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    setState(() {
+      itemsFuture = StudyReviewStore.loadAll();
+    });
+  }
+
+  bool _matchesNote(StudyReviewItem item) {
+    final normNote = widget.notePath.toLowerCase();
+    final normName = widget.noteName.toLowerCase();
+    final ref = (item.sourceReference ?? '').toLowerCase();
+    final saved = item.notePath.toLowerCase();
+    return (normNote.isNotEmpty &&
+            (saved == normNote || ref.contains(normNote))) ||
+        (normName.isNotEmpty && ref.contains(normName));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const .fromLTRB(18, 4, 18, 16),
+        child: Column(
+          crossAxisAlignment: .start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.auto_stories_outlined,
+                  size: 20,
+                  color: colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    children: [
+                      Text(
+                        '关联错题速览',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: .w700,
+                          color: colorScheme.onSurface,
+                        ),
+                      ),
+                      Text(
+                        StudyReviewStore.cleanDisplayPath(
+                          widget.notePath.isNotEmpty
+                              ? widget.notePath
+                              : widget.noteName,
+                        ),
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    widget.onClipCurrentPage();
+                  },
+                  icon: const Icon(Icons.auto_awesome, size: 16),
+                  label: const Text('框选本页'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('本笔记相关')),
+                ButtonSegment(value: true, label: Text('全部错题')),
+              ],
+              selected: {showAll},
+              onSelectionChanged: (s) => setState(() => showAll = s.first),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: FutureBuilder<List<StudyReviewItem>>(
+                future: itemsFuture,
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final all = snapshot.data!;
+                  final list = showAll
+                      ? all
+                      : all.where(_matchesNote).toList();
+                  if (list.isEmpty) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: .min,
+                        children: [
+                          Icon(
+                            Icons.inbox_outlined,
+                            size: 36,
+                            color: colorScheme.onSurfaceVariant.withValues(
+                              alpha: 0.45,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            showAll
+                                ? '错题本目前还是空的'
+                                : '这份笔记还没有摘录过错题',
+                            style: TextStyle(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              widget.onClipCurrentPage();
+                            },
+                            icon: const Icon(Icons.crop, size: 17),
+                            label: const Text('立刻框选本页入库'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final item = list[index];
+                      final revealed = revealedIds.contains(item.id);
+                      final hasImage =
+                          item.imagePath != null &&
+                          File(item.imagePath!).existsSync();
+                      return Container(
+                        padding: const .all(12),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerLow,
+                          borderRadius: const .all(.circular(14)),
+                          border: Border.all(
+                            color: colorScheme.outlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: .start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  item.subject.isNotEmpty
+                                      ? '${item.subject} · ${item.mastery.label}'
+                                      : item.mastery.label,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: .w600,
+                                  ),
+                                ),
+                                const Spacer(),
+                                PopupMenuButton<StudyMastery>(
+                                  tooltip: '更新掌握状态',
+                                  onSelected: (m) =>
+                                      StudyReviewStore.updateMastery(
+                                        item.id,
+                                        m,
+                                      ),
+                                  itemBuilder: (_) => [
+                                    for (final m in StudyMastery.values)
+                                      PopupMenuItem(
+                                        value: m,
+                                        child: Text(m.label),
+                                      ),
+                                  ],
+                                  child: Padding(
+                                    padding: const .symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    child: Text(
+                                      '切换状态 ▾',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colorScheme.primary,
+                                        fontWeight: .w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (hasImage) ...[
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: const .all(.circular(10)),
+                                child: Container(
+                                  color: Colors.white,
+                                  constraints: const BoxConstraints(
+                                    maxHeight: 160,
+                                  ),
+                                  width: double.infinity,
+                                  child: Image.file(
+                                    File(item.imagePath!),
+                                    fit: .contain,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (item.userNote.isNotEmpty ||
+                                item.aiResult.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              if (!revealed)
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      setState(() => revealedIds.add(item.id)),
+                                  icon: const Icon(
+                                    Icons.visibility_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text('展开解析'),
+                                )
+                              else ...[
+                                if (item.userNote.isNotEmpty)
+                                  Text(
+                                    item.userNote,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                if (item.aiResult.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  StudyResultView(text: item.aiResult),
+                                ],
+                              ],
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

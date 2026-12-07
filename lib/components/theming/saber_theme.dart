@@ -31,8 +31,13 @@ abstract class SaberTheme {
       bottomSheetTheme: _Components.bottomSheetTheme(colorScheme),
       snackBarTheme: _Components.snackBarTheme,
       inputDecorationTheme: _Components.inputDecorationTheme(colorScheme),
+      filledButtonTheme: _Components.filledButtonTheme(colorScheme),
+      outlinedButtonTheme: _Components.outlinedButtonTheme(colorScheme),
+      textButtonTheme: _Components.textButtonTheme(colorScheme),
+      segmentedButtonTheme: _Components.segmentedButtonTheme(colorScheme),
+      chipTheme: _Components.chipTheme(colorScheme),
       dividerTheme: DividerThemeData(
-        color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+        color: colorScheme.outlineVariant.withValues(alpha: 0.75),
         thickness: 1,
         space: 1,
       ),
@@ -82,26 +87,58 @@ abstract class SaberTheme {
   ) {
     final isDark = colorScheme.brightness == .dark;
     if (isDark) {
+      const surface = Color(0xFF1B1F26);
+      final primaryTint = Color.alphaBlend(
+        colorScheme.primary.withValues(alpha: 0.22),
+        surface,
+      );
+      final secondaryTint = Color.alphaBlend(
+        colorScheme.primary.withValues(alpha: 0.14),
+        surface,
+      );
       return colorScheme.copyWith(
-        surface: const Color(0xFF1B1F26),
+        surface: surface,
         surfaceTint: Colors.transparent,
+        onSurface: const Color(0xFFEDF1F7),
+        onSurfaceVariant: const Color(0xFF98A3B5),
+        primaryContainer: primaryTint,
+        onPrimaryContainer: Color.lerp(colorScheme.primary, Colors.white, 0.72),
+        secondaryContainer: secondaryTint,
+        onSecondaryContainer: const Color(0xFFE3EAF4),
         surfaceContainerLowest: const Color(0xFF15181E),
-        surfaceContainerLow: const Color(0xFF1E222B),
-        surfaceContainer: const Color(0xFF171A21),
-        surfaceContainerHigh: const Color(0xFF252A34),
-        surfaceContainerHighest: const Color(0xFF2B313D),
-        outlineVariant: const Color(0xFF313846),
+        surfaceContainerLow: const Color(0xFF1E232C),
+        surfaceContainer: const Color(0xFF171B22),
+        surfaceContainerHigh: const Color(0xFF252B36),
+        surfaceContainerHighest: const Color(0xFF2D3442),
+        outline: const Color(0xFF424B5C),
+        outlineVariant: const Color(0xFF2E3543),
       );
     }
+    const surface = Colors.white;
+    final primaryTint = Color.alphaBlend(
+      colorScheme.primary.withValues(alpha: 0.11),
+      surface,
+    );
+    final secondaryTint = Color.alphaBlend(
+      colorScheme.primary.withValues(alpha: 0.08),
+      surface,
+    );
     return colorScheme.copyWith(
-      surface: Colors.white,
+      surface: surface,
       surfaceTint: Colors.transparent,
+      onSurface: const Color(0xFF0F172A),
+      onSurfaceVariant: const Color(0xFF5B6577),
+      primaryContainer: primaryTint,
+      onPrimaryContainer: colorScheme.primary,
+      secondaryContainer: secondaryTint,
+      onSecondaryContainer: const Color(0xFF1E293B),
       surfaceContainerLowest: Colors.white,
-      surfaceContainerLow: const Color(0xFFF4F6F9),
-      surfaceContainer: const Color(0xFFEFF2F6),
-      surfaceContainerHigh: const Color(0xFFE9EDF3),
-      surfaceContainerHighest: const Color(0xFFE3E8F0),
-      outlineVariant: const Color(0xFFE2E6EE),
+      surfaceContainerLow: const Color(0xFFF7F8FA),
+      surfaceContainer: Colors.white,
+      surfaceContainerHigh: const Color(0xFFEEF1F6),
+      surfaceContainerHighest: const Color(0xFFE5EAF1),
+      outline: const Color(0xFFCBD4E1),
+      outlineVariant: const Color(0xFFE4E8F0),
     );
   }
 
@@ -281,6 +318,7 @@ abstract class _Components {
       InputDecorationTheme(
         filled: true,
         fillColor: colorScheme.surfaceContainerLow,
+        contentPadding: const .symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
           borderRadius: const .all(.circular(12)),
           borderSide: BorderSide(color: colorScheme.outlineVariant),
@@ -294,6 +332,84 @@ abstract class _Components {
           borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
       );
+
+  static FilledButtonThemeData filledButtonTheme(ColorScheme colorScheme) =>
+      FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          elevation: 0,
+          padding: const .symmetric(horizontal: 16, vertical: 11),
+          shape: const RoundedRectangleBorder(
+            borderRadius: .all(.circular(12)),
+          ),
+          textStyle: const TextStyle(fontSize: 13.5, fontWeight: .w600),
+        ),
+      );
+
+  static OutlinedButtonThemeData outlinedButtonTheme(ColorScheme colorScheme) =>
+      OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          padding: const .symmetric(horizontal: 15, vertical: 11),
+          side: BorderSide(color: colorScheme.outlineVariant),
+          foregroundColor: colorScheme.onSurface,
+          shape: const RoundedRectangleBorder(
+            borderRadius: .all(.circular(12)),
+          ),
+          textStyle: const TextStyle(fontSize: 13.5, fontWeight: .w500),
+        ),
+      );
+
+  static TextButtonThemeData textButtonTheme(ColorScheme colorScheme) =>
+      TextButtonThemeData(
+        style: TextButton.styleFrom(
+          padding: const .symmetric(horizontal: 12, vertical: 9),
+          shape: const RoundedRectangleBorder(
+            borderRadius: .all(.circular(10)),
+          ),
+          textStyle: const TextStyle(fontSize: 13.5, fontWeight: .w500),
+        ),
+      );
+
+  static SegmentedButtonThemeData segmentedButtonTheme(
+    ColorScheme colorScheme,
+  ) => SegmentedButtonThemeData(
+    style: ButtonStyle(
+      shape: WidgetStateProperty.all(
+        const RoundedRectangleBorder(borderRadius: .all(.circular(12))),
+      ),
+      side: WidgetStateProperty.all(
+        BorderSide(color: colorScheme.outlineVariant),
+      ),
+      backgroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return colorScheme.primaryContainer;
+        }
+        return colorScheme.surface;
+      }),
+      foregroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return colorScheme.onPrimaryContainer;
+        }
+        return colorScheme.onSurfaceVariant;
+      }),
+      textStyle: WidgetStateProperty.all(
+        const TextStyle(fontSize: 13, fontWeight: .w600),
+      ),
+    ),
+  );
+
+  static ChipThemeData chipTheme(ColorScheme colorScheme) => ChipThemeData(
+    backgroundColor: colorScheme.surface,
+    selectedColor: colorScheme.primaryContainer,
+    side: BorderSide(color: colorScheme.outlineVariant),
+    shape: const RoundedRectangleBorder(borderRadius: .all(.circular(10))),
+    labelStyle: TextStyle(fontSize: 12.5, color: colorScheme.onSurface),
+    secondaryLabelStyle: TextStyle(
+      fontSize: 12.5,
+      fontWeight: .w600,
+      color: colorScheme.onPrimaryContainer,
+    ),
+    checkmarkColor: colorScheme.onPrimaryContainer,
+  );
 }
 
 extension SaberThemePlatform on TargetPlatform {

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Mastery state for mistake review flashcards.
@@ -43,16 +44,21 @@ class StudyReviewItem {
   final String aiResult;
   final String? imagePath;
 
-  StudyReviewItem copyWith({StudyMastery? mastery}) => StudyReviewItem(
+  StudyReviewItem copyWith({
+    StudyMastery? mastery,
+    String? userNote,
+    List<String>? tags,
+    String? subject,
+  }) => StudyReviewItem(
     id: id,
     createdAt: createdAt,
     category: category,
-    subject: subject,
-    tags: tags,
+    subject: subject ?? this.subject,
+    tags: tags ?? this.tags,
     mastery: mastery ?? this.mastery,
     notePath: notePath,
     sourceReference: sourceReference,
-    userNote: userNote,
+    userNote: userNote ?? this.userNote,
     aiResult: aiResult,
     imagePath: imagePath,
   );
@@ -88,6 +94,28 @@ class StudyReviewItem {
 
 /// Lightweight local store for spoiler-free mistake review cards and mastery state.
 class StudyReviewStore {
+  /// Increments whenever review items are added, modified, or deleted.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
+  /// Live count of unmastered mistakes (`needsReview` + `practiceAgain`) for badges.
+  static final ValueNotifier<int> pendingCount = ValueNotifier<int>(0);
+
+  /// Formats a raw internal Saber path (`/数学/高数卷A`) into a clean display label.
+  static String cleanDisplayPath(String rawPath) {
+    final trimmed = rawPath.trim();
+    if (trimmed.isEmpty) return '';
+    final parts = trimmed.split('/').where((s) => s.isNotEmpty).toList();
+    if (parts.isEmpty) return trimmed;
+    return parts.join(' / ');
+  }
+
+  static void _syncBadge(List<StudyReviewItem> items) {
+    final pending = items.where((e) => e.mastery != StudyMastery.mastered).length;
+    if (pendingCount.value != pending) {
+      pendingCount.value = pending;
+    }
+  }
+
   static Future<Directory> reviewDirectory() async {
     Directory root;
     try {
@@ -117,6 +145,7 @@ class StudyReviewStore {
           .where((e) => e.id.isNotEmpty)
           .toList();
       items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _syncBadge(items);
       return items;
     } catch (_) {
       return const [];
@@ -126,6 +155,8 @@ class StudyReviewStore {
   static Future<void> _saveAll(List<StudyReviewItem> items) async {
     final file = await _indexFile();
     await file.writeAsString(jsonEncode(items.map((e) => e.toJson()).toList()));
+    _syncBadge(items);
+    revision.value++;
   }
 
   static Future<StudyReviewItem> add({
@@ -171,6 +202,14 @@ class StudyReviewStore {
     final idx = all.indexWhere((e) => e.id == id);
     if (idx < 0) return;
     all[idx] = all[idx].copyWith(mastery: mastery);
+    await _saveAll(all);
+  }
+
+  static Future<void> updateUserNote(String id, String userNote) async {
+    final all = (await loadAll()).toList();
+    final idx = all.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    all[idx] = all[idx].copyWith(userNote: userNote.trim());
     await _saveAll(all);
   }
 

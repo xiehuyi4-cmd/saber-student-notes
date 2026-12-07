@@ -738,26 +738,45 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
+                padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
                 child: Row(
                   children: [
-                    const Icon(Icons.auto_awesome, size: 22),
-                    const SizedBox(width: 8),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primaryContainer,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(11),
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.auto_awesome,
+                        size: 19,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Text(
-                            '错题本与学习整理',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                            '归档错题与学习解析',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           if (widget.sourceReference != null)
                             Text(
-                              '来源：${widget.sourceReference}',
+                              '来源：${StudyReviewStore.cleanDisplayPath(widget.sourceReference!)}',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),

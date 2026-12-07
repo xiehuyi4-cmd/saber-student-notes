@@ -57,6 +57,7 @@ import 'package:saber/data/tools/pencil.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
+import 'package:saber/pages/home/study_hub.dart';
 import 'package:saber/pages/home/whiteboard.dart';
 import 'package:sbn/change.dart';
 import 'package:super_clipboard/super_clipboard.dart';
@@ -2116,6 +2117,57 @@ class EditorState extends State<Editor> {
   Stream<({String reference, Uint8List image})> captureStudyDateRange(DateTimeRange range) =>
       captureStudyNotesInDateRange(range, context);
 
+  void _openNoteMistakesSheet() {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    if (screenWidth >= 720) {
+      showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: '关闭错题侧栏',
+        barrierColor: Colors.black.withValues(alpha: 0.25),
+        transitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (dialogCtx, _, _) => Align(
+          alignment: .centerRight,
+          child: Material(
+            color: ColorScheme.of(dialogCtx).surface,
+            elevation: 8,
+            child: SizedBox(
+              width: 420,
+              height: double.infinity,
+              child: EditorNoteMistakesSheet(
+                notePath: coreInfo.filePath,
+                noteName: coreInfo.fileName,
+                onClipCurrentPage: () => unawaited(openStudentReview()),
+              ),
+            ),
+          ),
+        ),
+        transitionBuilder: (_, anim, _, child) => SlideTransition(
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+          child: child,
+        ),
+      );
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: ColorScheme.of(context).surface,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.78,
+        child: EditorNoteMistakesSheet(
+          notePath: coreInfo.filePath,
+          noteName: coreInfo.fileName,
+          onClipCurrentPage: () => unawaited(openStudentReview()),
+        ),
+      ),
+    );
+  }
+
   Future<void> openStudentReview() async {
     final pageIndex = currentPageIndex;
     final page = coreInfo.pages[pageIndex];
@@ -2531,6 +2583,13 @@ class EditorState extends State<Editor> {
                       icon: const Icon(Icons.auto_awesome, size: 20),
                       tooltip: '整理本页学习内容',
                       onPressed: openStudentReview,
+                    ),
+                  if (widget.customTitle == null)
+                    IconButton(
+                      key: const ValueKey('editor-note-mistakes-btn'),
+                      icon: const Icon(Icons.auto_stories_outlined, size: 20),
+                      tooltip: '查看本笔记关联错题',
+                      onPressed: _openNoteMistakesSheet,
                     ),
                   Container(
                     width: 1,

@@ -6,6 +6,13 @@ import 'package:http/http.dart' as http;
 import 'package:saber/data/student_ai/study_ai_config.dart';
 import 'package:saber/data/student_ai/study_prompts.dart';
 
+class StudyAiPingResult {
+  const new({required this.ok, required this.message});
+
+  final bool ok;
+  final String message;
+}
+
 /// OpenAI-compatible multimodal/text chat client for user-configured BYOK APIs.
 /// No request is ever sent unless the user explicitly configures an API key
 /// and triggers an AI action.
@@ -57,6 +64,63 @@ class StudyAiClient {
         '$instructions\n'
         r'数学公式请用 $...$（行内）或 $$...$$（独立）包围，不要用代码块包裹公式。'
         '$extra';
+  }
+
+  /// Sends a minimal non-streaming ping to verify endpoint, API key, and model
+  /// reachability without modifying saved configuration.
+  Future<StudyAiPingResult> testConnection(StudyAiConfig config) async {
+    if (!config.isConfigured) {
+      return const StudyAiPingResult(
+        ok: false,
+        message: '请完整填写 API 地址、API Key 和模型名称。',
+      );
+    }
+    final uri = config.endpointUri;
+    final sw = Stopwatch()..start();
+    final client = _externalClient ?? http.Client();
+    _activeClient = client;
+    try {
+      final response = await client
+          .post(
+            uri,
+            headers: {
+              'Authorization': 'Bearer ${config.apiKey.trim()}',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'model': config.model.trim(),
+              'max_tokens': 8,
+              'messages': const [
+                {'role': 'user', 'content': 'ping'},
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      sw.stop();
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return StudyAiPingResult(
+          ok: true,
+          message:
+              '连接成功（${sw.elapsedMilliseconds} ms · ${config.model.trim()}）',
+        );
+      }
+      return StudyAiPingResult(
+        ok: false,
+        message: _formatHttpError(response.statusCode, response.body),
+      );
+    } on TimeoutException {
+      return const StudyAiPingResult(
+        ok: false,
+        message: '连接超时（20 秒未响应），请检查网络或 API Base URL。',
+      );
+    } catch (e) {
+      return StudyAiPingResult(ok: false, message: '连接失败：$e');
+    } finally {
+      if (_externalClient == null) {
+        client.close();
+      }
+      _activeClient = null;
+    }
   }
 
   /// Sends a streaming OpenAI-compatible `/chat/completions` request.

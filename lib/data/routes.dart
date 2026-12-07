@@ -27,9 +27,17 @@ abstract class RoutePaths {
 
 abstract class HomeRoutes {
   static String browseFilePath(String? filePath) {
-    var path = routes[1].path;
+    var path = _homeFunction({'subpage': HomePage.browseSubpage});
     if (filePath != '/' && filePath != '' && filePath != null) {
       path += '?path=${Uri.encodeQueryComponent(filePath)}';
+    }
+    return path;
+  }
+
+  static String studyPath({String? notePath}) {
+    var path = _homeFunction({'subpage': HomePage.studySubpage});
+    if (notePath != null && notePath.isNotEmpty) {
+      path += '?path=${Uri.encodeQueryComponent(notePath)}';
     }
     return path;
   }
@@ -42,7 +50,11 @@ abstract class HomeRoutes {
       destination: NavigationDestination(
         label: t.home.tabs.home,
         icon: const AdaptiveIcon(
-          icon: Icons.home,
+          icon: Icons.home_outlined,
+          cupertinoIcon: CupertinoIcons.house,
+        ),
+        selectedIcon: const AdaptiveIcon(
+          icon: Icons.home_rounded,
           cupertinoIcon: CupertinoIcons.house_fill,
         ),
       ),
@@ -52,8 +64,26 @@ abstract class HomeRoutes {
       destination: NavigationDestination(
         label: t.home.tabs.browse,
         icon: const AdaptiveIcon(
-          icon: Icons.folder,
+          icon: Icons.folder_outlined,
+          cupertinoIcon: CupertinoIcons.folder,
+        ),
+        selectedIcon: const AdaptiveIcon(
+          icon: Icons.folder_rounded,
           cupertinoIcon: CupertinoIcons.folder_fill,
+        ),
+      ),
+    ),
+    HomeRoute._(
+      _homeFunction({'subpage': HomePage.studySubpage}),
+      destination: const NavigationDestination(
+        label: '错题本',
+        icon: AdaptiveIcon(
+          icon: Icons.auto_stories_outlined,
+          cupertinoIcon: CupertinoIcons.book,
+        ),
+        selectedIcon: AdaptiveIcon(
+          icon: Icons.auto_stories_rounded,
+          cupertinoIcon: CupertinoIcons.book_fill,
         ),
       ),
     ),
@@ -62,8 +92,12 @@ abstract class HomeRoutes {
       destination: NavigationDestination(
         label: t.home.tabs.whiteboard,
         icon: const AdaptiveIcon(
-          icon: Icons.draw,
+          icon: Icons.draw_outlined,
           cupertinoIcon: CupertinoIcons.pencil_outline,
+        ),
+        selectedIcon: const AdaptiveIcon(
+          icon: Icons.draw_rounded,
+          cupertinoIcon: CupertinoIcons.pencil,
         ),
       ),
     ),
@@ -72,7 +106,11 @@ abstract class HomeRoutes {
       destination: NavigationDestination(
         label: t.home.tabs.settings,
         icon: const AdaptiveIcon(
-          icon: Icons.settings,
+          icon: Icons.settings_outlined,
+          cupertinoIcon: CupertinoIcons.settings,
+        ),
+        selectedIcon: const AdaptiveIcon(
+          icon: Icons.settings_rounded,
           cupertinoIcon: CupertinoIcons.settings_solid,
         ),
       ),

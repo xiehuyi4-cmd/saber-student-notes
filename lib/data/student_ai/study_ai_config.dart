@@ -19,32 +19,39 @@ class StudyAiPreset {
 
 const studyAiPresets = <StudyAiPreset>[
   StudyAiPreset(
-    name: '通义千问 VL (推荐国内)',
+    name: '通义千问 VL',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     model: 'qwen-vl-max',
     supportsVision: true,
-    note: '阿里云百炼 OpenAI 兼容接口，支持手写图片与公式识别',
+    note: '阿里云百炼（推荐国内），支持手写题目与公式识图',
   ),
   StudyAiPreset(
-    name: 'Gemini (多模态)',
+    name: 'Kimi (Moonshot)',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    model: 'kimi-k2.6',
+    supportsVision: true,
+    note: '月之暗面国内直连，支持识图与长文解析',
+  ),
+  StudyAiPreset(
+    name: 'Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     model: 'gemini-2.5-flash',
     supportsVision: true,
-    note: 'Google AI Studio OpenAI 兼容接口，支持图片与长文总结',
+    note: 'Google AI Studio 兼容接口，多模态与长文总结',
   ),
   StudyAiPreset(
-    name: 'OpenAI (GPT-4o)',
+    name: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
     supportsVision: true,
-    note: 'OpenAI 官方接口，支持图片与数学解析',
+    note: 'OpenAI 官方接口，支持识图与数学推导',
   ),
   StudyAiPreset(
-    name: 'DeepSeek (纯文本)',
+    name: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
     supportsVision: false,
-    note: '仅支持文字整理与总结，不支持直接识图',
+    note: '高速纯文本整理与总结，暂不支持直接识图',
   ),
 ];
 

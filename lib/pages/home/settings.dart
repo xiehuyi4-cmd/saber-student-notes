@@ -242,12 +242,12 @@ class _SettingsPageState extends State<SettingsPage> {
             toolbarHeight: 64,
             pinned: true,
             scrolledUnderElevation: 0,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            backgroundColor: colorScheme.surface,
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(1),
               child: Divider(
                 height: 1,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+                color: colorScheme.outlineVariant.withValues(alpha: 0.75),
               ),
             ),
             titleSpacing: 20,

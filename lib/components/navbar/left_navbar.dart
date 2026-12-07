@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/files/file_tree.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
 
 class const LeftNavbar({
   super.key,
@@ -13,7 +14,7 @@ class const LeftNavbar({
   @override
   Widget build(BuildContext context) {
     final expandAnimationController = useAnimationController(
-      duration: const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 220),
     );
     final expandAnimation = expandAnimationController.drive(
       CurveTween(curve: Curves.easeInOut),
@@ -33,8 +34,9 @@ class const LeftNavbar({
       _ => colorScheme.surfaceContainer,
     };
 
-    const minExpandedWidth = 280.0;
+    const minExpandedWidth = 264.0;
     final routes = HomeRoutes.routes;
+    final studyPath = HomeRoutes.studyPath();
 
     return Semantics(
       container: true,
@@ -43,14 +45,14 @@ class const LeftNavbar({
           color: backgroundColor,
           border: BoxBorder.fromSTEB(
             end: BorderSide(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.75),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.85),
             ),
           ),
         ),
         child: SafeArea(
           right: false,
           child: Padding(
-            padding: const .symmetric(horizontal: 10, vertical: 8),
+            padding: const .symmetric(horizontal: 9, vertical: 8),
             child: Column(
               crossAxisAlignment: .start,
               spacing: 6,
@@ -60,30 +62,38 @@ class const LeftNavbar({
                   child: Row(
                     mainAxisSize: .min,
                     children: [
-                      Tooltip(
-                        message: isFullyCollapsed ? '展开文件树' : '收起文件树',
-                        child: IconButton(
-                          onPressed: () {
-                            if (expandAnimationController
-                                .isForwardOrCompleted) {
-                              expandAnimationController.reverse();
-                            } else {
-                              expandAnimationController.forward();
-                            }
-                          },
-                          style: IconButton.styleFrom(
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: .all(.circular(12)),
-                            ),
-                          ),
-                          icon: RotationTransition(
-                            turns: expandAnimation.drive(
-                              Tween(begin: 0, end: 0.5),
-                            ),
-                            child: AdaptiveIcon(
-                              icon: Icons.chevron_right,
-                              cupertinoIcon: CupertinoIcons.chevron_right,
-                              color: colorScheme.onSurfaceVariant,
+                      SizedBox(
+                        width: 58,
+                        child: Center(
+                          child: Tooltip(
+                            message: isFullyCollapsed ? '展开侧栏与目录' : '收起侧栏',
+                            child: IconButton(
+                              onPressed: () {
+                                if (expandAnimationController
+                                    .isForwardOrCompleted) {
+                                  expandAnimationController.reverse();
+                                } else {
+                                  expandAnimationController.forward();
+                                }
+                              },
+                              style: IconButton.styleFrom(
+                                backgroundColor:
+                                    colorScheme.surfaceContainerLow,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: .all(.circular(12)),
+                                ),
+                              ),
+                              icon: RotationTransition(
+                                turns: expandAnimation.drive(
+                                  Tween(begin: 0, end: 0.5),
+                                ),
+                                child: AdaptiveIcon(
+                                  icon: Icons.chevron_right_rounded,
+                                  cupertinoIcon: CupertinoIcons.chevron_right,
+                                  size: 20,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -93,15 +103,39 @@ class const LeftNavbar({
                         axis: .horizontal,
                         alignment: .centerStart,
                         child: Padding(
-                          padding: const .only(left: 6, right: 8),
-                          child: Text(
-                            'Saber',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: .w700,
-                              letterSpacing: -0.3,
-                              color: colorScheme.onSurface,
-                            ),
+                          padding: const .only(left: 4, right: 12),
+                          child: Row(
+                            mainAxisSize: .min,
+                            children: [
+                              Text(
+                                'Saber',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: .w700,
+                                  letterSpacing: -0.3,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const .symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.primaryContainer,
+                                  borderRadius: const .all(.circular(6)),
+                                ),
+                                child: Text(
+                                  '学习版',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: .w600,
+                                    color: colorScheme.onPrimaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -113,6 +147,7 @@ class const LeftNavbar({
                   _RouteTile(
                     route: routes[i],
                     selected: i == selectedIndex,
+                    showPendingBadge: routes[i].path == studyPath,
                     onTap: () => onDestinationSelected?.call(i),
                     expandAnimation: expandAnimation,
                   ),
@@ -128,9 +163,18 @@ class const LeftNavbar({
                       child: hasBeenExpanded.value
                           ? Offstage(
                               offstage: isFullyCollapsed,
-                              child: const Padding(
-                                padding: .only(top: 8),
-                                child: FileTree(),
+                              child: Column(
+                                crossAxisAlignment: .start,
+                                children: [
+                                  Padding(
+                                    padding: const .symmetric(vertical: 8),
+                                    child: Divider(
+                                      height: 1,
+                                      color: colorScheme.outlineVariant,
+                                    ),
+                                  ),
+                                  const Expanded(child: FileTree()),
+                                ],
                               ),
                             )
                           : null,
@@ -149,66 +193,139 @@ class const LeftNavbar({
 class const _RouteTile({
   required final HomeRoute route,
   required final bool selected,
+  required final bool showPendingBadge,
   required final VoidCallback onTap,
   required final Animation<double> expandAnimation,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    return Row(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: selected
-                ? colorScheme.primaryContainer.withValues(alpha: 0.9)
-                : null,
-            borderRadius: const .all(.circular(12)),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: const .all(.circular(12)),
-            child: Padding(
-              padding: const .symmetric(vertical: 10, horizontal: 14),
-              child: IconTheme.merge(
-                data: IconThemeData(
-                  color: selected
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                  size: 21,
+    final iconWidget =
+        (selected ? route.destination.selectedIcon : null) ??
+        route.destination.icon;
+
+    Widget buildIconWithOptionalBadge() {
+      final styledIcon = IconTheme.merge(
+        data: IconThemeData(
+          color: selected
+              ? colorScheme.onPrimaryContainer
+              : colorScheme.onSurfaceVariant,
+          size: 21,
+        ),
+        child: iconWidget,
+      );
+      if (!showPendingBadge) return styledIcon;
+      return ValueListenableBuilder<int>(
+        valueListenable: StudyReviewStore.pendingCount,
+        builder: (context, count, child) {
+          if (count <= 0) return child!;
+          return Stack(
+            clipBehavior: .none,
+            children: [
+              child!,
+              Positioned(
+                top: -5,
+                right: -9,
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 16,
+                    minHeight: 16,
+                  ),
+                  padding: const .symmetric(horizontal: 4),
+                  alignment: .center,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    borderRadius: const .all(.circular(9)),
+                  ),
+                  child: Text(
+                    count > 99 ? '99+' : '$count',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: .w700,
+                      color: colorScheme.onPrimary,
+                      height: 1,
+                    ),
+                  ),
                 ),
+              ),
+            ],
+          );
+        },
+        child: styledIcon,
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: selected ? colorScheme.primaryContainer : Colors.transparent,
+        borderRadius: const .all(.circular(14)),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const .all(.circular(14)),
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            SizedBox(
+              width: 58,
+              child: Padding(
+                padding: const .symmetric(vertical: 9, horizontal: 4),
                 child: Semantics(
                   label: route.destination.label,
                   selected: selected,
-                  child: route.destination.icon,
-                ),
-              ),
-            ),
-          ),
-        ),
-        ExcludeSemantics(
-          child: SizeTransition(
-            sizeFactor: expandAnimation,
-            axis: .horizontal,
-            alignment: .centerStart,
-            child: GestureDetector(
-              onTap: onTap,
-              child: Padding(
-                padding: const .directional(start: 10),
-                child: Text(
-                  route.destination.label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: selected ? .w600 : .w400,
-                    color: selected
-                        ? colorScheme.onSurface
-                        : colorScheme.onSurfaceVariant,
+                  child: Column(
+                    mainAxisSize: .min,
+                    children: [
+                      buildIconWithOptionalBadge(),
+                      SizeTransition(
+                        sizeFactor: ReverseAnimation(expandAnimation),
+                        axis: .vertical,
+                        child: Padding(
+                          padding: const .only(top: 4),
+                          child: Text(
+                            route.destination.label,
+                            maxLines: 1,
+                            overflow: .ellipsis,
+                            textAlign: .center,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              height: 1.1,
+                              fontWeight: selected ? .w600 : .w500,
+                              color: selected
+                                  ? colorScheme.onPrimaryContainer
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          ),
+            ExcludeSemantics(
+              child: SizeTransition(
+                sizeFactor: expandAnimation,
+                axis: .horizontal,
+                alignment: .centerStart,
+                child: Padding(
+                  padding: const .only(right: 16),
+                  child: Text(
+                    route.destination.label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: selected ? .w600 : .w500,
+                      color: selected
+                          ? colorScheme.onPrimaryContainer
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
