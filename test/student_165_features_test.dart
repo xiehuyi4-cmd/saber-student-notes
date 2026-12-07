@@ -482,7 +482,8 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.byKey(const ValueKey('launch_splash_overlay')));
-      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       await tester.pump();
       expect(find.byKey(const ValueKey('launch_splash_overlay')), findsNothing);
     });

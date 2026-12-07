@@ -53,123 +53,165 @@ class NoteSelectionBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const .symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: [
-              Material(
-                color: colorScheme.surfaceContainerHigh,
-                borderRadius: const .all(.circular(kSaberCardRadius)),
-                child: InkWell(
-                  key: const ValueKey('note_selection_cancel_button'),
-                  onTap: onCancel,
-                  borderRadius: const .all(.circular(kSaberCardRadius)),
-                  child: Padding(
-                    padding: const .symmetric(horizontal: 10, vertical: 7),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 460;
+            final actionButtonStyle = IconButton.styleFrom(
+              tapTargetSize: .shrinkWrap,
+              minimumSize: compact ? const Size(34, 36) : const Size(40, 40),
+              padding: compact ? const .all(5) : const .all(8),
+            );
+
+            return Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 8 : 14,
+                vertical: 8,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: .centerLeft,
+                      child: FittedBox(
+                        fit: .scaleDown,
+                        alignment: .centerLeft,
+                        child: Row(
+                          mainAxisSize: .min,
+                          children: [
+                            Material(
+                              color: colorScheme.surfaceContainerHigh,
+                              borderRadius: const .all(
+                                .circular(kSaberCardRadius),
+                              ),
+                              child: InkWell(
+                                key: const ValueKey(
+                                  'note_selection_cancel_button',
+                                ),
+                                onTap: onCancel,
+                                borderRadius: const .all(
+                                  .circular(kSaberCardRadius),
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 8 : 11,
+                                    vertical: 7,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: .min,
+                                    children: [
+                                      Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                        color: colorScheme.onSurface,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        '取消',
+                                        style: TextStyle(
+                                          fontSize: compact ? 12.5 : 13,
+                                          fontWeight: .w600,
+                                          color: colorScheme.onSurface,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: compact ? 6 : 8),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colorScheme.primaryContainer.withValues(
+                                  alpha: 0.75,
+                                ),
+                                borderRadius: const .all(
+                                  .circular(kSaberCardRadius),
+                                ),
+                              ),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: compact ? 7 : 9,
+                                  vertical: 5,
+                                ),
+                                child: Text(
+                                  '已选 ${selectedFiles.length} 项',
+                                  style: TextStyle(
+                                    fontSize: compact ? 12 : 12.5,
+                                    fontWeight: .w600,
+                                    color: colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (allVisibleFiles.length > 1) ...[
+                              const SizedBox(width: 2),
+                              TextButton(
+                                key: const ValueKey(
+                                  'note_selection_toggle_all_button',
+                                ),
+                                style: TextButton.styleFrom(
+                                  tapTargetSize: .shrinkWrap,
+                                  visualDensity: .compact,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 6 : 8,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: const Size(0, 34),
+                                ),
+                                onPressed: onToggleSelectAll,
+                                child: Text(
+                                  allSelected ? '取消全选' : '全选',
+                                  style: TextStyle(
+                                    fontSize: compact ? 12 : 12.5,
+                                    fontWeight: .w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButtonTheme(
+                    data: IconButtonThemeData(style: actionButtonStyle),
                     child: Row(
                       mainAxisSize: .min,
                       children: [
-                        Icon(
-                          Icons.close_rounded,
-                          size: 17,
-                          color: colorScheme.onSurface,
+                        IconButton(
+                          tooltip: allPinned ? '取消置顶' : '置顶笔记',
+                          icon: Icon(
+                            allPinned
+                                ? Icons.push_pin
+                                : Icons.push_pin_outlined,
+                          ),
+                          onPressed: onTogglePin,
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '取消',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: .w600,
-                            color: colorScheme.onSurface,
+                        if (selectedFiles.length == 1)
+                          RenameNoteButton(
+                            existingPath: selectedFiles.first,
+                            unselectNotes: onCancel,
                           ),
+                        MoveNoteButton(
+                          filesToMove: selectedFiles,
+                          unselectNotes: onCancel,
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: SingleChildScrollView(
-                  scrollDirection: .horizontal,
-                  child: Row(
-                    mainAxisSize: .min,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer.withValues(
-                            alpha: 0.75,
-                          ),
-                          borderRadius: const .all(.circular(kSaberCardRadius)),
+                        DeleteNoteButton(
+                          filesToDelete: selectedFiles,
+                          unselectNotes: onCancel,
                         ),
-                        child: Padding(
-                          padding: const .symmetric(horizontal: 9, vertical: 5),
-                          child: Text(
-                            '已选 ${selectedFiles.length} 项',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: .w600,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (allVisibleFiles.length > 1) ...[
-                        const SizedBox(width: 4),
-                        TextButton(
-                          key: const ValueKey('note_selection_toggle_all_button'),
-                          style: TextButton.styleFrom(
-                            visualDensity: .compact,
-                            padding: const .symmetric(horizontal: 8, vertical: 6),
-                            minimumSize: const Size(0, 34),
-                          ),
-                          onPressed: onToggleSelectAll,
-                          child: Text(
-                            allSelected ? '取消全选' : '全选',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: .w600,
-                            ),
-                          ),
+                        ExportNoteButton(
+                          selectedFiles: selectedFiles,
+                          onExported: onCancel,
                         ),
                       ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Row(
-                mainAxisSize: .min,
-                children: [
-                  IconButton(
-                    tooltip: allPinned ? '取消置顶' : '置顶笔记',
-                    visualDensity: .compact,
-                    icon: Icon(
-                      allPinned ? Icons.push_pin : Icons.push_pin_outlined,
                     ),
-                    onPressed: onTogglePin,
-                  ),
-                  if (selectedFiles.length == 1)
-                    RenameNoteButton(
-                      existingPath: selectedFiles.first,
-                      unselectNotes: onCancel,
-                    ),
-                  MoveNoteButton(
-                    filesToMove: selectedFiles,
-                    unselectNotes: onCancel,
-                  ),
-                  DeleteNoteButton(
-                    filesToDelete: selectedFiles,
-                    unselectNotes: onCancel,
-                  ),
-                  ExportNoteButton(
-                    selectedFiles: selectedFiles,
-                    onExported: onCancel,
                   ),
                 ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
