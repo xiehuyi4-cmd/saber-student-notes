@@ -82,10 +82,21 @@ void main() {
   late Directory isolatedRoot;
   late String previousDocsDir;
 
-  setUp(() {
-    isolatedRoot = Directory.systemTemp.createTempSync('saber_165_test_');
+  setUpAll(() async {
+    await FileManager.init(shouldWatchRootDirectory: false);
     previousDocsDir = FileManager.documentsDirectory;
+    isolatedRoot = Directory.systemTemp.createTempSync('saber_165_test_');
     FileManager.documentsDirectory = isolatedRoot.path;
+  });
+
+  tearDownAll(() {
+    FileManager.documentsDirectory = previousDocsDir;
+    if (isolatedRoot.existsSync()) {
+      isolatedRoot.deleteSync(recursive: true);
+    }
+  });
+
+  setUp(() {
     stows.handwritingBeautifyLevel.value = .natural;
     stows.scribbleToErase.value = true;
     LaunchSplashOverlay.resetSessionForTesting();
@@ -93,13 +104,9 @@ void main() {
 
   tearDown(() {
     BrowsePage.overrideChildren = null;
-    FileManager.documentsDirectory = previousDocsDir;
     stows.handwritingBeautifyLevel.value = .natural;
     stows.scribbleToErase.value = true;
     LaunchSplashOverlay.resetSessionForTesting();
-    if (isolatedRoot.existsSync()) {
-      isolatedRoot.deleteSync(recursive: true);
-    }
   });
 
   group('Multi-select cancellation', () {

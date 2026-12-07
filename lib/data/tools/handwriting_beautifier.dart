@@ -181,7 +181,7 @@ abstract final class HandwritingBeautifier {
       return List<PointVector>.from(points);
     }
 
-    final cornerCosThreshold = level == .crisp ? 0.62 : 0.72;
+    final cornerCosThreshold = level == .crisp ? 0.45 : 0.55;
     final passes = level == .crisp ? 2 : 1;
     final alpha = level == .crisp ? 0.44 : 0.34;
 
