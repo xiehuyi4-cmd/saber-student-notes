@@ -307,15 +307,18 @@ class _StudyAiSettingsDialogState extends State<StudyAiSettingsDialog> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    Container(
-                      padding: const .symmetric(horizontal: 14, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerLow,
+                    Material(
+                      color: colorScheme.surfaceContainerLow,
+                      shape: RoundedRectangleBorder(
                         borderRadius: const .all(.circular(12)),
-                        border: Border.all(color: colorScheme.outlineVariant),
+                        side: BorderSide(color: colorScheme.outlineVariant),
                       ),
+                      clipBehavior: .antiAlias,
                       child: SwitchListTile(
-                        contentPadding: .zero,
+                        contentPadding: const .symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
                         dense: true,
                         title: const Text(
                           '该模型支持识图（多模态）',

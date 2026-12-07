@@ -110,16 +110,20 @@ class StudyAiConfigStore {
   static const _kVision = 'student_ai_supports_vision';
 
   static Future<StudyAiConfig> load() async {
-    final baseUrl = await _storage.read(key: _kBaseUrl) ?? '';
-    final apiKey = await _storage.read(key: _kApiKey) ?? '';
-    final model = await _storage.read(key: _kModel) ?? '';
-    final vision = await _storage.read(key: _kVision);
-    return StudyAiConfig(
-      baseUrl: baseUrl,
-      apiKey: apiKey,
-      model: model,
-      supportsVision: vision != 'false',
-    );
+    try {
+      final baseUrl = await _storage.read(key: _kBaseUrl) ?? '';
+      final apiKey = await _storage.read(key: _kApiKey) ?? '';
+      final model = await _storage.read(key: _kModel) ?? '';
+      final vision = await _storage.read(key: _kVision);
+      return StudyAiConfig(
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        model: model,
+        supportsVision: vision != 'false',
+      );
+    } catch (_) {
+      return const StudyAiConfig();
+    }
   }
 
   static Future<void> save(StudyAiConfig config) async {

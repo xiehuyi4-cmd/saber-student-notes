@@ -138,15 +138,17 @@ void main() {
           child: const MaterialApp(home: StudyHubPage()),
         ),
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 60)),
+      final masterDetailFinder = find.byKey(
+        const ValueKey('study-hub-master-detail'),
       );
-      await tester.pump(const Duration(milliseconds: 200));
+      for (var i = 0; i < 40 && masterDetailFinder.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
-      expect(
-        find.byKey(const ValueKey('study-hub-master-detail')),
-        findsOneWidget,
-      );
+      expect(masterDetailFinder, findsOneWidget);
       expect(find.text('打开错题本手写'), findsOneWidget);
       expect(find.text('解析已遮罩（防剧透模式）'), findsOneWidget);
 

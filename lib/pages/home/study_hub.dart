@@ -74,13 +74,9 @@ class _StudyHubPageState extends State<StudyHubPage> {
       setState(() => loading = true);
     }
     try {
-      final results = await Future.wait([
-        StudyReviewStore.loadAll(),
-        StudyAiConfigStore.load(),
-      ]);
+      final loadedItems = await StudyReviewStore.loadAll();
+      final loadedConfig = await StudyAiConfigStore.load();
       if (!mounted) return;
-      final loadedItems = results[0] as List<StudyReviewItem>;
-      final loadedConfig = results[1] as StudyAiConfig;
       setState(() {
         items = loadedItems;
         aiConfig = loadedConfig;
