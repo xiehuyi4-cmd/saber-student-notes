@@ -78,164 +78,35 @@ class _LocalStudyProfileCardState extends State<LocalStudyProfileCard> {
     final ts = DateTime.now().millisecondsSinceEpoch;
     final dest = File(p.join(avatarDir.path, 'avatar_$ts.png'));
     await dest.writeAsBytes(bytes, flush: true);
-
-    // Clean up previous avatar file if any.
-    final oldPath = stows.localProfileAvatarPath.value;
-    if (oldPath != null && oldPath != dest.path) {
-      try {
-        final oldFile = File(oldPath);
-        if (oldFile.existsSync()) oldFile.deleteSync();
-      } catch (_) {}
-    }
     return dest.path;
   }
 
   Future<void> _openEditDialog(BuildContext context) async {
-    final nameController = TextEditingController(
-      text: stows.localProfileName.value,
+    final oldAvatarPath = stows.localProfileAvatarPath.value;
+    final result = await showDialog<_LocalProfileDraft>(
+      context: context,
+      builder: (_) => _EditLocalProfileDialog(
+        initialName: stows.localProfileName.value,
+        initialBio: stows.localProfileBio.value,
+        initialAvatarPath: oldAvatarPath,
+        onPickAvatar: _pickAndStoreAvatar,
+      ),
     );
-    final bioController = TextEditingController(
-      text: stows.localProfileBio.value,
-    );
-    var draftAvatar = stows.localProfileAvatarPath.value;
+    if (result == null) return;
 
-    try {
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (dialogCtx) => StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            final cs = ColorScheme.of(ctx);
-            final hasAvatar =
-                draftAvatar != null &&
-                draftAvatar!.isNotEmpty &&
-                File(draftAvatar!).existsSync();
-            return AlertDialog(
-              titlePadding: const .fromLTRB(24, 24, 24, 8),
-              contentPadding: const .fromLTRB(24, 12, 24, 16),
-              actionsPadding: const .fromLTRB(24, 0, 24, 20),
-              title: const Text(
-                '编辑本地学习档案',
-                style: TextStyle(fontSize: 17, fontWeight: .w600),
-              ),
-              content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: .min,
-                    crossAxisAlignment: .start,
-                    children: [
-                      Row(
-                        children: [
-                          _AvatarBox(
-                            size: 56,
-                            avatarPath: hasAvatar ? draftAvatar : null,
-                            name: nameController.text,
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                OutlinedButton.icon(
-                                  onPressed: () async {
-                                    final savedPath =
-                                        await _pickAndStoreAvatar();
-                                    if (savedPath != null) {
-                                      setDialogState(
-                                        () => draftAvatar = savedPath,
-                                      );
-                                    }
-                                  },
-                                  icon: const Icon(
-                                    Icons.photo_library_outlined,
-                                    size: 16,
-                                  ),
-                                  label: const Text('更换头像'),
-                                ),
-                                if (hasAvatar)
-                                  TextButton(
-                                    onPressed: () =>
-                                        setDialogState(() => draftAvatar = null),
-                                    child: Text(
-                                      '恢复默认',
-                                      style: TextStyle(
-                                        color: cs.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        '昵称',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: .w500,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: nameController,
-                        maxLength: 20,
-                        onChanged: (_) => setDialogState(() {}),
-                        decoration: const InputDecoration(
-                          counterText: '',
-                          hintText: '例如：小林的笔记本',
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        '学习签名',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: .w500,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: bioController,
-                        maxLength: 40,
-                        decoration: const InputDecoration(
-                          counterText: '',
-                          hintText: '离线专注 · 数据安全保存在本机',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx, false),
-                  child: const Text('取消'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dialogCtx, true),
-                  child: const Text('保存'),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-      if (saved == true) {
-        final nextName = nameController.text.trim();
-        final nextBio = bioController.text.trim();
-        stows.localProfileName.value = nextName.isEmpty ? '我的学习笔记' : nextName;
-        stows.localProfileBio.value = nextBio.isEmpty
-            ? '离线专注 · 数据安全保存在本机'
-            : nextBio;
-        stows.localProfileAvatarPath.value = draftAvatar;
-      }
-    } finally {
-      nameController.dispose();
-      bioController.dispose();
+    stows.localProfileName.value = result.name.isEmpty
+        ? '我的学习笔记'
+        : result.name;
+    stows.localProfileBio.value = result.bio.isEmpty
+        ? '离线专注 · 数据安全保存在本机'
+        : result.bio;
+    stows.localProfileAvatarPath.value = result.avatarPath;
+
+    if (oldAvatarPath != null && oldAvatarPath != result.avatarPath) {
+      try {
+        final oldFile = File(oldAvatarPath);
+        if (oldFile.existsSync()) oldFile.deleteSync();
+      } catch (_) {}
     }
   }
 
@@ -520,3 +391,170 @@ class _StatMetric extends StatelessWidget {
     );
   }
 }
+
+class _LocalProfileDraft {
+  const new({
+    required this.name,
+    required this.bio,
+    required this.avatarPath,
+  });
+
+  final String name;
+  final String bio;
+  final String? avatarPath;
+}
+
+class _EditLocalProfileDialog extends StatefulWidget {
+  const new({
+    required this.initialName,
+    required this.initialBio,
+    required this.initialAvatarPath,
+    required this.onPickAvatar,
+  });
+
+  final String initialName;
+  final String initialBio;
+  final String? initialAvatarPath;
+  final Future<String?> Function() onPickAvatar;
+
+  @override
+  State<_EditLocalProfileDialog> createState() =>
+      _EditLocalProfileDialogState();
+}
+
+class _EditLocalProfileDialogState extends State<_EditLocalProfileDialog> {
+  late final _nameController = TextEditingController(text: widget.initialName);
+  late final _bioController = TextEditingController(text: widget.initialBio);
+  late var _draftAvatar = widget.initialAvatarPath;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _bioController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = ColorScheme.of(context);
+    final hasAvatar =
+        _draftAvatar != null &&
+        _draftAvatar!.isNotEmpty &&
+        File(_draftAvatar!).existsSync();
+
+    return AlertDialog(
+      titlePadding: const .fromLTRB(24, 24, 24, 8),
+      contentPadding: const .fromLTRB(24, 12, 24, 16),
+      actionsPadding: const .fromLTRB(24, 0, 24, 20),
+      title: const Text(
+        '编辑本地学习档案',
+        style: TextStyle(fontSize: 17, fontWeight: .w600),
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
+            children: [
+              Row(
+                children: [
+                  _AvatarBox(
+                    size: 56,
+                    avatarPath: hasAvatar ? _draftAvatar : null,
+                    name: _nameController.text,
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final savedPath = await widget.onPickAvatar();
+                            if (!mounted || savedPath == null) return;
+                            setState(() => _draftAvatar = savedPath);
+                          },
+                          icon: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('更换头像'),
+                        ),
+                        if (hasAvatar)
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => _draftAvatar = null),
+                            child: Text(
+                              '恢复默认',
+                              style: TextStyle(color: cs.onSurfaceVariant),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Text(
+                '昵称',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: .w500,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _nameController,
+                maxLength: 20,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  counterText: '',
+                  hintText: '例如：小林的笔记本',
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                '学习签名',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: .w500,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _bioController,
+                maxLength: 40,
+                decoration: const InputDecoration(
+                  counterText: '',
+                  hintText: '离线专注 · 数据安全保存在本机',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            context,
+            _LocalProfileDraft(
+              name: _nameController.text.trim(),
+              bio: _bioController.text.trim(),
+              avatarPath: _draftAvatar,
+            ),
+          ),
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+

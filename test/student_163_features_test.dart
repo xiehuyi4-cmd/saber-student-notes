@@ -157,9 +157,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('local-profile-edit-btn')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '小林的工科本');
+      await tester.enterText(find.byType(TextField).last, '专注力学与电路推导');
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
       expect(find.text('小林的工科本'), findsOneWidget);
+      expect(find.text('专注力学与电路推导'), findsOneWidget);
 
       // Verify zero overflow on narrow 360dp screen.
       tester.view.physicalSize = const Size(360, 740);
