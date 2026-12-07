@@ -1,11 +1,8 @@
 import 'dart:async';
 
-import 'package:collapsible/collapsible.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/components/home/delete_note_button.dart';
-import 'package:saber/components/home/export_note_button.dart';
 import 'package:saber/components/home/grid_folders.dart';
 import 'package:saber/components/home/home_layout_button.dart';
 import 'package:saber/components/home/masonry_files.dart';
@@ -13,8 +10,8 @@ import 'package:saber/components/home/move_note_button.dart';
 import 'package:saber/components/home/new_folder_dialog.dart';
 import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/no_files.dart';
+import 'package:saber/components/home/note_selection_bar.dart';
 import 'package:saber/components/home/path_components.dart';
-import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/components/home/trash_dialog.dart';
 import 'package:saber/components/theming/saber_theme.dart';
@@ -248,8 +245,24 @@ class _BrowsePageState extends State<BrowsePage> {
         : orderedFiles.where((f) => f.toLowerCase().contains(query)).toList();
     final showFolderGrid = filteredFolders.isNotEmpty || !isAtRoot;
 
-    return Scaffold(
-      body: CustomScrollView(
+    final hasSelection = selectedFiles.value.isNotEmpty;
+
+    return PopScope(
+      canPop: !hasSelection,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && selectedFiles.value.isNotEmpty) {
+          selectedFiles.value = [];
+        }
+      },
+      child: Scaffold(
+        body: GestureDetector(
+          behavior: .translucent,
+          onTap: () {
+            if (selectedFiles.value.isNotEmpty) {
+              selectedFiles.value = [];
+            }
+          },
+          child: CustomScrollView(
         slivers: [
           SliverAppBar(
             toolbarHeight: 72,
@@ -553,48 +566,33 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
             ),
           ],
-        ],
+          ],
+        ),
+        ),
+        floatingActionButton: hasSelection
+            ? null
+            : NewNoteButton(
+                cupertino: platform.isCupertino,
+                path: path,
+              ),
+        bottomNavigationBar: hasSelection
+            ? NoteSelectionBar(
+                selectedFiles: selectedFiles.value,
+                allVisibleFiles: visibleFiles,
+                onCancel: () => selectedFiles.value = [],
+                onTogglePin: _togglePinSelected,
+                onToggleSelectAll: () {
+                  final visibleSet = visibleFiles.toSet();
+                  final allSelected =
+                      visibleSet.isNotEmpty &&
+                      visibleSet.every(selectedFiles.value.contains);
+                  selectedFiles.value = allSelected
+                      ? []
+                      : List<String>.from(visibleFiles);
+                },
+              )
+            : null,
       ),
-      floatingActionButton: NewNoteButton(
-        cupertino: platform.isCupertino,
-        path: path,
-      ),
-      persistentFooterButtons: selectedFiles.value.isEmpty
-          ? null
-          : [
-              IconButton(
-                tooltip: selectedFiles.value.every(
-                  stows.pinnedNotes.value.contains,
-                )
-                    ? '取消置顶'
-                    : '置顶笔记',
-                icon: Icon(
-                  selectedFiles.value.every(stows.pinnedNotes.value.contains)
-                      ? Icons.push_pin
-                      : Icons.push_pin_outlined,
-                ),
-                onPressed: _togglePinSelected,
-              ),
-              Collapsible(
-                axis: .vertical,
-                collapsed: selectedFiles.value.length != 1,
-                child: RenameNoteButton(
-                  existingPath: selectedFiles.value.isEmpty
-                      ? ''
-                      : selectedFiles.value.first,
-                  unselectNotes: () => selectedFiles.value = [],
-                ),
-              ),
-              MoveNoteButton(
-                filesToMove: selectedFiles.value,
-                unselectNotes: () => selectedFiles.value = [],
-              ),
-              DeleteNoteButton(
-                filesToDelete: selectedFiles.value,
-                unselectNotes: () => selectedFiles.value = [],
-              ),
-              ExportNoteButton(selectedFiles: selectedFiles.value),
-            ],
     );
   }
 }

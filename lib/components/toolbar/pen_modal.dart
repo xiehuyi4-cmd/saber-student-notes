@@ -3,6 +3,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/toolbar/pen_feel_dialog.dart';
 import 'package:saber/components/toolbar/size_picker.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/extensions/axis_extensions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -82,14 +83,56 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
             icon: const FaIcon(ShapePen.shapePenIcon),
           ),
           if (pen is! ShapePen)
-            IconButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => PenFeelDialog(pen: pen),
+            if (axis == .horizontal)
+              Tooltip(
+                message: '手写美化与笔锋设置',
+                child: Material(
+                  color: ColorScheme.of(
+                    context,
+                  ).primaryContainer.withValues(alpha: 0.7),
+                  borderRadius: const .all(.circular(kSaberCardRadius)),
+                  child: InkWell(
+                    key: const ValueKey('pen_feel_open_button'),
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => PenFeelDialog(pen: pen),
+                    ),
+                    borderRadius: const .all(.circular(kSaberCardRadius)),
+                    child: Padding(
+                      padding: const .symmetric(horizontal: 10, vertical: 7),
+                      child: Row(
+                        mainAxisSize: .min,
+                        children: [
+                          Icon(
+                            Icons.auto_fix_high_outlined,
+                            size: 16,
+                            color: ColorScheme.of(context).primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '笔锋美化',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: .w600,
+                              color: ColorScheme.of(context).primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              IconButton(
+                key: const ValueKey('pen_feel_open_button'),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => PenFeelDialog(pen: pen),
+                ),
+                tooltip: '手写美化与笔锋设置',
+                icon: const Icon(Icons.auto_fix_high_outlined),
               ),
-              tooltip: '笔迹手感（防抖/平滑/压感）',
-              icon: const Icon(Icons.tune),
-            ),
         ],
       ],
     );

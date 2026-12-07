@@ -12,6 +12,7 @@ import 'package:saber/data/codecs/base64_codec.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/quota.dart';
 import 'package:saber/data/sentry/sentry_consent.dart';
+import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:sbn/canvas_background_pattern.dart';
@@ -205,6 +206,23 @@ class Stows {
   final holdToShape = PlainStow(
     'holdToShape',
     true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Goodnotes-style scribble-to-erase on regular pens: scribbling back and
+  /// forth over existing ink erases covered strokes in one step.
+  final scribbleToErase = PlainStow(
+    'scribbleToErase',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Post-stroke handwriting polish level (hook trimming, corner-preserving
+  /// stabilization, and pressure smoothing).
+  final handwritingBeautifyLevel = PlainStow(
+    'handwritingBeautifyLevel',
+    HandwritingBeautifyLevel.natural,
+    codec: const EnumCodec(HandwritingBeautifyLevel.values),
     volatile: !_isOnMainIsolate,
   );
 

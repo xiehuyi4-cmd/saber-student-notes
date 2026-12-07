@@ -262,11 +262,7 @@ class Stroke {
     final polygon = getStroke(
       skipPoints(points, quality.N),
       options: quality.isLowQuality
-          ? options.copyWith(
-              simulatePressure: false,
-              smoothing: 0,
-              streamline: 0,
-            )
+          ? options.copyWith(simulatePressure: false)
           : options,
       rememberSimulatedPressure: rememberSimulatedPressure,
     );

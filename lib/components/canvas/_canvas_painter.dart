@@ -293,7 +293,7 @@ class CanvasPainter extends CustomPainter {
   bool shouldUsePencilShader(double strokeSize) =>
       currentScale >= _zoomThreshold && (strokeSize * currentScale) >= 3;
 
-  static const _zoomThreshold = 0.9;
+  static const _zoomThreshold = 0.55;
   Path _selectPath(Stroke stroke) => switch (currentScale) {
     < _zoomThreshold => stroke.lowQualityDisplayPath,
     _ => stroke.highQualityPath,

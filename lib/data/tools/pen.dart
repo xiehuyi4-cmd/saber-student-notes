@@ -65,6 +65,7 @@ class Pen extends Tool {
   static Stroke? currentStroke;
   static RecognizedUnistroke? holdDetectedShape;
   static VoidCallback? onHoldShapeChanged;
+  static var lastStrokeWasSnappedShape = false;
   static final _holdToShapeTracker = HoldToShapeTracker();
   static RecognizedUnistroke? _mirroredPreviewShape;
 
@@ -150,6 +151,7 @@ class Pen extends Tool {
 
     final stroke = currentStroke;
     currentStroke = null;
+    lastStrokeWasSnappedShape = snappedShape != null;
     if (stroke == null) return null;
 
     final completedStroke = stroke
@@ -169,7 +171,13 @@ class Pen extends Tool {
   /// (i.e. [StrokeOptions.toJson] does not include default values.)
   static final defaultOptions = StrokeOptions(size: 5);
 
-  static StrokeOptions get fountainPenOptions => defaultOptions.copyWith();
+  static StrokeOptions get fountainPenOptions => defaultOptions.copyWith(
+    smoothing: 0.55,
+    streamline: 0.55,
+    thinning: 0.58,
+    start: StrokeEndOptions.start(taperEnabled: true, customTaper: 10),
+    end: StrokeEndOptions.end(taperEnabled: true, customTaper: 18),
+  );
   static StrokeOptions get ballpointPenOptions => defaultOptions.copyWith();
   static StrokeOptions get shapePenOptions =>
       defaultOptions.copyWith(smoothing: 0, streamline: 0);

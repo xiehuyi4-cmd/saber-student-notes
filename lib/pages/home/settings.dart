@@ -32,6 +32,7 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/data/student_backup.dart';
+import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:stow/stow.dart';
@@ -95,6 +96,12 @@ abstract class _SettingsStows {
     stows.editorToolbarAlignment,
     (AxisDirection value) => value.index,
     (int value) => AxisDirection.values[value],
+  );
+
+  static final handwritingBeautifyLevel = TransformedStow(
+    stows.handwritingBeautifyLevel,
+    (HandwritingBeautifyLevel value) => value.index,
+    (int value) => HandwritingBeautifyLevel.values[value],
   );
 }
 
@@ -640,6 +647,27 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: '用普通笔画出直线、圆、矩形或三角形后，笔尖停顿片刻即自动吸附为标准图形（无需切换图形笔）',
                   icon: Icons.auto_fix_normal_outlined,
                   pref: stows.holdToShape,
+                ),
+                SettingsSwitch(
+                  title: '涂抹擦除（Goodnotes 手势）',
+                  subtitle: '用普通笔在错字上来回涂抹即可直接擦除底层笔迹，无需切换橡皮擦，支持单步撤销',
+                  icon: Icons.cleaning_services_outlined,
+                  pref: stows.scribbleToErase,
+                ),
+                SettingsSelection(
+                  title: '手写字体美化',
+                  subtitle: stows.handwritingBeautifyLevel.value.description,
+                  afterChange: (_) => setState(() {}),
+                  icon: Icons.auto_fix_high_outlined,
+                  pref: _SettingsStows.handwritingBeautifyLevel,
+                  optionsWidth: 78,
+                  options: [
+                    for (final level in HandwritingBeautifyLevel.values)
+                      ToggleButtonsOption(
+                        level.index,
+                        Text(level.label),
+                      ),
+                  ],
                 ),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.advanced),
                 SettingsButton(

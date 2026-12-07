@@ -55,10 +55,12 @@ import 'package:saber/data/student_batch_import.dart';
 import 'package:saber/data/student_scratchpad_store.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
+import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/pencil.dart';
+import 'package:saber/data/tools/scribble_eraser.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -919,10 +921,49 @@ class EditorState extends State<Editor> {
         if (newStroke == null) return;
         if (newStroke.isEmpty) return;
 
-        if (stows.autoStraightenLines.value &&
+        final wasSnappedShape = Pen.lastStrokeWasSnappedShape;
+
+        if (!wasSnappedShape &&
+            stows.scribbleToErase.value &&
+            currentTool is! ShapePen &&
+            currentTool is! Highlighter) {
+          final erased = ScribbleEraser.findStrokesToErase(
+            newStroke,
+            page.strokes,
+          );
+          if (erased.isNotEmpty) {
+            for (final stroke in erased) {
+              page.strokes.remove(stroke);
+            }
+            page.redrawStrokes();
+            removeExcessPages();
+            unawaited(HapticFeedback.mediumImpact());
+            final change = HistoricDelete(strokes: erased, images: []);
+            history.recordChange(change);
+            if (_drawPointerKind == PointerDeviceKind.touch) {
+              _lastTouchGestureChange = change;
+            }
+            return;
+          }
+        }
+
+        var didStraighten = false;
+        if (!wasSnappedShape &&
+            stows.autoStraightenLines.value &&
             currentTool is! ShapePen &&
             newStroke.isStraightLine()) {
           newStroke.convertToLine();
+          didStraighten = true;
+        }
+
+        if (!wasSnappedShape &&
+            !didStraighten &&
+            currentTool is! ShapePen &&
+            currentTool is! Highlighter) {
+          HandwritingBeautifier.polishStroke(
+            newStroke,
+            stows.handwritingBeautifyLevel.value,
+          );
         }
 
         createPage(newStroke.pageIndex);

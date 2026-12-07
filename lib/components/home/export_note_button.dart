@@ -11,9 +11,10 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/i18n/strings.g.dart';
 
 class ExportNoteButton extends StatefulWidget {
-  const new({super.key, required this.selectedFiles});
+  const new({super.key, required this.selectedFiles, this.onExported});
 
   final List<String> selectedFiles;
+  final VoidCallback? onExported;
 
   @override
   State<ExportNoteButton> createState() => _ExportNoteButtonState();
@@ -72,7 +73,9 @@ class _ExportNoteButtonState extends State<ExportNoteButton> {
       );
     }
 
+    if (!mounted) return;
     setState(() => _currentlyExporting = false);
+    widget.onExported?.call();
   }
 
   @override
