@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/study_ai_settings_dialog.dart';
+import 'package:saber/components/student_ai/study_clipper.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
 import 'package:saber/data/student_ai/study_ai_client.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
@@ -69,6 +70,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       widget.sourceImage!,
     ...widget.extraImages.where((e) => e.isNotEmpty),
   ];
+  var activeImageIndex = 0;
 
   var busy = false;
   var generating = false;
@@ -285,6 +287,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
 
   void _previewFullImage() {
     if (batchImages.isEmpty) return;
+    final idx = activeImageIndex.clamp(0, batchImages.length - 1);
     showDialog<void>(
       context: context,
       builder: (_) => Dialog(
@@ -292,7 +295,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         child: Stack(
           children: [
             InteractiveViewer(
-              child: Center(child: Image.memory(batchImages.first)),
+              child: Center(child: Image.memory(batchImages[idx])),
             ),
             Positioned(
               top: 8,
@@ -308,6 +311,51 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         ),
       ),
     );
+  }
+
+  Future<void> _appendMorePages() async {
+    final capture = widget.capturePage;
+    if (capture == null || widget.pageCount <= 1 || busy) return;
+    final remaining = StudyClipper.maxBatchPages - batchImages.length;
+    if (remaining <= 0) {
+      setState(
+        () => message = '当前已达单次最多 ${StudyClipper.maxBatchPages} 页上限。',
+      );
+      return;
+    }
+    final picked = await StudyClipper.pickNotePages(
+      context,
+      pageCount: widget.pageCount,
+      title: '追加题目页码',
+      maxSelection: remaining,
+    );
+    if (!mounted || picked == null || picked.isEmpty) return;
+    setState(() {
+      busy = true;
+      message = '正在截取追加的 ${picked.length} 页…';
+    });
+    var added = 0;
+    try {
+      for (final pageIndex in picked) {
+        if (!mounted) return;
+        final bytes = await capture(pageIndex);
+        if (bytes.isNotEmpty) {
+          batchImages.add(bytes);
+          added++;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        if (added > 0) {
+          activeImageIndex = batchImages.length - 1;
+          message = '已追加 $added 页，当前共 ${batchImages.length} 页题目截图。';
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => message = '追加页码失败：$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
@@ -377,10 +425,21 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
                 ? '题目截图（共 ${batchImages.length} 页）'
                 : '原题 / 笔记截图',
             icon: Icons.image_outlined,
-            trailing: TextButton.icon(
-              onPressed: _previewFullImage,
-              icon: const Icon(Icons.zoom_in, size: 16),
-              label: const Text('放大'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.pageCount > 1 && widget.capturePage != null)
+                  TextButton.icon(
+                    onPressed: busy ? null : _appendMorePages,
+                    icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
+                    label: const Text('添加其他页'),
+                  ),
+                TextButton.icon(
+                  onPressed: _previewFullImage,
+                  icon: const Icon(Icons.zoom_in, size: 16),
+                  label: const Text('放大'),
+                ),
+              ],
             ),
             children: [
               GestureDetector(
@@ -394,9 +453,117 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
                     border: Border.all(color: colorScheme.outlineVariant),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: Image.memory(batchImages.first, fit: BoxFit.contain),
+                  child: Image.memory(
+                    batchImages[activeImageIndex.clamp(0, batchImages.length - 1)],
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
+              if (batchImages.length > 1) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 64,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: batchImages.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, idx) {
+                      final isSelected =
+                          idx == activeImageIndex.clamp(0, batchImages.length - 1);
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          GestureDetector(
+                            onTap: () => setState(() => activeImageIndex = idx),
+                            child: Container(
+                              width: 52,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? colorScheme.primary
+                                      : colorScheme.outlineVariant,
+                                  width: isSelected ? 2 : 1,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Image.memory(
+                                    batchImages[idx],
+                                    fit: BoxFit.cover,
+                                  ),
+                                  Positioned(
+                                    left: 3,
+                                    bottom: 3,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.65,
+                                        ),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        '${idx + 1}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: -4,
+                            right: -4,
+                            child: GestureDetector(
+                              onTap: busy
+                                  ? null
+                                  : () => setState(() {
+                                        batchImages.removeAt(idx);
+                                        if (activeImageIndex >=
+                                            batchImages.length) {
+                                          activeImageIndex =
+                                              batchImages.isEmpty
+                                                  ? 0
+                                                  : batchImages.length - 1;
+                                        }
+                                      }),
+                              child: Container(
+                                width: 18,
+                                height: 18,
+                                decoration: BoxDecoration(
+                                  color: colorScheme.surfaceContainerHighest,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: colorScheme.outlineVariant,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.close,
+                                  size: 12,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 12),

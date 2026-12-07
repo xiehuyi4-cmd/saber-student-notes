@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
@@ -6,10 +7,12 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/pdf_font_fallback.dart';
 import 'package:saber/pages/editor/editor.dart';
 
 class BatchImportItem {
@@ -52,6 +55,156 @@ class BatchImportResult {
 /// Multi-file batch importer supporting `.sbn`, `.sbn2`, `.sba`, and `.pdf`.
 abstract class StudentBatchImport {
   static final log = Logger('StudentBatchImport');
+  static const legacyCroppedThumbWidth = 360;
+  static final _attemptedThumbRepairs = <String>{};
+
+  /// Computes an aspect-preserving thumbnail size inside [maxWidth] × [maxHeight]
+  /// so PDF page covers fit completely without cropping or stretching.
+  static ({int width, int height}) computeThumbnailSize(
+    Size pageSize, {
+    int maxWidth = 540,
+    int maxHeight = 960,
+  }) {
+    final w = pageSize.width;
+    final h = pageSize.height;
+    if (w <= 0 || h <= 0 || !w.isFinite || !h.isFinite) {
+      return (width: maxWidth, height: (maxWidth * 1.414).round());
+    }
+    final scale = math.min(maxWidth / w, maxHeight / h);
+    return (
+      width: (w * scale).round().clamp(120, maxWidth),
+      height: (h * scale).round().clamp(120, maxHeight),
+    );
+  }
+
+  /// Detects legacy `360px`-wide cropped PDF covers written prior to v1.38.0-1610000
+  /// by inspecting the PNG IHDR width field (bytes 16..19).
+  static bool isLegacyCroppedPdfThumbnailPng(Uint8List bytes) {
+    if (bytes.length < 24) return false;
+    // PNG signature: 89 50 4E 47 0D 0A 1A 0A + IHDR chunk tag at bytes 12..15.
+    if (bytes[0] != 0x89 ||
+        bytes[1] != 0x50 ||
+        bytes[2] != 0x4E ||
+        bytes[3] != 0x47 ||
+        bytes[12] != 0x49 ||
+        bytes[13] != 0x48 ||
+        bytes[14] != 0x44 ||
+        bytes[15] != 0x52) {
+      return false;
+    }
+    final width =
+        (bytes[16] << 24) |
+        (bytes[17] << 16) |
+        (bytes[18] << 8) |
+        bytes[19];
+    return width == legacyCroppedThumbWidth;
+  }
+
+  static bool isLegacyCroppedPdfThumbnailFile(File file) {
+    RandomAccessFile? raf;
+    try {
+      if (!file.existsSync()) return false;
+      raf = file.openSync();
+      final header = Uint8List(24);
+      final read = raf.readIntoSync(header);
+      if (read < 24) return false;
+      return isLegacyCroppedPdfThumbnailPng(header);
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        raf?.closeSync();
+      } catch (_) {}
+    }
+  }
+
+  static bool _fileStartsWithPdfMagic(File file) {
+    RandomAccessFile? raf;
+    try {
+      if (!file.existsSync()) return false;
+      raf = file.openSync();
+      final header = Uint8List(5);
+      final read = raf.readIntoSync(header);
+      return read == 5 &&
+          header[0] == 0x25 && // %
+          header[1] == 0x50 && // P
+          header[2] == 0x44 && // D
+          header[3] == 0x46 && // F
+          header[4] == 0x2D; // -
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        raf?.closeSync();
+      } catch (_) {}
+    }
+  }
+
+  static Future<Uint8List?> _renderPdfCoverPng(PdfPage firstPage) async {
+    await firstPage.ensureLoaded();
+    final thumbSize = computeThumbnailSize(
+      Size(firstPage.width, firstPage.height),
+    );
+    final rendered = await firstPage.render(
+      x: 0,
+      y: 0,
+      width: thumbSize.width,
+      height: thumbSize.height,
+      fullWidth: thumbSize.width.toDouble(),
+      fullHeight: thumbSize.height.toDouble(),
+      backgroundColor: 0xFFFFFFFF,
+    );
+    if (rendered == null) return null;
+    try {
+      final decoded = im.Image.fromBytes(
+        width: rendered.width,
+        height: rendered.height,
+        bytes: rendered.pixels.buffer,
+        bytesOffset: rendered.pixels.offsetInBytes,
+        numChannels: 4,
+        order: im.ChannelOrder.bgra,
+      );
+      return Uint8List.fromList(im.encodePng(decoded));
+    } finally {
+      rendered.dispose();
+    }
+  }
+
+  /// Auto-heals an existing legacy `360px` cropped `.sbn2.p` cover directly from
+  /// its `.sbn2.0` PDF asset so previously imported PDFs display uncropped on Home.
+  static Future<bool> repairLegacyPdfThumbnail(String notePath) async {
+    if (!Editor.canRasterPdf) return false;
+    if (!_attemptedThumbRepairs.add(notePath)) return false;
+    final fullPath = '$notePath${Editor.extension}';
+    final thumbFile = FileManager.getFile('$fullPath.p');
+    if (!isLegacyCroppedPdfThumbnailFile(thumbFile)) return false;
+    final pdfAssetFile = FileManager.getFile('$fullPath.0');
+    if (!_fileStartsWithPdfMagic(pdfAssetFile)) return false;
+
+    PdfDocument? doc;
+    try {
+      await configurePdfFontFallback();
+      doc = await PdfDocument.openFile(
+        pdfAssetFile.path,
+        useProgressiveLoading: true,
+      );
+      attachPdfMissingFontFallback(doc);
+      if (doc.pages.isEmpty) return false;
+      final firstPage = doc.pages.first;
+      var coverPng = await _renderPdfCoverPng(firstPage);
+      if (await waitForPendingPdfFontRegistrations()) {
+        coverPng = await _renderPdfCoverPng(firstPage) ?? coverPng;
+      }
+      if (coverPng == null || coverPng.isEmpty) return false;
+      await FileManager.writeFile('$fullPath.p', coverPng, awaitWrite: true);
+      return true;
+    } catch (e) {
+      log.fine('Legacy PDF thumbnail repair skipped for $notePath: $e');
+      return false;
+    } finally {
+      await doc?.dispose();
+    }
+  }
 
   static String normalizeParentDir(String? parentDir) {
     if (parentDir == null || parentDir.trim().isEmpty) return '/';
@@ -151,27 +304,9 @@ abstract class StudentBatchImport {
         if (pdfDoc.pages.isNotEmpty) {
           try {
             final firstPage = pdfDoc.pages.first;
-            final aspect = firstPage.height / firstPage.width;
-            const thumbWidth = 360;
-            final thumbHeight = (thumbWidth * aspect).round().clamp(120, 520);
-            final rendered = await firstPage.render(
-              width: thumbWidth,
-              height: thumbHeight,
-            );
-            if (rendered != null) {
-              try {
-                final decoded = im.Image.fromBytes(
-                  width: rendered.width,
-                  height: rendered.height,
-                  bytes: rendered.pixels.buffer,
-                  bytesOffset: rendered.pixels.offsetInBytes,
-                  numChannels: 4,
-                  order: im.ChannelOrder.bgra,
-                );
-                coverPng = Uint8List.fromList(im.encodePng(decoded));
-              } finally {
-                rendered.dispose();
-              }
+            coverPng = await _renderPdfCoverPng(firstPage);
+            if (await waitForPendingPdfFontRegistrations()) {
+              coverPng = await _renderPdfCoverPng(firstPage) ?? coverPng;
             }
           } catch (e) {
             log.fine('Cover thumbnail skipped for $displayName: $e');

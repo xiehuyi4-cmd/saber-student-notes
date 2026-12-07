@@ -270,6 +270,42 @@ class EditorState extends State<Editor> {
       Whiteboard.needsToAutoClearWhiteboard = false;
     } else {
       setState(() {});
+      if (!coreInfo.readOnly &&
+          coreInfo.pages.isNotEmpty &&
+          coreInfo.pages.first.backgroundImage != null) {
+        unawaited(_refreshLegacyCroppedCoverIfNeeded(filePath));
+      }
+    }
+  }
+
+  Future<void> _refreshLegacyCroppedCoverIfNeeded(String notePath) async {
+    final thumbFile = FileManager.getFile('$notePath${Editor.extension}.p');
+    if (!StudentBatchImport.isLegacyCroppedPdfThumbnailFile(thumbFile)) return;
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted || coreInfo.pages.isEmpty) return;
+    try {
+      final page = coreInfo.pages.first;
+      final previewHeight = page.previewHeight(lineHeight: coreInfo.lineHeight);
+      if (previewHeight <= 0 || page.size.width <= 0) return;
+      final thumbnailSize = Size(720, 720 * previewHeight / page.size.width);
+      final thumbnail = await EditorExporter.screenshotPage(
+        coreInfo: coreInfo,
+        pageIndex: 0,
+        rasterizeAllStrokes: true,
+        targetSize: thumbnailSize,
+        cropHeight: previewHeight,
+        pixelRatio: 1,
+      );
+      final thumbnailPng = await thumbnail.toByteData(format: .png);
+      thumbnail.dispose();
+      if (thumbnailPng == null) return;
+      await FileManager.writeFile(
+        '$notePath${Editor.extension}.p',
+        thumbnailPng.buffer.asUint8List(),
+        awaitWrite: true,
+      );
+    } catch (e) {
+      log.fine('Legacy cover refresh skipped for $notePath: $e');
     }
   }
 

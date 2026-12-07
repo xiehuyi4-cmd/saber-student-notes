@@ -62,7 +62,7 @@ class StudyAiClient {
     final extra = trimmed.isEmpty ? '' : '\n\n【补充文字说明】\n$trimmed';
     return '你是大学生学习助手。仅依据用户提供的图片与文字资料回答。\n'
         '$instructions\n'
-        r'数学公式请用 $...$（行内）或 $$...$$（独立）包围，不要用代码块包裹公式。'
+        r'数学公式请用 $...$（行内）或 $$...$$（独立）包围；公式内部仅使用标准 LaTeX 符号与英文/数字变量，中文说明文字请写在公式外面，不要把中文放进 $...$ 内，也不要用代码块包裹公式。'
         '$extra';
   }
 
@@ -106,7 +106,10 @@ class StudyAiClient {
       }
       return StudyAiPingResult(
         ok: false,
-        message: _formatHttpError(response.statusCode, response.body),
+        message: _formatHttpError(
+          response.statusCode,
+          utf8.decode(response.bodyBytes, allowMalformed: true),
+        ),
       );
     } on TimeoutException {
       return const StudyAiPingResult(
@@ -181,20 +184,22 @@ class StudyAiClient {
 
       final response = await client.send(request).timeout(const Duration(seconds: 60));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        final errorBody = await response.stream.bytesToString();
+        final errorBytes = await response.stream.toBytes();
+        final errorBody = utf8.decode(errorBytes, allowMalformed: true);
         throw StateError(_formatHttpError(response.statusCode, errorBody));
       }
 
       final contentType = (response.headers['content-type'] ?? '').toLowerCase();
       if (contentType.contains('application/json')) {
-        final raw = await response.stream.bytesToString();
+        final rawBytes = await response.stream.toBytes();
+        final raw = utf8.decode(rawBytes, allowMalformed: true);
         final parsed = _extractNonStreamText(raw);
         if (parsed.isNotEmpty) yield parsed;
         return;
       }
 
       final lines = response.stream
-          .transform(utf8.decoder)
+          .transform(const Utf8Decoder(allowMalformed: true))
           .transform(const LineSplitter());
       await for (final line in lines.timeout(const Duration(seconds: 90))) {
         if (_cancelled) break;
@@ -215,6 +220,20 @@ class StudyAiClient {
     }
   }
 
+  static String _readContentField(dynamic content) {
+    if (content is String) return content;
+    if (content is List) {
+      final buf = StringBuffer();
+      for (final item in content) {
+        if (item is Map<String, dynamic> && item['text'] is String) {
+          buf.write(item['text'] as String);
+        }
+      }
+      return buf.toString();
+    }
+    return '';
+  }
+
   static String _extractDeltaText(String jsonLine) {
     try {
       final decoded = jsonDecode(jsonLine);
@@ -225,13 +244,13 @@ class StudyAiClient {
       if (first is! Map<String, dynamic>) return '';
       final delta = first['delta'];
       if (delta is Map<String, dynamic>) {
-        final content = delta['content'];
-        if (content is String) return content;
+        final text = _readContentField(delta['content']);
+        if (text.isNotEmpty) return text;
       }
       final message = first['message'];
       if (message is Map<String, dynamic>) {
-        final content = message['content'];
-        if (content is String) return content;
+        final text = _readContentField(message['content']);
+        if (text.isNotEmpty) return text;
       }
     } catch (_) {
       // Ignore malformed keep-alive or partial SSE metadata frames.
@@ -246,8 +265,8 @@ class StudyAiClient {
       final choices = decoded['choices'];
       if (choices is! List || choices.isEmpty) return '';
       final message = (choices.first as Map<String, dynamic>)['message'];
-      if (message is Map<String, dynamic> && message['content'] is String) {
-        return message['content'] as String;
+      if (message is Map<String, dynamic>) {
+        return _readContentField(message['content']);
       }
     } catch (_) {
       // Fall through to empty string.

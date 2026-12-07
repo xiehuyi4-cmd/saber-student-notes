@@ -13,6 +13,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/student_batch_import.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -61,7 +62,19 @@ class _PreviewCardState extends State<PreviewCard> {
           : null;
     } else {
       thumbnail.image = FileImage(imageFile);
+      if (StudentBatchImport.isLegacyCroppedPdfThumbnailFile(imageFile)) {
+        unawaited(_repairLegacyCoverIfNeeded());
+      }
     }
+  }
+
+  Future<void> _repairLegacyCoverIfNeeded() async {
+    final repaired = await StudentBatchImport.repairLegacyPdfThumbnail(
+      widget.filePath,
+    );
+    if (!repaired || !mounted) return;
+    thumbnail.image?.evict();
+    thumbnail.markAsChanged();
   }
 
   StreamSubscription? fileWriteSubscription;

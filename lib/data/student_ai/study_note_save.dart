@@ -165,11 +165,12 @@ Future<String> saveStudyNote({
           if (tags.isNotEmpty) '标签：${tags.join('、')}',
         ].join('  |  '),
       if (input.trim().isNotEmpty) '原题与自注\n${input.trim()}',
-      if (result.trim().isNotEmpty) 'AI 解析 / 总结（供参考，请核对）\n${result.trim()}',
+      if (result.trim().isNotEmpty)
+        'AI 解析 / 总结（供参考，请核对）\n${formatStudyMarkdownForPlainNote(result)}',
     ];
     final content = sections.join('\n\n');
     if (content.isNotEmpty) {
-      for (final part in splitStudySource(content, maxRunes: 400)) {
+      for (final part in splitStudyPagesByParagraph(content, maxRunes: 900)) {
         final page = EditorPage();
         page.quill.controller.document.insert(0, part);
         core.pages.add(page);

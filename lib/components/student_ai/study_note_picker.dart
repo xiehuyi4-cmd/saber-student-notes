@@ -6,9 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/student_ai/study_ai_settings_dialog.dart';
+import 'package:saber/components/student_ai/study_clipper.dart';
 import 'package:saber/components/student_ai/study_region_dialog.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
-import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
@@ -55,73 +55,12 @@ class _StudyNotePickerState extends State<StudyNotePicker> {
       opening = true;
       error = null;
     });
-    EditorCoreInfo? info;
     try {
-      if (!FileManager.doesFileExist(path + Editor.extension) &&
-          !FileManager.doesFileExist(path + Editor.extensionOldJson)) {
-        throw StateError('笔记文件不存在或已经移动');
-      }
-      info = await EditorCoreInfo.loadFromFilePath(path);
-      final core = info;
-      if (core.pages.isEmpty) throw StateError('笔记没有可读取的页面');
-      Future<Uint8List> capture(int index) =>
-          captureStudyPageImage(core, index, context);
-      if (!mounted) return;
-      final pageIndex = core.pages.length == 1
-          ? 0
-          : await showDialog<int>(
-              context: context,
-              builder: (dialogContext) => SimpleDialog(
-                title: const Text('选择要摘录或整理的页码'),
-                children: [
-                  SizedBox(
-                    height: (MediaQuery.sizeOf(dialogContext).height * 0.5)
-                        .clamp(120.0, 420.0),
-                    width: 400,
-                    child: ListView.builder(
-                      itemCount: core.pages.length,
-                      itemBuilder: (context, index) => ListTile(
-                        leading: CircleAvatar(
-                          radius: 14,
-                          child: Text('${index + 1}', style: const TextStyle(fontSize: 12)),
-                        ),
-                        title: Text('第 ${index + 1} 页'),
-                        onTap: () => Navigator.pop(dialogContext, index),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-      if (!mounted || pageIndex == null) return;
-      final fullPage = await capture(pageIndex);
-      if (!mounted) return;
-      final selection = await showDialog<StudyRegionSelection>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => StudyRegionDialog(png: fullPage),
-      );
-      if (!mounted || selection == null) return;
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => StudentAiDialog(
-          sourceImage: selection.bytes,
-          sourceReference: '$path · 第 ${pageIndex + 1} 页',
-          sourcePageIndex: pageIndex,
-          pageCount: core.pages.length,
-          capturePage: capture,
-          captureDateRange: (range) => captureStudyNotesInDateRange(range, context),
-          sourceNotice: selection.wholePage
-              ? '已载入整页截图；可直接离线收入错题本，或用自配 AI 接口解析。'
-              : '已框选区域；可直接离线收入错题本，或用自配 AI 接口解析。',
-        ),
-      );
+      await StudyClipper.clipFromNote(context, path);
       if (mounted) _reloadReviewItems();
     } catch (e) {
       if (mounted) setState(() => error = '打开笔记失败：$e');
     } finally {
-      info?.dispose();
       if (mounted) setState(() => opening = false);
     }
   }

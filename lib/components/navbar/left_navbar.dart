@@ -11,6 +11,15 @@ class const LeftNavbar({
   final int selectedIndex = 0,
   final ValueChanged<int>? onDestinationSelected,
 }) extends HookWidget {
+  /// Returns a crisp compact label for the collapsed 58px navigation rail so
+  /// 4-character labels like "全部文件" never truncate to "全部…".
+  static String compactLabelFor(String label) => switch (label) {
+    '全部文件' => '文件',
+    'All files' => 'Files',
+    'Recent notes' => 'Recent',
+    _ => label,
+  };
+
   @override
   Widget build(BuildContext context) {
     final expandAnimationController = useAnimationController(
@@ -283,7 +292,7 @@ class const _RouteTile({
                         child: Padding(
                           padding: const .only(top: 4),
                           child: Text(
-                            route.destination.label,
+                            LeftNavbar.compactLabelFor(route.destination.label),
                             maxLines: 1,
                             overflow: .ellipsis,
                             textAlign: .center,
