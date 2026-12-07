@@ -5,6 +5,7 @@ import 'package:saber/components/navbar/bottom_navbar.dart';
 import 'package:saber/components/navbar/left_navbar.dart';
 import 'package:saber/components/student_ai/study_ai_settings_dialog.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
+import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
@@ -65,10 +66,10 @@ void main() {
       );
       final primaryHue = HSVColor.fromColor(app.theme.colorScheme.primary).hue;
       expect(primaryHue, inInclusiveRange(190, 240));
-      expect(app.theme.scaffoldBackgroundColor, const Color(0xFFF3F4F6));
-      expect(app.theme.colorScheme.surface, const Color(0xFFFAFAFA));
-      expect(app.darkTheme!.scaffoldBackgroundColor, const Color(0xFF141518));
-      expect(app.darkTheme!.colorScheme.surface, const Color(0xFF1C1E22));
+      expect(app.theme.scaffoldBackgroundColor, SaberTheme.lightCanvas);
+      expect(app.theme.colorScheme.surface, SaberTheme.lightSurface);
+      expect(app.darkTheme!.scaffoldBackgroundColor, SaberTheme.darkCanvas);
+      expect(app.darkTheme!.colorScheme.surface, SaberTheme.darkSurface);
     },
   );
 

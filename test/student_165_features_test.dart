@@ -593,12 +593,12 @@ void main() {
         expect(find.text('ephemeral'), findsOneWidget);
         expect(find.text('本文生词 (1)'), findsOneWidget);
 
-        await tester.pumpWidget(
-          const MaterialApp(home: Scaffold(body: VocabNotebookView())),
-        );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            const MaterialApp(home: Scaffold(body: VocabNotebookView())),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
         await tester.pumpAndSettle();
 
         expect(find.text('ephemeral'), findsOneWidget);

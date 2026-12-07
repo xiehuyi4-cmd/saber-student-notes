@@ -402,8 +402,11 @@ class _StudyHubPageState extends State<StudyHubPage> {
           height: isWide ? 72 : 64,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14),
-            child: Row(
-              children: [
+            child: Builder(
+              builder: (context) {
+                final bar = Row(
+                  mainAxisSize: isWide ? .max : .min,
+                  children: [
                 Text(
                   _activeTab == .vocab ? '生词本' : '错题本',
                   style: TextStyle(
@@ -543,8 +546,8 @@ class _StudyHubPageState extends State<StudyHubPage> {
                       ),
                     ),
                   ),
-                ] else
-                  const Spacer(),
+                ],
+                if (!isWide) const SizedBox(width: 8),
                 TactilePress(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -701,7 +704,15 @@ class _StudyHubPageState extends State<StudyHubPage> {
                     ),
                   ),
                 ),
-              ],
+                  ],
+                );
+                return isWide
+                    ? bar
+                    : SingleChildScrollView(
+                        scrollDirection: .horizontal,
+                        child: bar,
+                      );
+              },
             ),
           ),
         ),

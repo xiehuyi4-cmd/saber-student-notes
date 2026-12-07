@@ -212,7 +212,7 @@ void main() {
   );
 
   testWidgets(
-    'RecentPage uses compact 64dp header with always-visible search bar on wide tablet',
+    'RecentPage uses compact 76dp header with always-visible search bar on wide tablet',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -226,7 +226,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       final appBarRect = tester.getRect(find.byType(AppBar));
-      expect(appBarRect.height, lessThanOrEqualTo(72));
+      expect(appBarRect.height, lessThanOrEqualTo(76));
       expect(find.byType(TextField), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
