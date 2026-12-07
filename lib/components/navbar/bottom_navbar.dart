@@ -95,7 +95,7 @@ class GlassyContainer extends StatelessWidget {
     if (platform.isCupertino) {
       background = colorScheme.surfaceContainer.withValues(alpha: 0.7);
     } else {
-      background = colorScheme.primaryContainer;
+      background = colorScheme.surface;
     }
 
     return SizedBox(
@@ -106,7 +106,7 @@ class GlassyContainer extends StatelessWidget {
           borderRadius: borderRadius,
           boxShadow: [
             BoxShadow(
-              color: colorScheme.shadow.withValues(alpha: 0.5),
+              color: colorScheme.shadow.withValues(alpha: 0.12),
               spreadRadius: -1,
               blurRadius: platform.isCupertino ? 2 : 4,
               offset: const Offset(0, 1),
@@ -157,21 +157,13 @@ class _ToolbarButton extends StatelessWidget {
     final colorScheme = ColorScheme.of(context);
     final platform = Theme.of(context).platform;
     const borderRadius = BorderRadius.all(.circular(32));
-    final selectedBgColor = platform.isCupertino
-        ? colorScheme.onPrimaryContainer.withValues(alpha: 0.15)
-        : (platform == .linux && colorScheme.brightness == .light
-              ? colorScheme.shadow.withValues(alpha: 0.15)
-              : colorScheme.surface);
+    final selectedBgColor = colorScheme.primaryContainer.withValues(
+      alpha: colorScheme.brightness == Brightness.dark ? 0.55 : 0.7,
+    );
     final bgColor = selected ? selectedBgColor : Colors.transparent;
     final fgColor = selected
-        ? (platform.isCupertino
-              ? Color.lerp(
-                  CupertinoColors.systemBlue,
-                  colorScheme.onSurface,
-                  0.4,
-                )
-              : colorScheme.onSurface)
-        : colorScheme.onPrimaryContainer;
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.onSurfaceVariant;
     return AspectRatio(
       aspectRatio: platform.isCupertino ? 1.25 : 1.15,
       child: DecoratedBox(

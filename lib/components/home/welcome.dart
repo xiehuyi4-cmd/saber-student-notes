@@ -48,7 +48,7 @@ class const Welcome({super.key}) extends StatelessWidget {
 }
 
 class _NotebookPainter extends CustomPainter {
-  const _NotebookPainter(this.dark);
+  const new(this.dark);
   final bool dark;
 
   @override
