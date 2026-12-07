@@ -16,7 +16,6 @@ import 'package:saber/components/home/no_files.dart';
 import 'package:saber/components/home/path_components.dart';
 import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/components/home/sort_button.dart';
-import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/components/home/trash_dialog.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/constants.dart';
@@ -208,52 +207,68 @@ class _BrowsePageState extends State<BrowsePage> {
                             ),
                             boxShadow: isDark ? null : kSaberSoftShadow,
                           ),
-                          child: TextField(
-                            controller: searchController,
-                            onChanged: (_) => setState(() {}),
-                            style: const TextStyle(fontSize: 14),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              contentPadding: const .symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              prefixIcon: Icon(
-                                Icons.search_outlined,
-                                size: 18,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              hintText: '搜索当前文件夹中的笔记或子文件夹…',
-                              hintStyle: TextStyle(
+                          child: Center(
+                            child: TextField(
+                              controller: searchController,
+                              textAlignVertical: .center,
+                              maxLines: 1,
+                              onChanged: (_) => setState(() {}),
+                              style: TextStyle(
                                 fontSize: 14,
-                                color: colorScheme.onSurfaceVariant.withValues(
-                                  alpha: 0.75,
-                                ),
+                                height: 1.2,
+                                color: colorScheme.onSurface,
                               ),
-                              border: .none,
-                              enabledBorder: .none,
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: const .all(
-                                  .circular(kSaberCardRadius),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                contentPadding: const .symmetric(
+                                  horizontal: 12,
+                                  vertical: 0,
                                 ),
-                                borderSide: BorderSide(
-                                  color: colorScheme.primary.withValues(
-                                    alpha: 0.7,
+                                prefixIcon: Icon(
+                                  Icons.search_outlined,
+                                  size: 18,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                ),
+                                suffixIconConstraints: const BoxConstraints(
+                                  minWidth: 36,
+                                  minHeight: 40,
+                                ),
+                                hintText: '搜索当前文件夹中的笔记或子文件夹…',
+                                hintStyle: TextStyle(
+                                  fontSize: 14,
+                                  height: 1.2,
+                                  color: colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.75),
+                                ),
+                                border: .none,
+                                enabledBorder: .none,
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: const .all(
+                                    .circular(kSaberCardRadius),
                                   ),
-                                  width: 1.25,
-                                ),
-                              ),
-                              filled: false,
-                              suffixIcon: searchController.text.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      icon: const Icon(
-                                        Icons.close_rounded,
-                                        size: 16,
-                                      ),
-                                      onPressed: () =>
-                                          setState(searchController.clear),
+                                  borderSide: BorderSide(
+                                    color: colorScheme.primary.withValues(
+                                      alpha: 0.7,
                                     ),
+                                    width: 1.25,
+                                  ),
+                                ),
+                                filled: false,
+                                suffixIcon: searchController.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                        ),
+                                        onPressed: () =>
+                                            setState(searchController.clear),
+                                      ),
+                              ),
                             ),
                           ),
                         ),
@@ -283,8 +298,7 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
               const BrowseSortButton(),
               const HomeLayoutButton(),
-              const SyncingButton(),
-              const SizedBox(width: 8),
+              const SizedBox(width: 16),
             ],
           ),
           if (!isWide && searching)

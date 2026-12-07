@@ -97,6 +97,8 @@ Future<void> appRunner(List<String> args) async {
     if (DynamicMaterialApp.useYaruTitlebar)
       YaruWindowTitleBar.ensureInitialized(),
     stows.locale.waitUntilRead(),
+    stows.accentColor.waitUntilRead(),
+    stows.studentThemeV3Migrated.waitUntilRead(),
     stows.url.waitUntilRead(),
     stows.allowInsecureConnections.waitUntilRead(),
     PencilShader.init(),

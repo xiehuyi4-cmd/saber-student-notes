@@ -25,13 +25,16 @@ class DynamicMaterialApp extends StatefulHookWidget {
     this.defaultSwatch = const Color(0xFF2563EB),
   });
 
-  /// Returns true when [color] matches upstream Saber's legacy yellow default
-  /// (`0xFFFFD32E` / `Colors.yellow` / `Colors.amber`) that produced muddy
-  /// brown Material 3 tints on Android tablets.
+  /// Returns true when [color] falls in upstream Saber's legacy muddy yellow /
+  /// amber accent range (`0xFFFFD32E`, `Colors.yellow`, or HSV hue 28°–68°).
   static bool isLegacyDefaultYellowAccent(Color? color) {
     if (color == null) return false;
     final argb = color.toARGB32();
-    return argb == 0xFFFFD32E || argb == 0xFFFFEB3B || argb == 0xFFFFC107;
+    if (argb == 0xFFFFD32E || argb == 0xFFFFEB3B || argb == 0xFFFFC107) {
+      return true;
+    }
+    final hsv = HSVColor.fromColor(color);
+    return hsv.hue >= 28 && hsv.hue <= 68 && hsv.saturation >= 0.25;
   }
 
   final String title;
@@ -99,7 +102,7 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
   Widget build(BuildContext context) {
     final themeMode = useValueListenable(stows.appTheme);
     final platform = useValueListenable(stows.platform);
-    final migrated = useValueListenable(stows.studentThemeV2Migrated);
+    final migrated = useValueListenable(stows.studentThemeV3Migrated);
     var chosenAccentColor = useValueListenable(stows.accentColor);
     if ((chosenAccentColor?.a ?? 0) < double.minPositive)
       chosenAccentColor = null; // discard transparent accent color
@@ -113,6 +116,7 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
           stows.accentColor.value = null;
         }
         stows.studentThemeV2Migrated.value = true;
+        stows.studentThemeV3Migrated.value = true;
       });
     }
     useListenable(stows.hyperlegibleFont);

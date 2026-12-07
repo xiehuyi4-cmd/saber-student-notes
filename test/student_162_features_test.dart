@@ -55,10 +55,12 @@ void main() {
         stows.platform.value = TargetPlatform.android;
         stows.accentColor.value = const Color(0xFFFFD32E);
         stows.studentThemeV2Migrated.value = false;
+        stows.studentThemeV3Migrated.value = false;
         addTearDown(() {
           stows.platform.value = stows.platform.defaultValue;
           stows.accentColor.value = stows.accentColor.defaultValue;
           stows.studentThemeV2Migrated.value = false;
+          stows.studentThemeV3Migrated.value = false;
         });
 
         await tester.pumpWidget(
@@ -76,7 +78,7 @@ void main() {
 
         await tester.pump();
         expect(stows.accentColor.value, isNull);
-        expect(stows.studentThemeV2Migrated.value, isTrue);
+        expect(stows.studentThemeV3Migrated.value, isTrue);
       },
     );
   });

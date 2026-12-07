@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/home/trash_dialog.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/app_info.dart';
-import 'package:saber/components/settings/nextcloud_profile.dart';
+import 'package:saber/components/settings/local_study_profile.dart';
 import 'package:saber/components/settings/settings_button.dart';
 import 'package:saber/components/settings/settings_color.dart';
 import 'package:saber/components/settings/settings_directory_selector.dart';
@@ -277,8 +277,8 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               sliver: SliverList.list(
               children: [
-                const NextcloudProfile(),
-                const Padding(padding: .all(8), child: AppInfo()),
+                LocalStudyProfileCard(onBackup: _exportFullBackup),
+                const Padding(padding: .symmetric(horizontal: 16, vertical: 4), child: AppInfo()),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.general),
                 SettingsDropdown(
                   title: t.settings.prefLabels.locale,
@@ -713,19 +713,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ],
-                SettingsSwitch(
-                  title: t.settings.prefLabels.allowInsecureConnections,
-                  subtitle:
-                      t.settings.prefDescriptions.allowInsecureConnections,
-                  icon: Icons.private_connectivity,
-                  pref: stows.allowInsecureConnections,
+                SettingsButton(
+                  title: t.logs.viewLogs,
+                  subtitle: t.logs.debuggingInfo,
+                  icon: Icons.receipt_long,
+                  onPressed: () => context.push(RoutePaths.logs),
                 ),
-                  SettingsButton(
-                    title: t.logs.viewLogs,
-                    subtitle: t.logs.debuggingInfo,
-                    icon: Icons.receipt_long,
-                    onPressed: () => context.push(RoutePaths.logs),
-                  ),
                 ],
               ),
             ),

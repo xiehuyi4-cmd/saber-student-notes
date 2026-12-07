@@ -119,12 +119,33 @@ class Stows {
     codec: const ColorCodec(),
     volatile: !_isOnMainIsolate,
   );
-  /// One-time migration marker that clears upstream Saber's legacy yellow
-  /// default accent (`0xFFFFD32E`) so upgraded devices immediately adopt the
-  /// minimalist porcelain-and-cobalt palette.
+  /// One-time migration marker that clears upstream Saber's legacy yellow/amber
+  /// accents so upgraded devices immediately adopt the porcelain-cobalt palette.
   final studentThemeV2Migrated = PlainStow(
     'studentThemeV2Migrated',
     false,
+    volatile: !_isOnMainIsolate,
+  );
+  final studentThemeV3Migrated = PlainStow(
+    'studentThemeV3Migrated',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Local offline study profile preferences (replaces Nextcloud account card).
+  final localProfileName = PlainStow(
+    'localProfileName',
+    '我的学习笔记',
+    volatile: !_isOnMainIsolate,
+  );
+  final localProfileBio = PlainStow(
+    'localProfileBio',
+    '离线专注 · 数据安全保存在本机',
+    volatile: !_isOnMainIsolate,
+  );
+  final localProfileAvatarPath = PlainStow<String?>(
+    'localProfileAvatarPath',
+    null,
     volatile: !_isOnMainIsolate,
   );
   final hyperlegibleFont = PlainStow(

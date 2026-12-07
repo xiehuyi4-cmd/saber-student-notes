@@ -114,38 +114,14 @@ class const LeftNavbar({
                         alignment: .centerStart,
                         child: Padding(
                           padding: const .only(left: 4, right: 12),
-                          child: Row(
-                            mainAxisSize: .min,
-                            children: [
-                              Text(
-                                'Saber',
-                                style: TextStyle(
-                                  fontSize: 17.5,
-                                  fontWeight: .w700,
-                                  letterSpacing: -0.4,
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(width: 7),
-                              Container(
-                                padding: const .symmetric(
-                                  horizontal: 7,
-                                  vertical: 2.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.primaryContainer,
-                                  borderRadius: const .all(.circular(6)),
-                                ),
-                                child: Text(
-                                  '学习版',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: .w600,
-                                    color: colorScheme.onPrimaryContainer,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            'Saber',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: .w700,
+                              letterSpacing: -0.4,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
                         ),
                       ),

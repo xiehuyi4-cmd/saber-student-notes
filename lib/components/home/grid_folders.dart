@@ -154,10 +154,12 @@ class _GridFolderState extends State<_GridFolder> {
             child: SizedBox(
               height: 60,
               child: Stack(
+                alignment: .center,
                 children: [
                   Padding(
                     padding: const .symmetric(horizontal: 16),
                     child: Row(
+                      crossAxisAlignment: .center,
                       children: [
                         Tooltip(
                           message: switch (widget.cardType) {

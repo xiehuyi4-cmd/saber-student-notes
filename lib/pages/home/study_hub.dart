@@ -441,52 +441,68 @@ class _StudyHubPageState extends State<StudyHubPage> {
                             ),
                             boxShadow: isDark ? null : kSaberSoftShadow,
                           ),
-                          child: TextField(
-                            controller: searchController,
-                            onChanged: (_) => setState(() {}),
-                            style: const TextStyle(fontSize: 14),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              contentPadding: const .symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              prefixIcon: Icon(
-                                Icons.search_outlined,
-                                size: 18,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              hintText: '搜索学科、标签、自注或笔记…',
-                              hintStyle: TextStyle(
+                          child: Center(
+                            child: TextField(
+                              controller: searchController,
+                              textAlignVertical: .center,
+                              maxLines: 1,
+                              onChanged: (_) => setState(() {}),
+                              style: TextStyle(
                                 fontSize: 14,
-                                color: colorScheme.onSurfaceVariant.withValues(
-                                  alpha: 0.75,
-                                ),
+                                height: 1.2,
+                                color: colorScheme.onSurface,
                               ),
-                              border: .none,
-                              enabledBorder: .none,
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: const .all(
-                                  .circular(kSaberCardRadius),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                contentPadding: const .symmetric(
+                                  horizontal: 12,
+                                  vertical: 0,
                                 ),
-                                borderSide: BorderSide(
-                                  color: colorScheme.primary.withValues(
-                                    alpha: 0.7,
+                                prefixIcon: Icon(
+                                  Icons.search_outlined,
+                                  size: 18,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                ),
+                                suffixIconConstraints: const BoxConstraints(
+                                  minWidth: 36,
+                                  minHeight: 40,
+                                ),
+                                hintText: '搜索学科、标签、自注或笔记…',
+                                hintStyle: TextStyle(
+                                  fontSize: 14,
+                                  height: 1.2,
+                                  color: colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.75),
+                                ),
+                                border: .none,
+                                enabledBorder: .none,
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: const .all(
+                                    .circular(kSaberCardRadius),
                                   ),
-                                  width: 1.25,
-                                ),
-                              ),
-                              filled: false,
-                              suffixIcon: searchController.text.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      icon: const Icon(
-                                        Icons.close_rounded,
-                                        size: 16,
-                                      ),
-                                      onPressed: () =>
-                                          setState(searchController.clear),
+                                  borderSide: BorderSide(
+                                    color: colorScheme.primary.withValues(
+                                      alpha: 0.7,
                                     ),
+                                    width: 1.25,
+                                  ),
+                                ),
+                                filled: false,
+                                suffixIcon: searchController.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                        ),
+                                        onPressed: () =>
+                                            setState(searchController.clear),
+                                      ),
+                              ),
                             ),
                           ),
                         ),
