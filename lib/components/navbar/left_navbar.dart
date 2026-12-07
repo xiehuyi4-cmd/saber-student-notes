@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/files/file_tree.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
+import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/routes.dart';
@@ -42,9 +43,10 @@ class const LeftNavbar({
 
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == .dark;
     final backgroundColor = switch (theme.platform) {
       .linux => Colors.transparent,
-      _ => colorScheme.surface,
+      _ => isDark ? SaberTheme.darkRail : SaberTheme.lightRail,
     };
 
     const minExpandedWidth = 264.0;
@@ -53,8 +55,18 @@ class const LeftNavbar({
 
     return Semantics(
       container: true,
-      child: ColoredBox(
-        color: backgroundColor,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          border: Border(
+            right: BorderSide(
+              color: colorScheme.outlineVariant.withValues(
+                alpha: isDark ? 0.55 : 0.75,
+              ),
+              width: 0.75,
+            ),
+          ),
+        ),
         child: SafeArea(
           right: false,
           child: Padding(
@@ -262,86 +274,106 @@ class const _RouteTile({
           child: InkWell(
             onTap: onTap,
             borderRadius: const .all(.circular(kSaberCardRadius)),
-            child: Row(
-              mainAxisSize: .min,
+            child: Stack(
+              alignment: .centerLeft,
               children: [
-                SizedBox(
-                  width: 60,
-                  child: Padding(
-                    padding: const .symmetric(vertical: 8),
-                    child: Semantics(
-                      label: route.destination.label,
-                      selected: selected,
-                      child: Column(
-                        mainAxisSize: .min,
-                        crossAxisAlignment: .center,
-                        children: [
-                          AnimatedContainer(
-                            duration: kSaberAnimDuration,
-                            curve: kSaberAnimCurve,
-                            width: 48,
-                            height: 32,
-                            alignment: .center,
-                            decoration: BoxDecoration(
-                              color: isCollapsed && selected
-                                  ? colorScheme.primaryContainer
-                                  : Colors.transparent,
-                              borderRadius: const .all(
-                                .circular(kSaberCardRadius),
-                              ),
-                            ),
-                            child: buildIconWithOptionalBadge(),
-                          ),
-                          SizeTransition(
-                            sizeFactor: ReverseAnimation(expandAnimation),
-                            axis: .vertical,
-                            alignment: .topCenter,
-                            child: SizedBox(
-                              width: 60,
-                              child: Padding(
-                                padding: const .only(top: 6),
-                                child: Text(
-                                  compactLabel,
-                                  maxLines: 1,
-                                  overflow: .ellipsis,
-                                  textAlign: .center,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    height: 1.15,
-                                    letterSpacing: 0.1,
-                                    fontWeight: selected ? .w600 : .w400,
-                                    color: selected
-                                        ? colorScheme.primary
-                                        : colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                ExcludeSemantics(
-                  child: SizeTransition(
-                    sizeFactor: expandAnimation,
-                    axis: .horizontal,
-                    alignment: .centerStart,
-                    child: Padding(
-                      padding: const .only(left: 4, right: 16),
-                      child: Text(
-                        route.destination.label,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: selected ? .w600 : .w400,
-                          color: selected
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
+                if (selected)
+                  Positioned(
+                    left: 0,
+                    top: 12,
+                    bottom: 12,
+                    child: SizedBox(
+                      width: 3,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary,
+                          borderRadius: const .all(.circular(2)),
                         ),
                       ),
                     ),
                   ),
+                Row(
+                  mainAxisSize: .min,
+                  children: [
+                    SizedBox(
+                      width: 60,
+                      child: Padding(
+                        padding: const .symmetric(vertical: 8),
+                        child: Semantics(
+                          label: route.destination.label,
+                          selected: selected,
+                          child: Column(
+                            mainAxisSize: .min,
+                            crossAxisAlignment: .center,
+                            children: [
+                              AnimatedContainer(
+                                duration: kSaberAnimDuration,
+                                curve: kSaberAnimCurve,
+                                width: 48,
+                                height: 32,
+                                alignment: .center,
+                                decoration: BoxDecoration(
+                                  color: isCollapsed && selected
+                                      ? colorScheme.primaryContainer
+                                      : Colors.transparent,
+                                  borderRadius: const .all(
+                                    .circular(kSaberCardRadius),
+                                  ),
+                                ),
+                                child: buildIconWithOptionalBadge(),
+                              ),
+                              SizeTransition(
+                                sizeFactor: ReverseAnimation(expandAnimation),
+                                axis: .vertical,
+                                alignment: .topCenter,
+                                child: SizedBox(
+                                  width: 60,
+                                  child: Padding(
+                                    padding: const .only(top: 6),
+                                    child: Text(
+                                      compactLabel,
+                                      maxLines: 1,
+                                      overflow: .ellipsis,
+                                      textAlign: .center,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        height: 1.15,
+                                        letterSpacing: 0.1,
+                                        fontWeight: selected ? .w600 : .w400,
+                                        color: selected
+                                            ? colorScheme.primary
+                                            : colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    ExcludeSemantics(
+                      child: SizeTransition(
+                        sizeFactor: expandAnimation,
+                        axis: .horizontal,
+                        alignment: .centerStart,
+                        child: Padding(
+                          padding: const .only(left: 4, right: 16),
+                          child: Text(
+                            route.destination.label,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: selected ? .w600 : .w400,
+                              color: selected
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

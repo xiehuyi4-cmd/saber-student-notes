@@ -44,7 +44,16 @@ enum CanvasBackgroundPattern(
   exercise('student-exercise'),
 
   /// Separated sections for reviewing mistakes and corrections.
-  mistakeReview('student-mistake-review');
+  mistakeReview('student-mistake-review'),
+
+  /// Two-column intensive English reading & translation comparison sheet.
+  englishReading('student-english-reading'),
+
+  /// Two-column vocabulary dictation & self-testing sheet.
+  vocabDictation('student-vocab-dictation'),
+
+  /// Classic four-line English penmanship practice grid.
+  englishFourLine('student-english-four-line');
 
   static CanvasBackgroundPattern fromName(String? name) {
     return values.firstWhere(

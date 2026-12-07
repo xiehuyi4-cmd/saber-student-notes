@@ -4,19 +4,26 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
+import 'package:saber/components/canvas/_canvas_background_painter.dart';
 import 'package:saber/components/canvas/_stroke.dart';
+import 'package:saber/components/editor/vocab_quick_drawer.dart';
 import 'package:saber/components/home/note_selection_bar.dart';
+import 'package:saber/components/student_ai/vocab_notebook_view.dart';
 import 'package:saber/components/theming/launch_splash_overlay.dart';
 import 'package:saber/components/toolbar/pen_feel_dialog.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/student_ai/study_prompts.dart';
+import 'package:saber/data/student_ai/vocab_store.dart';
 import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/scribble_eraser.dart';
+import 'package:saber/i18n/extensions/canvas_background_pattern_localized.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/home/browse.dart';
+import 'package:sbn/canvas_background_pattern.dart';
 import 'package:sbn/tool_id.dart';
 
 import 'utils/test_mock_channel_handlers.dart';
@@ -505,6 +512,133 @@ void main() {
       await tester.pump(const Duration(milliseconds: 280));
       await tester.pump();
       expect(find.byKey(const ValueKey('launch_splash_overlay')), findsNothing);
+    });
+  });
+
+  group('English major vocab flashcards, AI prompts & paper templates', () {
+    test('VocabStore persists, deduplicates, exports Anki TSV, and parses AI markdown', () async {
+      final first = await VocabStore.addQuick(
+        term: 'ubiquitous',
+        phonetic: '/juːˈbɪkwɪtəs/',
+        partOfSpeech: 'adj.',
+        meaning: '无处不在的；随处可见的',
+        collocations: 'ubiquitous presence',
+        exampleSentence: 'Smartphones have become ubiquitous on campus.',
+        sourceNotePath: '/英语精读/Unit1',
+        sourcePageIndex: 2,
+      );
+      expect(first.term, 'ubiquitous');
+
+      // Case-insensitive merge updates existing entry instead of duplicating.
+      await VocabStore.addQuick(
+        term: 'Ubiquitous',
+        meaning: '无处不在的；普遍存在的',
+      );
+      final all = await VocabStore.loadAll();
+      expect(all.length, 1);
+      expect(all.single.meaning, '无处不在的；普遍存在的');
+      expect(VocabStore.dueCount.value, 1);
+
+      await VocabStore.updateMastery(all.single.id, VocabMastery.mastered);
+      expect(VocabStore.dueCount.value, 0);
+
+      final tsv = VocabStore.exportAnkiTsv(all);
+      expect(tsv.trim().split('\t').length, 3);
+      expect(tsv, contains('ubiquitous'));
+      expect(tsv, contains('saber-vocab'));
+
+      final parsed = VocabStore.parseVocabFromAiMarkdown(
+        '### 核心词汇\n'
+        '- **in light of** (phr.): 鉴于；考虑到\n'
+        '- **nuance** (/ˈnjuːɑːns/) (n.): 细微差别\n',
+      );
+      expect(parsed.length, 2);
+      expect(parsed[0].term, 'in light of');
+      expect(parsed[0].pos, 'phr.');
+      expect(parsed[1].term, 'nuance');
+      expect(parsed[1].phonetic, '/ˈnjuːɑːns/');
+
+      await VocabStore.delete(all.single.id);
+      expect(await VocabStore.loadAll(), isEmpty);
+    });
+
+    testWidgets(
+      'VocabQuickDrawer saves inline and VocabNotebookView supports flashcard spoiler masking',
+      (tester) async {
+        tester.view.physicalSize = const Size(1024, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: VocabQuickDrawer(
+                notePath: '/英语精读/文学选读',
+                currentPageIndex: 0,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField).at(0), 'ephemeral');
+        await tester.enterText(find.byType(TextField).at(1), '短暂的；转瞬即逝的');
+        await tester.runAsync(() async {
+          await tester.tap(find.text('记入生词本（第 1 页）'));
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+
+        expect(find.text('ephemeral'), findsOneWidget);
+        expect(find.text('本文生词 (1)'), findsOneWidget);
+
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: VocabNotebookView())),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('ephemeral'), findsOneWidget);
+        expect(find.text('短暂的；转瞬即逝的'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('vocab_flashcard_toggle')));
+        await tester.pump();
+        expect(find.text('轻点翻开释义与语境例句'), findsOneWidget);
+        expect(find.text('短暂的；转瞬即逝的'), findsNothing);
+
+        await tester.tap(find.text('轻点翻开释义与语境例句'));
+        await tester.pump();
+        expect(find.text('短暂的；转瞬即逝的'), findsOneWidget);
+      },
+    );
+
+    test('English paper templates & AI reading prompts meet invariants', () {
+      for (final pattern in const [
+        CanvasBackgroundPattern.englishReading,
+        CanvasBackgroundPattern.vocabDictation,
+        CanvasBackgroundPattern.englishFourLine,
+      ]) {
+        expect(CanvasBackgroundPattern.fromName(pattern.name), pattern);
+        expect(pattern.localizedName, isNotEmpty);
+        final elements = CanvasBackgroundPainter.getPatternElements(
+          pattern: pattern,
+          size: const Size(1000, 1400),
+          lineHeight: 40,
+        ).toList();
+        expect(elements, isNotEmpty);
+      }
+
+      for (final task in const [
+        StudyTask.englishSentenceAnalysis,
+        StudyTask.englishTranslationPolish,
+      ]) {
+        final prompt = makeStudyPrompt(task, 'To be, or not to be.');
+        expect(prompt, contains('待补充'));
+        expect(prompt, contains('不要编造'));
+      }
     });
   });
 }

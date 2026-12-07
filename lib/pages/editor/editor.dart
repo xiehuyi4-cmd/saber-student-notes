@@ -27,6 +27,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/editor/student_scratchpad.dart';
+import 'package:saber/components/editor/vocab_quick_drawer.dart';
 import 'package:saber/components/student_ai/handwriting_recognition_dialog.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/student_ai/study_region_dialog.dart';
@@ -2369,6 +2370,55 @@ class EditorState extends State<Editor> {
   Stream<({String reference, Uint8List image})> captureStudyDateRange(DateTimeRange range) =>
       captureStudyNotesInDateRange(range, context);
 
+  void _openVocabQuickDrawer() {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final activePage = currentPageIndex ?? 0;
+    if (screenWidth >= 720) {
+      showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: '关闭生词速记侧栏',
+        barrierColor: Colors.black.withValues(alpha: 0.25),
+        transitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (dialogCtx, _, _) => Align(
+          alignment: .centerRight,
+          child: Material(
+            color: ColorScheme.of(dialogCtx).surface,
+            elevation: 8,
+            child: SizedBox(
+              width: 390,
+              height: double.infinity,
+              child: VocabQuickDrawer(
+                notePath: coreInfo.filePath,
+                currentPageIndex: activePage,
+              ),
+            ),
+          ),
+        ),
+        transitionBuilder: (_, anim, _, child) => SlideTransition(
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+          child: child,
+        ),
+      );
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.78,
+        child: VocabQuickDrawer(
+          notePath: coreInfo.filePath,
+          currentPageIndex: activePage,
+        ),
+      ),
+    );
+  }
+
   void _openNoteMistakesSheet() {
     final screenWidth = MediaQuery.sizeOf(context).width;
     if (screenWidth >= 720) {
@@ -2864,6 +2914,13 @@ class EditorState extends State<Editor> {
                       icon: const Icon(Icons.auto_stories_outlined, size: 20),
                       tooltip: '查看本笔记关联错题',
                       onPressed: _openNoteMistakesSheet,
+                    ),
+                  if (!widget.isWhiteboard && coreInfo.filePath.isNotEmpty)
+                    IconButton(
+                      key: const ValueKey('editor-vocab-drawer-btn'),
+                      icon: const Icon(Icons.translate_rounded, size: 20),
+                      tooltip: '精读生词速记（英语生词本）',
+                      onPressed: _openVocabQuickDrawer,
                     ),
                   const SizedBox(width: 4),
                   if (MediaQuery.sizeOf(context).width >= 600)

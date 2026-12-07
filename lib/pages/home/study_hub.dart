@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/study_clipper.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
+import 'package:saber/components/student_ai/vocab_notebook_view.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/data/constants.dart';
@@ -15,6 +16,8 @@ import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/pages/editor/editor.dart';
 
 enum _StudyAddAction { fromImage, fromNote, fromDateRange }
+
+enum _StudyHubTab { mistakes, vocab }
 
 /// First-class minimalist tablet Study & Mistake Review Workspace (`/home/study`).
 /// Uses a Master-Detail 2-column layout on tablets (`>= 840dp`) and collapses
@@ -42,6 +45,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
   StudyMastery? masteryFilter;
   String? subjectFilter;
   String? selectedId;
+  var _activeTab = _StudyHubTab.mistakes;
 
   String? editingNoteId;
   final noteEditController = TextEditingController();
@@ -364,7 +368,9 @@ class _StudyHubPageState extends State<StudyHubPage> {
               ),
             ),
           Expanded(
-            child: loading
+            child: _activeTab == .vocab
+                ? const VocabNotebookView()
+                : loading
                 ? const Center(child: CircularProgressIndicator())
                 : items.isEmpty
                 ? _buildEmptyStudio(context)
@@ -399,7 +405,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
             child: Row(
               children: [
                 Text(
-                  '错题本',
+                  _activeTab == .vocab ? '生词本' : '错题本',
                   style: TextStyle(
                     fontSize: isWide ? 24 : 19,
                     fontWeight: .w600,
@@ -407,7 +413,35 @@ class _StudyHubPageState extends State<StudyHubPage> {
                     color: colorScheme.onSurface,
                   ),
                 ),
-                if (items.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                SegmentedButton<_StudyHubTab>(
+                  key: const ValueKey('study_hub_tab_switcher'),
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    visualDensity: .compact,
+                    tapTargetSize: .shrinkWrap,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isWide ? 12 : 8,
+                      vertical: 6,
+                    ),
+                  ),
+                  segments: const [
+                    ButtonSegment<_StudyHubTab>(
+                      value: _StudyHubTab.mistakes,
+                      label: Text('错题本'),
+                    ),
+                    ButtonSegment<_StudyHubTab>(
+                      value: _StudyHubTab.vocab,
+                      label: Text('英语生词本'),
+                    ),
+                  ],
+                  selected: {_activeTab},
+                  onSelectionChanged: (selection) {
+                    if (selection.isEmpty) return;
+                    setState(() => _activeTab = selection.first);
+                  },
+                ),
+                if (_activeTab == .mistakes && items.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Container(
                     padding: const .symmetric(horizontal: 8, vertical: 3),

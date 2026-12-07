@@ -176,127 +176,141 @@ class _GridFolderState extends State<_GridFolder> {
           onSecondaryTap: widget.cardType == .realFolder
               ? () => expanded.value = !expanded.value
               : null,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              borderRadius: const .all(.circular(kSaberCardRadius)),
-              border: isDark
-                  ? Border.all(
-                      color: colorScheme.onSurface.withValues(alpha: 0.08),
-                      width: 0.75,
-                    )
-                  : null,
-              boxShadow: isDark ? null : kSaberSoftShadow,
-            ),
-            child: SizedBox(
-              height: 60,
-              child: Stack(
-                alignment: .center,
-                children: [
-                  Padding(
-                    padding: const .symmetric(horizontal: 14),
-                    child: Row(
-                      crossAxisAlignment: .center,
-                      children: [
-                        Tooltip(
-                          message: switch (widget.cardType) {
-                            .backFolder => t.home.backFolder,
-                            .newFolder => t.home.newFolder.newFolder,
-                            .realFolder => '',
-                          },
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            alignment: .center,
-                            decoration: BoxDecoration(
-                              color: widget.cardType == .realFolder
-                                  ? realFolderTint
-                                  : colorScheme.surfaceContainerHigh,
-                              borderRadius: const .all(
-                                .circular(kSaberCardRadius),
-                              ),
-                            ),
-                            child: AdaptiveIcon(
-                              icon: switch (widget.cardType) {
-                                .backFolder => Icons.arrow_back_outlined,
-                                .newFolder => Icons.create_new_folder_outlined,
-                                .realFolder => Icons.folder_outlined,
-                              },
-                              cupertinoIcon: switch (widget.cardType) {
-                                .backFolder => CupertinoIcons.back,
-                                .newFolder =>
-                                  CupertinoIcons.folder_badge_plus,
-                                .realFolder => CupertinoIcons.folder,
-                              },
-                              size: 19,
-                              color: widget.cardType == .realFolder
-                                  ? accentColor
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                          ),
+          child: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
+            children: [
+              if (widget.cardType == .realFolder)
+                Padding(
+                  padding: const .only(left: 12),
+                  child: SizedBox(
+                    width: 34,
+                    height: 6,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(
+                          alpha: isDark ? 0.55 : 0.36,
                         ),
-                        const SizedBox(width: 10),
-                        if (widget.cardType == .realFolder) ...[
-                          SizedBox(
-                            width: 8,
-                            height: 8,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: accentColor,
-                                shape: .circle,
-                              ),
-                            ),
+                        borderRadius: const .vertical(top: .circular(5)),
+                      ),
+                    ),
+                  ),
+                ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: widget.cardType == .realFolder
+                      ? Color.alphaBlend(
+                          accentColor.withValues(alpha: isDark ? 0.08 : 0.045),
+                          colorScheme.surface,
+                        )
+                      : colorScheme.surface,
+                  borderRadius: const .all(.circular(kSaberCardRadius)),
+                  border: Border.all(
+                    color: widget.cardType == .realFolder
+                        ? accentColor.withValues(alpha: isDark ? 0.22 : 0.18)
+                        : colorScheme.outlineVariant.withValues(
+                            alpha: isDark ? 0.45 : 0.75,
                           ),
-                          const SizedBox(width: 8),
-                        ],
-                        Expanded(
-                          child: Text(
-                            switch (widget.cardType) {
-                              .backFolder => t.home.backFolder,
-                              .newFolder => t.home.newFolder.newFolder,
-                              .realFolder => widget.folderName!,
-                            },
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: widget.cardType == .realFolder
-                                  ? .w500
-                                  : .w400,
-                              color: widget.cardType == .realFolder
-                                  ? colorScheme.onSurface
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        if (widget.cardType == .realFolder &&
-                            widget.noteCount != null) ...[
-                          const SizedBox(width: 8),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colorScheme.surfaceContainerHigh
-                                  .withValues(alpha: 0.75),
-                              borderRadius: const .all(.circular(8)),
-                            ),
-                            child: Padding(
-                              padding: const .symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              child: Text(
-                                '${widget.noteCount}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: .w500,
-                                  color: colorScheme.onSurfaceVariant,
+                    width: 0.75,
+                  ),
+                  boxShadow: isDark ? null : kSaberSoftShadow,
+                ),
+                child: SizedBox(
+                  height: 60,
+                  child: Stack(
+                    alignment: .center,
+                    children: [
+                      Padding(
+                        padding: const .symmetric(horizontal: 14),
+                        child: Row(
+                          crossAxisAlignment: .center,
+                          children: [
+                            Tooltip(
+                              message: switch (widget.cardType) {
+                                .backFolder => t.home.backFolder,
+                                .newFolder => t.home.newFolder.newFolder,
+                                .realFolder => '',
+                              },
+                              child: Container(
+                                width: 36,
+                                height: 36,
+                                alignment: .center,
+                                decoration: BoxDecoration(
+                                  color: widget.cardType == .realFolder
+                                      ? realFolderTint
+                                      : colorScheme.surfaceContainerHigh,
+                                  borderRadius: const .all(.circular(10)),
+                                ),
+                                child: AdaptiveIcon(
+                                  icon: switch (widget.cardType) {
+                                    .backFolder => Icons.arrow_back_outlined,
+                                    .newFolder =>
+                                      Icons.create_new_folder_outlined,
+                                    .realFolder => Icons.folder_rounded,
+                                  },
+                                  cupertinoIcon: switch (widget.cardType) {
+                                    .backFolder => CupertinoIcons.back,
+                                    .newFolder =>
+                                      CupertinoIcons.folder_badge_plus,
+                                    .realFolder => CupertinoIcons.folder_fill,
+                                  },
+                                  size: 19,
+                                  color: widget.cardType == .realFolder
+                                      ? accentColor
+                                      : colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                switch (widget.cardType) {
+                                  .backFolder => t.home.backFolder,
+                                  .newFolder => t.home.newFolder.newFolder,
+                                  .realFolder => widget.folderName!,
+                                },
+                                maxLines: 1,
+                                overflow: .ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: widget.cardType == .realFolder
+                                      ? .w600
+                                      : .w400,
+                                  color: widget.cardType == .realFolder
+                                      ? colorScheme.onSurface
+                                      : colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            if (widget.cardType == .realFolder &&
+                                widget.noteCount != null) ...[
+                              const SizedBox(width: 8),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: accentColor.withValues(
+                                    alpha: isDark ? 0.22 : 0.11,
+                                  ),
+                                  borderRadius: const .all(.circular(8)),
+                                ),
+                                child: Padding(
+                                  padding: const .symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  child: Text(
+                                    '${widget.noteCount}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: .w600,
+                                      color: accentColor,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                   if (widget.cardType == .realFolder)
                     Positioned.fill(
                       child: ValueListenableBuilder(
@@ -433,6 +447,8 @@ class _GridFolderState extends State<_GridFolder> {
                 ],
               ),
             ),
+          ),
+            ],
           ),
         ),
       ),

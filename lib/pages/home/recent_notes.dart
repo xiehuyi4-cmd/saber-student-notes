@@ -10,7 +10,6 @@ import 'package:saber/components/home/move_note_button.dart';
 import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/note_selection_bar.dart';
 import 'package:saber/components/home/welcome.dart';
-import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -236,6 +235,11 @@ class _RecentPageState extends State<RecentPage> {
 
     final hasSelection = selectedFiles.value.isNotEmpty;
 
+    final now = DateTime.now();
+    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    final dateCaption =
+        '${now.month}月${now.day}日 · ${weekdays[(now.weekday - 1).clamp(0, 6)]}';
+
     return PopScope(
       canPop: !hasSelection,
       onPopInvokedWithResult: (didPop, _) {
@@ -245,7 +249,7 @@ class _RecentPageState extends State<RecentPage> {
       },
       child: Scaffold(
         body: GestureDetector(
-          behavior: .translucent,
+          behavior: .opaque,
           onTap: () {
             if (selectedFiles.value.isNotEmpty) {
               selectedFiles.value = [];
@@ -254,7 +258,7 @@ class _RecentPageState extends State<RecentPage> {
           child: CustomScrollView(
         slivers: [
           SliverAppBar(
-            toolbarHeight: 72,
+            toolbarHeight: 76,
             pinned: true,
             floating: false,
             scrolledUnderElevation: 0,
@@ -262,35 +266,60 @@ class _RecentPageState extends State<RecentPage> {
             titleSpacing: 24,
             title: Row(
               children: [
-                Text(
-                  t.home.titles.home,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: .w600,
-                    letterSpacing: -0.4,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                if (visibleFiles.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHigh,
-                      borderRadius: const .all(.circular(kSaberCardRadius)),
-                    ),
-                    child: Padding(
-                      padding: const .symmetric(horizontal: 8, vertical: 3),
-                      child: Text(
-                        '${visibleFiles.length} 份',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: .w500,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .start,
+                  children: [
+                    Text(
+                      dateCaption,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: .w500,
+                        letterSpacing: 0.2,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Row(
+                      mainAxisSize: .min,
+                      children: [
+                        Text(
+                          t.home.titles.home,
+                          style: TextStyle(
+                            fontSize: 23,
+                            fontWeight: .w600,
+                            letterSpacing: -0.4,
+                            height: 1.15,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        if (visibleFiles.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHigh,
+                              borderRadius: const .all(.circular(8)),
+                            ),
+                            child: Padding(
+                              padding: const .symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                '${visibleFiles.length} 份',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: .w500,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
                 if (isWide) ...[
                   const SizedBox(width: 24),
                   Expanded(
@@ -673,69 +702,92 @@ class _SubjectFolderPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
+    final tintedSurface = Color.alphaBlend(
+      dotColor.withValues(alpha: isDark ? 0.12 : 0.065),
+      colorScheme.surface,
+    );
 
     return TactilePress(
       pressedScale: 0.975,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          borderRadius: const .all(.circular(kSaberCardRadius)),
-          border: isDark
-              ? Border.all(
-                  color: colorScheme.onSurface.withValues(alpha: 0.08),
-                  width: 0.75,
-                )
-              : null,
-          boxShadow: isDark ? null : kSaberSoftShadow,
-        ),
-        child: Material(
-          type: .transparency,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: const .all(.circular(kSaberCardRadius)),
-            child: Padding(
-              padding: const .symmetric(horizontal: 12, vertical: 9),
-              child: Row(
-                mainAxisSize: .min,
-                children: [
-                  SizedBox(
-                    width: 8,
-                    height: 8,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        shape: .circle,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 160),
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: .w500,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '$count',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: .w500,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+      child: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
+        children: [
+          Padding(
+            padding: const .only(left: 10),
+            child: SizedBox(
+              width: 26,
+              height: 5,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: dotColor.withValues(alpha: isDark ? 0.55 : 0.38),
+                  borderRadius: const .vertical(top: .circular(4)),
+                ),
               ),
             ),
           ),
-        ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: tintedSurface,
+              borderRadius: const .all(.circular(kSaberCardRadius)),
+              border: Border.all(
+                color: dotColor.withValues(alpha: isDark ? 0.24 : 0.18),
+                width: 0.75,
+              ),
+              boxShadow: isDark ? null : kSaberSoftShadow,
+            ),
+            child: Material(
+              type: .transparency,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: const .all(.circular(kSaberCardRadius)),
+                child: Padding(
+                  padding: const .symmetric(horizontal: 12, vertical: 10),
+                  child: Row(
+                    mainAxisSize: .min,
+                    children: [
+                      Icon(Icons.folder_rounded, size: 17, color: dotColor),
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: .w600,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: dotColor.withValues(
+                            alpha: isDark ? 0.24 : 0.12,
+                          ),
+                          borderRadius: const .all(.circular(7)),
+                        ),
+                        child: Padding(
+                          padding: const .symmetric(horizontal: 6, vertical: 2),
+                          child: Text(
+                            '$count',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: .w600,
+                              color: dotColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -785,9 +837,8 @@ class _QuickWorkspaceStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    final isDark = Theme.brightnessOf(context) == .dark;
-    final obsidianBg = isDark ? SaberTheme.darkInk : SaberTheme.lightInk;
-    final obsidianFg = isDark ? SaberTheme.darkCanvas : SaberTheme.lightSurface;
+    final primaryBg = colorScheme.primary;
+    final primaryFg = colorScheme.onPrimary;
 
     return Wrap(
       spacing: 12,
@@ -795,11 +846,11 @@ class _QuickWorkspaceStrip extends StatelessWidget {
       crossAxisAlignment: .center,
       children: [
         _ActionPillButton(
-          icon: Icons.add_rounded,
+          icon: Icons.edit_note_rounded,
           label: '新建笔记',
-          backgroundColor: obsidianBg,
-          foregroundColor: obsidianFg,
-          iconColor: obsidianFg,
+          backgroundColor: primaryBg,
+          foregroundColor: primaryFg,
+          iconColor: primaryFg,
           isPrimary: true,
           onTap: onNewNote,
         ),
@@ -815,7 +866,7 @@ class _QuickWorkspaceStrip extends StatelessWidget {
           valueListenable: StudyReviewStore.pendingCount,
           builder: (context, pending, _) => _ActionPillButton(
             icon: Icons.auto_stories_outlined,
-            label: '错题本',
+            label: '错题 & 生词',
             badgeText: pending > 0 ? '$pending 待复盘' : null,
             backgroundColor: colorScheme.surface,
             foregroundColor: colorScheme.onSurface,

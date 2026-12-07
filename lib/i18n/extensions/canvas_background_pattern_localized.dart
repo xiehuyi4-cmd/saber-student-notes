@@ -14,5 +14,8 @@ extension CanvasBackgroundPatternLocalized on CanvasBackgroundPattern {
     .cornell => t.editor.menu.bgPatterns.cornell,
     .exercise => t.editor.menu.bgPatterns.exercise,
     .mistakeReview => t.editor.menu.bgPatterns.mistakeReview,
+    .englishReading => '英汉双栏精读',
+    .vocabDictation => '词汇默写纸',
+    .englishFourLine => '英语四线三格',
   };
 }

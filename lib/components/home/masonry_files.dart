@@ -42,6 +42,27 @@ class MasonryFiles extends StatefulWidget {
 class _MasonryFilesState extends State<MasonryFiles> {
   final isAnythingSelected = ValueNotifier(false);
 
+  void _syncSelectionFlag() {
+    isAnythingSelected.value = widget.selectedFiles.value.isNotEmpty;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSelectionFlag();
+    widget.selectedFiles.addListener(_syncSelectionFlag);
+  }
+
+  @override
+  void didUpdateWidget(covariant MasonryFiles oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedFiles != widget.selectedFiles) {
+      oldWidget.selectedFiles.removeListener(_syncSelectionFlag);
+      widget.selectedFiles.addListener(_syncSelectionFlag);
+    }
+    _syncSelectionFlag();
+  }
+
   void toggleSelection(String filePath, bool selected) {
     if (selected) {
       if (!widget.selectedFiles.value.contains(filePath)) {
@@ -152,6 +173,7 @@ class _MasonryFilesState extends State<MasonryFiles> {
 
   @override
   void dispose() {
+    widget.selectedFiles.removeListener(_syncSelectionFlag);
     isAnythingSelected.dispose();
     super.dispose();
   }

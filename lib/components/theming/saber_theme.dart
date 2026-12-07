@@ -6,14 +6,17 @@ import 'package:sbn/font_fallbacks.dart';
 import 'package:yaru/yaru.dart';
 
 abstract class SaberTheme {
-  /// Soft neutral canvas & card tokens (deliberately avoiding pure `#000`/`#FFF`).
-  static const lightCanvas = Color(0xFFF3F4F6);
-  static const lightSurface = Color(0xFFFAFAFA);
-  static const lightInk = Color(0xFF1A1A1A);
-  static const lightSecondaryInk = Color(0xFF6B7280);
+  /// Warm archival paper & ink palette (deliberately avoiding pure `#000`/`#FFF`
+  /// and sterile cool grey admin dashboards).
+  static const lightCanvas = Color(0xFFF5F3EE);
+  static const lightRail = Color(0xFFEFECE6);
+  static const lightSurface = Color(0xFFFDFCFA);
+  static const lightInk = Color(0xFF1C1B19);
+  static const lightSecondaryInk = Color(0xFF6B6861);
 
-  static const darkCanvas = Color(0xFF141518);
-  static const darkSurface = Color(0xFF1C1E22);
+  static const darkCanvas = Color(0xFF151517);
+  static const darkRail = Color(0xFF111113);
+  static const darkSurface = Color(0xFF1D1E22);
   static const darkInk = Color(0xDEFFFFFF); // ~87% white contrast
   static const darkSecondaryInk = Color(0x99FFFFFF); // ~60% white contrast
 
@@ -157,13 +160,13 @@ abstract class SaberTheme {
         onPrimaryContainer: Color.lerp(colorScheme.primary, darkInk, 0.55),
         secondaryContainer: secondaryTint,
         onSecondaryContainer: darkInk,
-        surfaceContainerLowest: const Color(0xFF121316),
-        surfaceContainerLow: const Color(0xFF191B1F),
+        surfaceContainerLowest: const Color(0xFF121214),
+        surfaceContainerLow: const Color(0xFF191A1E),
         surfaceContainer: darkSurface,
-        surfaceContainerHigh: const Color(0xFF25282E),
-        surfaceContainerHighest: const Color(0xFF2F333B),
-        outline: const Color(0xFF3E434E),
-        outlineVariant: const Color(0xFF292D36),
+        surfaceContainerHigh: const Color(0xFF25262B),
+        surfaceContainerHighest: const Color(0xFF2F3138),
+        outline: const Color(0xFF3E4049),
+        outlineVariant: const Color(0xFF2A2C33),
       );
     }
     final primaryTint = Color.alphaBlend(
@@ -184,12 +187,12 @@ abstract class SaberTheme {
       secondaryContainer: secondaryTint,
       onSecondaryContainer: lightInk,
       surfaceContainerLowest: lightSurface,
-      surfaceContainerLow: const Color(0xFFF5F6F8),
+      surfaceContainerLow: const Color(0xFFF2EFE9),
       surfaceContainer: lightSurface,
-      surfaceContainerHigh: const Color(0xFFECEEF1),
-      surfaceContainerHighest: const Color(0xFFE5E7EB),
-      outline: const Color(0xFFD1D5DB),
-      outlineVariant: const Color(0xFFE5E7EB),
+      surfaceContainerHigh: const Color(0xFFEBE7DF),
+      surfaceContainerHighest: const Color(0xFFE2DDD3),
+      outline: const Color(0xFFD5CFC4),
+      outlineVariant: const Color(0xFFE6E1D7),
     );
   }
 

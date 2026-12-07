@@ -8,6 +8,7 @@ import 'package:saber/data/student_ai/study_ai_config.dart';
 import 'package:saber/data/student_ai/study_note_save.dart';
 import 'package:saber/data/student_ai/study_prompts.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
+import 'package:saber/data/student_ai/vocab_store.dart';
 
 /// Tablet-first mistake/knowledge clipper workspace with append-to-notebook,
 /// mastery tracking, and optional BYOK multimodal AI analysis.
@@ -789,6 +790,22 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
                         : 'AI 总结知识点',
                   ),
                 ),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('ai_english_sentence_btn'),
+                  onPressed: busy
+                      ? null
+                      : () => runAi(StudyTask.englishSentenceAnalysis),
+                  icon: const Icon(Icons.account_tree_outlined, size: 18),
+                  label: const Text('长难句拆解'),
+                ),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('ai_english_translation_btn'),
+                  onPressed: busy
+                      ? null
+                      : () => runAi(StudyTask.englishTranslationPolish),
+                  icon: const Icon(Icons.translate_rounded, size: 18),
+                  label: const Text('精读 / 翻译批注'),
+                ),
                 if (generating)
                   OutlinedButton.icon(
                     onPressed: () {
@@ -834,6 +851,37 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
                     onSelected: (_) => setState(() => showFormattedPreview = false),
                   ),
                   const Spacer(),
+                  if (!generating)
+                    Builder(
+                      builder: (context) {
+                        final extracted = VocabStore.parseVocabFromAiMarkdown(
+                          output.text,
+                        );
+                        if (extracted.isEmpty) return const SizedBox.shrink();
+                        return TextButton.icon(
+                          key: const ValueKey('ai_import_vocab_btn'),
+                          onPressed: () async {
+                            for (final item in extracted) {
+                              await VocabStore.addQuick(
+                                term: item.term,
+                                phonetic: item.phonetic,
+                                partOfSpeech: item.pos,
+                                meaning: item.meaning,
+                                sourceNotePath: widget.sourceReference,
+                                sourcePageIndex: widget.sourcePageIndex,
+                              );
+                            }
+                            if (!mounted) return;
+                            setState(() {
+                              message =
+                                  '已将 ${extracted.length} 个生词/语块一键收入英语生词本';
+                            });
+                          },
+                          icon: const Icon(Icons.bookmark_add_outlined, size: 17),
+                          label: Text('收入生词本 (${extracted.length})'),
+                        );
+                      },
+                    ),
                   IconButton(
                     tooltip: '复制结果',
                     icon: const Icon(Icons.copy, size: 18),

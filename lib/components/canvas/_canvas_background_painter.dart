@@ -210,6 +210,49 @@ class CanvasBackgroundPainter extends CustomPainter {
                 (row == 4 || row == 10 || row == 18),
           );
         }
+      case .englishReading:
+        // Two-column English intensive reading / translation sheet.
+        for (double y = lineHeight * 2; y < size.height; y += lineHeight) {
+          yield PatternElement(
+            Offset(0, y),
+            Offset(size.width, y),
+            secondaryColor: y == lineHeight * 2,
+          );
+        }
+        yield PatternElement(
+          Offset(size.width * 0.5, 0),
+          Offset(size.width * 0.5, size.height),
+          secondaryColor: true,
+        );
+      case .vocabDictation:
+        // Two-column English vocabulary dictation sheet (left term, right meaning).
+        for (double y = lineHeight * 2; y < size.height; y += lineHeight * 2) {
+          yield PatternElement(
+            Offset(0, y),
+            Offset(size.width, y),
+            secondaryColor: y == lineHeight * 2,
+          );
+        }
+        yield PatternElement(
+          Offset(size.width * 0.38, 0),
+          Offset(size.width * 0.38, size.height),
+          secondaryColor: true,
+        );
+      case .englishFourLine:
+        // Classic 4-line English penmanship grid with highlighted baseline.
+        final bandStep = lineHeight * 5;
+        for (double bandTop = lineHeight * 2;
+            bandTop + lineHeight * 3 < size.height;
+            bandTop += bandStep) {
+          for (var line = 0; line < 4; line++) {
+            final y = bandTop + line * lineHeight;
+            yield PatternElement(
+              Offset(0, y),
+              Offset(size.width, y),
+              secondaryColor: line == 2,
+            );
+          }
+        }
     }
   }
 }

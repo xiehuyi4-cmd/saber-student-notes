@@ -72,6 +72,7 @@ class NoteSelectionBar extends StatelessWidget {
                   Expanded(
                     child: Align(
                       alignment: .centerLeft,
+                      heightFactor: 1,
                       child: FittedBox(
                         fit: .scaleDown,
                         alignment: .centerLeft,

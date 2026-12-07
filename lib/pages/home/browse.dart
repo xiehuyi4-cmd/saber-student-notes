@@ -256,7 +256,7 @@ class _BrowsePageState extends State<BrowsePage> {
       },
       child: Scaffold(
         body: GestureDetector(
-          behavior: .translucent,
+          behavior: .opaque,
           onTap: () {
             if (selectedFiles.value.isNotEmpty) {
               selectedFiles.value = [];

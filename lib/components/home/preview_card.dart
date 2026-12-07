@@ -15,6 +15,7 @@ import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_batch_import.dart';
+import 'package:saber/data/student_folder_style.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -261,13 +262,71 @@ class _PreviewCardState extends State<PreviewCard> {
                                       alignment: .topCenter,
                                       fit: .cover,
                                     )
-                                  : const _FallbackThumbnail(),
+                                  : _FallbackThumbnail(
+                                      title: widget.filePath.substring(
+                                        widget.filePath.lastIndexOf('/') + 1,
+                                      ),
+                                    ),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
+                  // Tactile bound book-spine crease along the left cover edge
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 10,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: const .only(
+                            topLeft: .circular(kSaberCardRadius),
+                          ),
+                          gradient: LinearGradient(
+                            begin: .centerLeft,
+                            end: .centerRight,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.08),
+                              Colors.white.withValues(alpha: 0.16),
+                              Colors.black.withValues(alpha: 0.04),
+                              Colors.transparent,
+                            ],
+                            stops: const [0.0, 0.28, 0.52, 1.0],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Delicate subject bookmark ribbon tucked at top-right
+                  if (StudentFolderStyle.parentFolderOf(
+                    widget.filePath,
+                  ).isNotEmpty)
+                    Positioned(
+                      top: 0,
+                      right: 12,
+                      child: IgnorePointer(
+                        child: SizedBox(
+                          width: 6,
+                          height: 18,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: StudentFolderStyle.dotColorFor(
+                                StudentFolderStyle.parentFolderOf(
+                                  widget.filePath,
+                                ),
+                                colorScheme.primary,
+                              ).withValues(alpha: 0.85),
+                              borderRadius: const .vertical(
+                                bottom: .circular(3),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned.fill(
                     left: -1,
                     top: -1,
@@ -402,7 +461,7 @@ class _PreviewCardState extends State<PreviewCard> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: const .all(.circular(kSaberCardRadius)),
-              boxShadow: isDark ? null : kSaberSoftShadow,
+              boxShadow: isDark ? null : kSaberBookShadow,
             ),
             child: OpenContainer(
               clipBehavior: Clip.none,
@@ -412,10 +471,15 @@ class _PreviewCardState extends State<PreviewCard> {
                     ? BorderSide(color: colorScheme.primary, width: 1.5)
                     : isDark
                     ? BorderSide(
-                        color: colorScheme.onSurface.withValues(alpha: 0.08),
+                        color: colorScheme.onSurface.withValues(alpha: 0.09),
                         width: 0.75,
                       )
-                    : BorderSide.none,
+                    : BorderSide(
+                        color: colorScheme.outlineVariant.withValues(
+                          alpha: 0.75,
+                        ),
+                        width: 0.75,
+                      ),
                 borderRadius: const .all(.circular(kSaberCardRadius)),
               ),
               closedElevation: 0,
@@ -615,34 +679,92 @@ class _QuickMenuEntry extends StatelessWidget {
   }
 }
 
-class const _FallbackThumbnail() extends StatelessWidget {
+class _FallbackThumbnail extends StatelessWidget {
+  const new({required this.title});
+
+  final String title;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
+    final trimmed = title.trim();
+    final monogram = trimmed.isEmpty
+        ? 'S'
+        : String.fromCharCode(trimmed.runes.first).toUpperCase();
+
     return ColoredBox(
-      color: InnerCanvas.defaultBackgroundColor,
-      child: Center(
-        child: Column(
-          mainAxisSize: .min,
-          children: [
-            Icon(
-              Icons.description_outlined,
-              size: 28,
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              t.home.noPreviewAvailable,
-              style: TextTheme.of(context).labelSmall?.copyWith(
-                color: Stroke.defaultColor.withValues(alpha: 0.45),
+      color: const Color(0xFFFBF9F4),
+      child: CustomPaint(
+        painter: _MiniPaperCoverPainter(
+          dotColor: const Color(0xFF1C1B19).withValues(alpha: 0.08),
+          ruleColor: colorScheme.primary.withValues(alpha: 0.14),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer.withValues(alpha: 0.55),
+                  borderRadius: const .all(.circular(10)),
+                ),
+                child: Padding(
+                  padding: const .symmetric(horizontal: 14, vertical: 8),
+                  child: Text(
+                    monogram,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: .w600,
+                      color: colorScheme.primary.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
               ),
-              textAlign: .center,
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                t.home.noPreviewAvailable,
+                style: TextTheme.of(context).labelSmall?.copyWith(
+                  color: const Color(0xFF6B6861).withValues(alpha: 0.7),
+                  fontSize: 10.5,
+                ),
+                textAlign: .center,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _MiniPaperCoverPainter extends CustomPainter {
+  const new({required this.dotColor, required this.ruleColor});
+
+  final Color dotColor;
+  final Color ruleColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dotPaint = Paint()..color = dotColor;
+    const step = 18.0;
+    for (var y = 14.0; y < size.height - 8; y += step) {
+      for (var x = 22.0; x < size.width - 8; x += step) {
+        canvas.drawCircle(Offset(x, y), 0.75, dotPaint);
+      }
+    }
+    final rulePaint = Paint()
+      ..color = ruleColor
+      ..strokeWidth = 1.0;
+    canvas.drawLine(
+      const Offset(14, 0),
+      Offset(14, size.height),
+      rulePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniPaperCoverPainter oldDelegate) =>
+      oldDelegate.dotColor != dotColor || oldDelegate.ruleColor != ruleColor;
 }
 
 class _ThumbnailState extends ChangeNotifier {
