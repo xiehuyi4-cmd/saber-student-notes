@@ -5,7 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/components/navbar/bottom_navbar.dart';
+import 'package:saber/components/navbar/responsive_navbar.dart';
+import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
@@ -27,11 +28,21 @@ void main() {
     oldDirectory = FileManager.documentsDirectory;
     root = Directory.systemTemp.createTempSync('saber_home_visual_');
     FileManager.documentsDirectory = root.path;
-    final font = File('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc');
+    await LocaleSettings.setLocale(AppLocale.zhHansCn);
+    final font = File('/tmp/saber-home-cjk.ttf');
     if (font.existsSync()) {
       final loader = FontLoader('HomeCjk');
       loader.addFont(Future.value(ByteData.sublistView(await font.readAsBytes())));
       await loader.load();
+    }
+    final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+    if (flutterRoot != null) {
+      final icons = File('$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+      if (icons.existsSync()) {
+        final loader = FontLoader('MaterialIcons');
+        loader.addFont(Future.value(ByteData.sublistView(await icons.readAsBytes())));
+        await loader.load();
+      }
     }
   });
   tearDownAll(() {
@@ -51,13 +62,10 @@ void main() {
         await tester.runAsync(() async {
           await tester.pumpWidget(TranslationProvider(
             child: MaterialApp(
-              theme: ThemeData(brightness: brightness, fontFamily: 'HomeCjk', useMaterial3: true),
+              theme: SaberTheme.createThemeFromSeed(const Color(0xFF2563EB), brightness, TargetPlatform.android).copyWith(fontFamily: 'HomeCjk'),
               home: RepaintBoundary(
                 key: key,
-                child: const Stack(children: [
-                  RecentPage(),
-                  Align(alignment: Alignment.bottomCenter, child: BottomNavbar()),
-                ]),
+                child: const ResponsiveNavbar(body: RecentPage()),
               ),
             ),
           ));

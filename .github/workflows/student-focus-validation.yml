@@ -19,6 +19,8 @@ jobs:
           flutter-path: submodules/flutter
       - run: flutter pub get
       - run: flutter analyze
+      - name: Fetch open-source CJK font for visual previews
+        run: curl --fail --location --retry 2 --max-time 90 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf' -o /tmp/saber-home-cjk.ttf
       - name: Validate and capture home layouts
         run: flutter test test/student_home_visual_test.dart --timeout 2m --reporter expanded
       - name: Exercise eraser, pinch and existing eraser tests
