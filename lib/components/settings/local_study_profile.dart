@@ -557,4 +557,3 @@ class _EditLocalProfileDialogState extends State<_EditLocalProfileDialog> {
     );
   }
 }
-
