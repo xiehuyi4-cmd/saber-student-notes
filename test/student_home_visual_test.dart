@@ -65,7 +65,12 @@ void main() {
         await tester.runAsync(() async {
           await tester.pumpWidget(TranslationProvider(
             child: MaterialApp(
-              theme: theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'HomeCjk')),
+              theme: theme.copyWith(
+                textTheme: theme.textTheme.apply(fontFamily: 'HomeCjk'),
+                appBarTheme: theme.appBarTheme.copyWith(
+                  titleTextStyle: theme.appBarTheme.titleTextStyle?.copyWith(fontFamily: 'HomeCjk'),
+                ),
+              ),
               home: RepaintBoundary(
                 key: key,
                 child: const ResponsiveNavbar(body: RecentPage()),

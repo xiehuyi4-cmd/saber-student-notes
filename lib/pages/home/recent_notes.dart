@@ -603,7 +603,7 @@ class _RecentPageState extends State<RecentPage> {
           ],
         ),
         ),
-        floatingActionButton: hasSelection
+        floatingActionButton: hasSelection || (failed && query.isEmpty)
             ? null
             : NewNoteButton(cupertino: platform.isCupertino),
         bottomNavigationBar: hasSelection
