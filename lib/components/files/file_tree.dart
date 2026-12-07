@@ -115,7 +115,7 @@ class _FileTreeState extends State<FileTree> {
     final router = GoRouter.maybeOf(context);
     if (router == null) return null;
 
-    final Uri uri;
+    Uri uri;
     try {
       uri = GoRouterState.of(context).uri;
     } catch (_) {

@@ -6,7 +6,7 @@ import 'package:saber/data/prefs.dart';
 /// Muted, minimalist subject-folder color system and canonical folder path
 /// normalizer shared across Home, Browse, Move Dialog, and Left Sidebar.
 class StudentFolderStyle {
-  const new._();
+  const new _();
 
   /// Six understated, low-glare accent dots for subject classification.
   static const List<({String name, Color color})> palette = [

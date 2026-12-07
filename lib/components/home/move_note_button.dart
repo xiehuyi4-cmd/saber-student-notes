@@ -201,7 +201,7 @@ class _MoveNoteDialogState extends State<_MoveNoteDialog> {
       });
     }
 
-    final DirectoryChildren? children;
+    DirectoryChildren? children;
     try {
       children = await FileManager.getChildrenOfDirectory(
         StudentFolderStyle.toDirectoryApiPath(_browsingDir),

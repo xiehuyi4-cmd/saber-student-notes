@@ -436,7 +436,7 @@ void main() {
             home: Scaffold(
               body: HandwritingRecognitionDialog(
                 strokes: strokes,
-                configOverride: StudyAiConfig.empty,
+                configOverride: const StudyAiConfig(),
               ),
             ),
           ),

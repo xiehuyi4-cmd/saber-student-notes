@@ -1662,28 +1662,26 @@ class EditorState extends State<Editor> {
     final targetBaseW = strokesBounds != null
         ? math.max(strokesBounds.width, math.min(naturalLogicalW, maxW))
         : math.min(naturalLogicalW, maxW);
-    var width = targetBaseW.clamp(math.min(180.0, maxW), maxW);
+    var width = targetBaseW.clamp(math.min(180.0, maxW), maxW).toDouble();
     var height = width / aspect;
     if (height > maxH) {
       height = maxH;
-      width = (height * aspect).clamp(math.min(80.0, maxW), maxW);
+      width = (height * aspect).clamp(math.min(80.0, maxW), maxW).toDouble();
     }
     if (height < CanvasImage.minImageSize) {
       height = CanvasImage.minImageSize;
-      width = (height * aspect).clamp(CanvasImage.minImageSize, maxW);
+      width = (height * aspect).clamp(CanvasImage.minImageSize, maxW).toDouble();
     }
 
     final center =
         strokesBounds?.center ??
         Offset(pageSize.width / 2, pageSize.height / 3);
-    final left = (center.dx - width / 2).clamp(
-      margin,
-      math.max(margin, pageSize.width - width - margin),
-    );
-    final top = (center.dy - height / 2).clamp(
-      margin,
-      math.max(margin, pageSize.height - height - margin),
-    );
+    final left = (center.dx - width / 2)
+        .clamp(margin, math.max(margin, pageSize.width - width - margin))
+        .toDouble();
+    final top = (center.dy - height / 2)
+        .clamp(margin, math.max(margin, pageSize.height - height - margin))
+        .toDouble();
     return Rect.fromLTWH(left, top, width, height);
   }
 
