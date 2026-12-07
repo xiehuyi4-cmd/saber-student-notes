@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -95,10 +94,10 @@ class StudyReviewItem {
 /// Lightweight local store for spoiler-free mistake review cards and mastery state.
 class StudyReviewStore {
   /// Increments whenever review items are added, modified, or deleted.
-  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+  static final revision = ValueNotifier<int>(0);
 
   /// Live count of unmastered mistakes (`needsReview` + `practiceAgain`) for badges.
-  static final ValueNotifier<int> pendingCount = ValueNotifier<int>(0);
+  static final pendingCount = ValueNotifier<int>(0);
 
   /// Formats a raw internal Saber path (`/数学/高数卷A`) into a clean display label.
   static String cleanDisplayPath(String rawPath) {

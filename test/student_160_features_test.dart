@@ -84,8 +84,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
-        const TranslationProvider(
-          child: MaterialApp(
+        TranslationProvider(
+          child: const MaterialApp(
             home: Scaffold(body: BottomNavbar(selectedIndex: 2)),
           ),
         ),
@@ -97,8 +97,8 @@ void main() {
       // Wide tablet left rail with labels + pending badge
       tester.view.physicalSize = const Size(1280, 800);
       await tester.pumpWidget(
-        const TranslationProvider(
-          child: MaterialApp(
+        TranslationProvider(
+          child: const MaterialApp(
             home: Scaffold(body: LeftNavbar(selectedIndex: 2)),
           ),
         ),
@@ -134,8 +134,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
-        const TranslationProvider(
-          child: MaterialApp(home: StudyHubPage()),
+        TranslationProvider(
+          child: const MaterialApp(home: StudyHubPage()),
         ),
       );
       await tester.runAsync(

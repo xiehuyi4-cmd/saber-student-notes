@@ -31,7 +31,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
   final revealedIds = <String>{};
 
   List<StudyReviewItem> items = const [];
-  StudyAiConfig aiConfig = const StudyAiConfig();
+  var aiConfig = const StudyAiConfig();
   var loading = true;
   var busy = false;
   String? error;
@@ -816,15 +816,15 @@ class _StudyHubPageState extends State<StudyHubPage> {
                   controller: searchController,
                   onChanged: (_) => setState(() {}),
                   style: const TextStyle(fontSize: 13.5),
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     isDense: true,
-                    prefixIcon: const Icon(Icons.search, size: 18),
+                    prefixIcon: Icon(Icons.search, size: 18),
                     hintText: '搜索学科、标签或自注…',
-                    contentPadding: const .symmetric(
+                    contentPadding: .symmetric(
                       horizontal: 12,
                       vertical: 8,
                     ),
-                    border: const OutlineInputBorder(
+                    border: OutlineInputBorder(
                       borderRadius: .all(.circular(19)),
                     ),
                   ),
