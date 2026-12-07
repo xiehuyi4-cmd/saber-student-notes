@@ -18,14 +18,14 @@ jobs:
       - name: Install native test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libgtk-3-dev libx11-dev pkg-config libsecret-1-dev
+          sudo apt-get install -y -qq libgtk-3-dev libx11-dev pkg-config libsecret-1-dev fonts-noto-cjk
       - run: flutter pub get
       - run: flutter analyze
       - name: Exercise eraser, pinch and existing eraser tests
         shell: bash
         run: |
           set -o pipefail
-          flutter test test/student_eraser_regression_test.dart test/student_gesture_regression_test.dart test/tools_eraser_test.dart test/disable_eraser_after_use_test.dart test/canvas_backgrounds_test.dart test/student_study_prompts_test.dart test/student_study_note_save_test.dart test/student_region_dialog_test.dart test/student_result_view_test.dart test/student_note_scan_flow_test.dart test/student_stroke_smoothing_test.dart test/student_pdf_font_fallback_test.dart test/student_pen_feel_dialog_test.dart test/undo_disables_autosave_test.dart test/student_seamless_exit_test.dart test/student_156_features_test.dart test/student_batch_import_test.dart test/student_158_features_test.dart test/student_159_features_test.dart test/student_160_features_test.dart test/student_161_features_test.dart test/student_162_features_test.dart test/student_163_features_test.dart test/student_164_features_test.dart test/student_165_features_test.dart test/routes_test.dart test/theme_test.dart --timeout 2m --reporter expanded 2>&1 | tee student-test.log
+          flutter test test/student_eraser_regression_test.dart test/student_gesture_regression_test.dart test/tools_eraser_test.dart test/disable_eraser_after_use_test.dart test/canvas_backgrounds_test.dart test/student_study_prompts_test.dart test/student_study_note_save_test.dart test/student_region_dialog_test.dart test/student_result_view_test.dart test/student_note_scan_flow_test.dart test/student_stroke_smoothing_test.dart test/student_pdf_font_fallback_test.dart test/student_pen_feel_dialog_test.dart test/undo_disables_autosave_test.dart test/student_seamless_exit_test.dart test/student_156_features_test.dart test/student_batch_import_test.dart test/student_158_features_test.dart test/student_159_features_test.dart test/student_160_features_test.dart test/student_161_features_test.dart test/student_162_features_test.dart test/student_163_features_test.dart test/student_164_features_test.dart test/student_165_features_test.dart test/student_home_visual_test.dart test/routes_test.dart test/theme_test.dart --timeout 2m --reporter expanded 2>&1 | tee student-test.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -33,3 +33,10 @@ jobs:
           path: student-test.log
           if-no-files-found: warn
           retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-previews
+          path: build/home-previews/
+          if-no-files-found: warn

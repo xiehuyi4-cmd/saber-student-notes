@@ -837,133 +837,132 @@ class _QuickWorkspaceStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    final primaryBg = colorScheme.primary;
-    final primaryFg = colorScheme.onPrimary;
-
-    return Wrap(
-      spacing: 12,
-      runSpacing: 8,
-      crossAxisAlignment: .center,
-      children: [
-        _ActionPillButton(
+    final dark = Theme.brightnessOf(context) == Brightness.dark;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 300;
+        final primary = _WorkspaceAction(
+          key: const ValueKey('home-create-note'),
           icon: Icons.edit_note_rounded,
-          label: '新建笔记',
-          backgroundColor: primaryBg,
-          foregroundColor: primaryFg,
-          iconColor: primaryFg,
-          isPrimary: true,
+          title: '新建笔记',
+          subtitle: '写下此刻的想法',
+          background: dark ? const Color(0xFF384A67) : const Color(0xFFDCE8F4),
+          foreground: dark ? const Color(0xFFE3ECFA) : const Color(0xFF294667),
           onTap: onNewNote,
-        ),
-        _ActionPillButton(
-          icon: Icons.file_upload_outlined,
-          label: '导入 PDF / 笔记',
-          backgroundColor: colorScheme.surface,
-          foregroundColor: colorScheme.onSurface,
-          iconColor: colorScheme.primary,
+          large: true,
+        );
+        final importAction = _WorkspaceAction(
+          key: const ValueKey('home-import-note'),
+          icon: Icons.upload_file_outlined,
+          title: '导入文件',
+          subtitle: 'PDF / 笔记',
+          background: dark ? const Color(0xFF514A42) : const Color(0xFFF2E9DA),
+          foreground: dark ? const Color(0xFFF5E7D1) : const Color(0xFF755B3C),
           onTap: onImport,
-        ),
-        ValueListenableBuilder<int>(
+        );
+        final study = ValueListenableBuilder<int>(
           valueListenable: StudyReviewStore.pendingCount,
-          builder: (context, pending, _) => _ActionPillButton(
+          builder: (context, pending, _) => _WorkspaceAction(
+            key: const ValueKey('home-open-study'),
             icon: Icons.auto_stories_outlined,
-            label: '错题 & 生词',
-            badgeText: pending > 0 ? '$pending 待复盘' : null,
-            backgroundColor: colorScheme.surface,
-            foregroundColor: colorScheme.onSurface,
-            iconColor: colorScheme.primary,
+            title: '错题与生词',
+            subtitle: pending > 0 ? '$pending 道待复盘' : '回顾学习内容',
+            background: dark ? const Color(0xFF374F4A) : const Color(0xFFDFEDE5),
+            foreground: dark ? const Color(0xFFDAEFE4) : const Color(0xFF365F51),
             onTap: onOpenStudyHub,
           ),
-        ),
-      ],
+        );
+        if (compact) {
+          return Column(
+            crossAxisAlignment: .stretch,
+            children: [
+              SizedBox(height: 116, child: primary),
+              const SizedBox(height: 10),
+              SizedBox(height: 70, child: importAction),
+              const SizedBox(height: 10),
+              SizedBox(height: 70, child: study),
+            ],
+          );
+        }
+        return SizedBox(
+          height: 158,
+          child: Row(
+            crossAxisAlignment: .stretch,
+            children: [
+              Expanded(flex: 5, child: primary),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 6,
+                child: Column(children: [
+                  Expanded(child: importAction),
+                  const SizedBox(height: 10),
+                  Expanded(child: study),
+                ]),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
-class _ActionPillButton extends StatelessWidget {
+class _WorkspaceAction extends StatelessWidget {
   const new({
+    super.key,
     required this.icon,
-    required this.label,
-    required this.backgroundColor,
-    required this.foregroundColor,
-    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.background,
+    required this.foreground,
     required this.onTap,
-    this.badgeText,
-    this.isPrimary = false,
+    this.large = false,
   });
 
   final IconData icon;
-  final String label;
-  final String? badgeText;
-  final Color backgroundColor;
-  final Color foregroundColor;
-  final Color iconColor;
-  final bool isPrimary;
+  final String title;
+  final String subtitle;
+  final Color background;
+  final Color foreground;
   final VoidCallback onTap;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    final isDark = Theme.brightnessOf(context) == .dark;
-
-    return TactilePress(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          borderRadius: const .all(.circular(kSaberCardRadius)),
-          border: isDark && !isPrimary
-              ? Border.all(
-                  color: colorScheme.onSurface.withValues(alpha: 0.08),
-                  width: 0.75,
-                )
-              : null,
-          boxShadow: isDark ? null : kSaberSoftShadow,
-        ),
-        child: Material(
-          type: .transparency,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: const .all(.circular(kSaberCardRadius)),
-            child: Padding(
-              padding: const .symmetric(horizontal: 16, vertical: 11),
-              child: Row(
-                mainAxisSize: .min,
-                children: [
-                  Icon(icon, size: 18, color: iconColor),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: isPrimary ? .w600 : .w500,
-                      letterSpacing: -0.1,
-                      color: foregroundColor,
-                    ),
-                  ),
-                  if (badgeText != null) ...[
-                    const SizedBox(width: 8),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
-                        borderRadius: const .all(.circular(kSaberCardRadius)),
-                      ),
-                      child: Padding(
-                        padding: const .symmetric(horizontal: 8, vertical: 2),
-                        child: Text(
-                          badgeText!,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: .w500,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+    final iconBox = Container(
+      width: large ? 42 : 36,
+      height: large ? 42 : 36,
+      decoration: BoxDecoration(
+        color: foreground.withValues(alpha: 0.10),
+        borderRadius: const .all(.circular(12)),
+      ),
+      child: Icon(icon, color: foreground, size: large ? 25 : 21),
+    );
+    final labels = Column(
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
+      children: [
+        Text(title, maxLines: 1, overflow: .ellipsis, style: TextStyle(
+          fontSize: large ? 16 : 14, fontWeight: .w600, color: foreground,
+        )),
+        const SizedBox(height: 3),
+        Text(subtitle, maxLines: 1, overflow: .ellipsis, style: TextStyle(
+          fontSize: 11, height: 1.2, color: foreground.withValues(alpha: 0.78),
+        )),
+      ],
+    );
+    return Material(
+      color: background,
+      borderRadius: const .all(.circular(18)),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const .all(.circular(18)),
+        child: Padding(
+          padding: const .all(14),
+          child: large
+              ? Column(crossAxisAlignment: .start, mainAxisAlignment: .spaceBetween,
+                  children: [iconBox, labels])
+              : Row(children: [iconBox, const SizedBox(width: 10), Expanded(child: labels)]),
         ),
       ),
     );
