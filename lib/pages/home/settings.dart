@@ -239,24 +239,17 @@ class _SettingsPageState extends State<SettingsPage> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            toolbarHeight: 64,
+            toolbarHeight: 72,
             pinned: true,
             scrolledUnderElevation: 0,
-            backgroundColor: colorScheme.surface,
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(
-                height: 1,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.75),
-              ),
-            ),
-            titleSpacing: 20,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            titleSpacing: 24,
             title: Text(
               t.home.titles.settings,
               style: TextStyle(
-                fontSize: 20,
-                fontWeight: .w700,
-                letterSpacing: -0.3,
+                fontSize: 24,
+                fontWeight: .w600,
+                letterSpacing: -0.4,
                 color: colorScheme.onSurface,
               ),
             ),

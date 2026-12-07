@@ -112,11 +112,19 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
-  /// The accent color of the app. If 0, the system accent color will be used.
+  /// The accent color of the app. If null/0, Saber's curated default palette is used.
   final accentColor = PlainStow<Color?>(
     'accentColor',
     null,
     codec: const ColorCodec(),
+    volatile: !_isOnMainIsolate,
+  );
+  /// One-time migration marker that clears upstream Saber's legacy yellow
+  /// default accent (`0xFFFFD32E`) so upgraded devices immediately adopt the
+  /// minimalist porcelain-and-cobalt palette.
+  final studentThemeV2Migrated = PlainStow(
+    'studentThemeV2Migrated',
+    false,
     volatile: !_isOnMainIsolate,
   );
   final hyperlegibleFont = PlainStow(

@@ -31,10 +31,12 @@ import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/components/theming/saber_theme.dart';
+import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/components/toolbar/color_bar.dart';
 import 'package:saber/components/toolbar/editor_bottom_sheet.dart';
 import 'package:saber/components/toolbar/editor_page_manager.dart';
 import 'package:saber/components/toolbar/toolbar.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
@@ -173,6 +175,7 @@ class EditorState extends State<Editor> {
   ValueNotifier<SavingState> savingState = ValueNotifier(SavingState.saved);
   Future<void>? _inFlightSave;
   var _exitingAfterSave = false;
+  late var _toolbarCollapsed = !needsNaming && widget.pdfPath == null;
   Timer? _delayedSaveTimer;
   Timer? _watchServerTimer;
 
@@ -2321,8 +2324,9 @@ class EditorState extends State<Editor> {
     final Widget toolbar = Collapsible(
       axis: isToolbarVertical ? .horizontal : .vertical,
       collapsed:
-          DynamicMaterialApp.isFullscreen &&
-          !stows.editorToolbarShowInFullscreen.value,
+          _toolbarCollapsed ||
+          (DynamicMaterialApp.isFullscreen &&
+              !stows.editorToolbarShowInFullscreen.value),
       maintainState: true,
       child: SafeArea(
         bottom: stows.editorToolbarAlignment.value != .up,
@@ -2541,6 +2545,9 @@ class EditorState extends State<Editor> {
         );
       },
       child: Scaffold(
+        backgroundColor: Theme.brightnessOf(context) == .dark
+            ? SaberTheme.darkCanvas
+            : const Color(0xFFECEEF2),
         appBar: DynamicMaterialApp.isFullscreen
             ? null
             : AppBar(
@@ -2548,13 +2555,6 @@ class EditorState extends State<Editor> {
                 scrolledUnderElevation: 0,
                 backgroundColor: colorScheme.surface,
                 titleSpacing: 4,
-                bottom: PreferredSize(
-                  preferredSize: const Size.fromHeight(1),
-                  child: Divider(
-                    height: 1,
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-                  ),
-                ),
                 title: widget.customTitle != null
                     ? Text(
                         widget.customTitle!,
@@ -2589,9 +2589,32 @@ class EditorState extends State<Editor> {
                   triggerSave: saveAndExit,
                 ),
                 actions: [
+                  IconButton(
+                    key: const ValueKey('editor-toolbar-toggle'),
+                    style: IconButton.styleFrom(
+                      backgroundColor: !_toolbarCollapsed
+                          ? colorScheme.primaryContainer.withValues(alpha: 0.85)
+                          : null,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: .all(.circular(kSaberCardRadius)),
+                      ),
+                    ),
+                    icon: Icon(
+                      _toolbarCollapsed
+                          ? Icons.edit_outlined
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: !_toolbarCollapsed ? colorScheme.primary : null,
+                    ),
+                    tooltip: _toolbarCollapsed ? '展开笔具工具栏' : '收起笔具工具栏（专注阅读）',
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _toolbarCollapsed = !_toolbarCollapsed);
+                    },
+                  ),
                   if (widget.customTitle == null)
                     IconButton(
-                      icon: const Icon(Icons.swap_horiz, size: 21),
+                      icon: const Icon(Icons.swap_horiz_outlined, size: 20),
                       tooltip: '快速切换最近笔记',
                       onPressed: _openQuickNoteSwitcher,
                     ),
@@ -2601,13 +2624,11 @@ class EditorState extends State<Editor> {
                           ? colorScheme.primaryContainer.withValues(alpha: 0.85)
                           : null,
                       shape: const RoundedRectangleBorder(
-                        borderRadius: .all(.circular(10)),
+                        borderRadius: .all(.circular(kSaberCardRadius)),
                       ),
                     ),
                     icon: Icon(
-                      _scratchpadOpen
-                          ? Icons.draw
-                          : Icons.draw_outlined,
+                      Icons.draw_outlined,
                       size: 20,
                       color: _scratchpadOpen ? colorScheme.primary : null,
                     ),
@@ -2616,7 +2637,7 @@ class EditorState extends State<Editor> {
                   ),
                   if (!kIsWeb && Platform.isAndroid)
                     IconButton(
-                      icon: const Icon(Icons.auto_awesome, size: 20),
+                      icon: const Icon(Icons.auto_awesome_outlined, size: 20),
                       tooltip: '整理本页学习内容',
                       onPressed: openStudentReview,
                     ),
@@ -2627,12 +2648,7 @@ class EditorState extends State<Editor> {
                       tooltip: '查看本笔记关联错题',
                       onPressed: _openNoteMistakesSheet,
                     ),
-                  Container(
-                    width: 1,
-                    height: 18,
-                    margin: const .symmetric(horizontal: 4),
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.75),
-                  ),
+                  const SizedBox(width: 4),
                   if (MediaQuery.sizeOf(context).width >= 600)
                     IconButton(
                       icon: const AdaptiveIcon(
@@ -2705,6 +2721,59 @@ class EditorState extends State<Editor> {
                   DynamicMaterialApp.setFullscreen(false, updateSystem: true);
                 },
                 child: const Icon(Icons.fullscreen_exit),
+              )
+            : _toolbarCollapsed
+            ? TactilePress(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surface.withValues(alpha: 0.96),
+                    borderRadius: const .all(.circular(kSaberCardRadius)),
+                    border: Theme.brightnessOf(context) == .dark
+                        ? Border.all(
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.1,
+                            ),
+                            width: 0.75,
+                          )
+                        : null,
+                    boxShadow: Theme.brightnessOf(context) == .dark
+                        ? null
+                        : kSaberFloatingShadow,
+                  ),
+                  child: Material(
+                    type: .transparency,
+                    child: InkWell(
+                      key: const ValueKey('editor-toolbar-fab'),
+                      borderRadius: const .all(.circular(kSaberCardRadius)),
+                      onTap: () => setState(() => _toolbarCollapsed = false),
+                      child: Padding(
+                        padding: const .symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          mainAxisSize: .min,
+                          children: [
+                            Icon(
+                              Icons.edit_outlined,
+                              size: 17,
+                              color: colorScheme.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '笔具',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: .w500,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               )
             : null,
       ),

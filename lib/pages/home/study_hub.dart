@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/student_ai/study_clipper.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
+import 'package:saber/components/theming/saber_theme.dart';
+import 'package:saber/components/theming/tactile_press.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
@@ -379,236 +382,269 @@ class _StudyHubPageState extends State<StudyHubPage> {
     List<StudyReviewItem> filtered,
     bool isWide,
   ) {
-    final colorScheme = ColorScheme.of(context);
-    return Material(
-      color: colorScheme.surface,
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == .dark;
+    final primaryBg = isDark ? SaberTheme.darkInk : SaberTheme.lightInk;
+    final primaryFg = isDark ? SaberTheme.darkCanvas : SaberTheme.lightSurface;
+
+    return ColoredBox(
+      color: theme.scaffoldBackgroundColor,
       child: SafeArea(
         bottom: false,
-        child: Column(
-          mainAxisSize: .min,
-          children: [
-            SizedBox(
-              height: 64,
-              child: Padding(
-                padding: const .symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    Text(
-                      '错题本',
+        child: SizedBox(
+          height: 72,
+          child: Padding(
+            padding: const .symmetric(horizontal: 24),
+            child: Row(
+              children: [
+                Text(
+                  '错题本',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: .w600,
+                    letterSpacing: -0.4,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                if (items.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const .symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHigh,
+                      borderRadius: const .all(.circular(kSaberCardRadius)),
+                    ),
+                    child: Text(
+                      '${items.length} 道',
                       style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: .w700,
-                        letterSpacing: -0.3,
-                        color: colorScheme.onSurface,
+                        fontSize: 12,
+                        fontWeight: .w500,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    if (items.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const .symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerHigh,
-                          borderRadius: const .all(.circular(10)),
-                        ),
-                        child: Text(
-                          '${items.length}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: .w600,
-                            color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
+                if (isWide) ...[
+                  const SizedBox(width: 24),
+                  Expanded(
+                    child: Align(
+                      alignment: .centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        child: Container(
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: colorScheme.surface,
+                            borderRadius: const .all(
+                              .circular(kSaberCardRadius),
+                            ),
+                            boxShadow: isDark ? null : kSaberSoftShadow,
                           ),
-                        ),
-                      ),
-                    ],
-                    if (isWide) ...[
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: Align(
-                          alignment: .centerLeft,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 360),
-                            child: SizedBox(
-                              height: 38,
-                              child: TextField(
-                                controller: searchController,
-                                onChanged: (_) => setState(() {}),
-                                style: const TextStyle(fontSize: 13.5),
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  contentPadding: const .symmetric(
-                                    horizontal: 14,
-                                    vertical: 9,
-                                  ),
-                                  prefixIcon: Icon(
-                                    Icons.search,
-                                    size: 18,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                  hintText: '搜索学科、标签、自注或笔记…',
-                                  hintStyle: TextStyle(
-                                    fontSize: 13,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                  border: const OutlineInputBorder(
-                                    borderRadius: .all(.circular(19)),
-                                    borderSide: .none,
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: const .all(.circular(19)),
-                                    borderSide: BorderSide(
-                                      color: colorScheme.outlineVariant,
-                                    ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: const .all(.circular(19)),
-                                    borderSide: BorderSide(
-                                      color: colorScheme.primary,
-                                      width: 1.4,
-                                    ),
-                                  ),
-                                  fillColor: colorScheme.surfaceContainerLow,
-                                  filled: true,
-                                  suffixIcon: searchController.text.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          icon: const Icon(
-                                            Icons.clear,
-                                            size: 16,
-                                          ),
-                                          onPressed: () => setState(
-                                            searchController.clear,
-                                          ),
-                                        ),
+                          child: TextField(
+                            controller: searchController,
+                            onChanged: (_) => setState(() {}),
+                            style: const TextStyle(fontSize: 14),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              contentPadding: const .symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search_outlined,
+                                size: 18,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              hintText: '搜索学科、标签、自注或笔记…',
+                              hintStyle: TextStyle(
+                                fontSize: 14,
+                                color: colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.75,
                                 ),
                               ),
+                              border: .none,
+                              enabledBorder: .none,
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: const .all(
+                                  .circular(kSaberCardRadius),
+                                ),
+                                borderSide: BorderSide(
+                                  color: colorScheme.primary.withValues(
+                                    alpha: 0.7,
+                                  ),
+                                  width: 1.25,
+                                ),
+                              ),
+                              filled: false,
+                              suffixIcon: searchController.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                      ),
+                                      onPressed: () =>
+                                          setState(searchController.clear),
+                                    ),
                             ),
                           ),
                         ),
-                      ),
-                    ] else
-                      const Spacer(),
-                    OutlinedButton.icon(
-                      key: const ValueKey('study-hub-ai-settings'),
-                      onPressed: busy ? null : _openAiSettings,
-                      style: OutlinedButton.styleFrom(
-                        visualDensity: .compact,
-                        padding: const .symmetric(horizontal: 12, vertical: 9),
-                      ),
-                      icon: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: .circle,
-                          color: aiConfig.isConfigured
-                              ? const Color(0xFF16A34A)
-                              : colorScheme.outline,
-                        ),
-                      ),
-                      label: Text(
-                        aiConfig.isConfigured ? aiConfig.model : '配置 AI',
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: const TextStyle(fontSize: 12.5),
                       ),
                     ),
-                    if (filtered.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      IconButton.outlined(
-                        tooltip: '导出当前筛选为 A4 试卷 PDF',
-                        style: IconButton.styleFrom(
-                          side: BorderSide(color: colorScheme.outlineVariant),
-                          shape: const RoundedRectangleBorder(
-                            borderRadius: .all(.circular(11)),
+                  ),
+                ] else
+                  const Spacer(),
+                TactilePress(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colorScheme.surface,
+                      borderRadius: const .all(.circular(kSaberCardRadius)),
+                      boxShadow: isDark ? null : kSaberSoftShadow,
+                    ),
+                    child: Material(
+                      type: .transparency,
+                      child: InkWell(
+                        key: const ValueKey('study-hub-ai-settings'),
+                        borderRadius: const .all(.circular(kSaberCardRadius)),
+                        onTap: busy ? null : _openAiSettings,
+                        child: Padding(
+                          padding: const .symmetric(
+                            horizontal: 14,
+                            vertical: 10,
                           ),
-                        ),
-                        onPressed: busy ? null : () => _exportPdf(filtered),
-                        icon: const Icon(
-                          Icons.picture_as_pdf_outlined,
-                          size: 18,
+                          child: Row(
+                            mainAxisSize: .min,
+                            children: [
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  shape: .circle,
+                                  color: aiConfig.isConfigured
+                                      ? colorScheme.primary
+                                      : colorScheme.outline,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                aiConfig.isConfigured
+                                    ? aiConfig.model
+                                    : '配置 AI',
+                                maxLines: 1,
+                                overflow: .ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: .w500,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ],
-                    const SizedBox(width: 8),
-                    PopupMenuButton<_StudyAddAction>(
-                      tooltip: '录入新错题',
-                      onSelected: _handleAddAction,
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: .fromImage,
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: .zero,
-                            leading: Icon(
-                              Icons.add_photo_alternate_outlined,
-                              size: 20,
-                            ),
-                            title: Text('拍照 / 相册录错题'),
-                            subtitle: Text('支持多图导入与框选'),
-                          ),
+                    ),
+                  ),
+                ),
+                if (filtered.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: '导出当前筛选为 A4 试卷 PDF',
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colorScheme.surface,
+                        borderRadius: const .all(.circular(kSaberCardRadius)),
+                        boxShadow: isDark ? null : kSaberSoftShadow,
+                      ),
+                      child: IconButton(
+                        onPressed: busy ? null : () => _exportPdf(filtered),
+                        icon: Icon(
+                          Icons.picture_as_pdf_outlined,
+                          size: 18,
+                          color: colorScheme.onSurfaceVariant,
                         ),
-                        PopupMenuItem(
-                          value: .fromNote,
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: .zero,
-                            leading: Icon(
-                              Icons.note_add_outlined,
-                              size: 20,
-                            ),
-                            title: Text('从已有笔记摘录'),
-                            subtitle: Text('挑一页直接框选归档'),
-                          ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                PopupMenuButton<_StudyAddAction>(
+                  tooltip: '录入新错题',
+                  onSelected: _handleAddAction,
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: .fromImage,
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: .zero,
+                        leading: Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: 20,
                         ),
-                        PopupMenuItem(
-                          value: .fromDateRange,
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: .zero,
-                            leading: Icon(
-                              Icons.date_range_outlined,
-                              size: 20,
-                            ),
-                            title: Text('按日期范围批量整理'),
-                            subtitle: Text('汇总近期笔记统一复盘'),
-                          ),
+                        title: Text('拍照 / 相册录错题'),
+                        subtitle: Text('支持多图导入与框选'),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: .fromNote,
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: .zero,
+                        leading: Icon(
+                          Icons.note_add_outlined,
+                          size: 20,
                         ),
-                      ],
-                      child: Container(
-                        padding: const .symmetric(horizontal: 14, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: const .all(.circular(11)),
+                        title: Text('从已有笔记摘录'),
+                        subtitle: Text('支持单页框选与多页勾选'),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: .fromDateRange,
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: .zero,
+                        leading: Icon(
+                          Icons.date_range_outlined,
+                          size: 20,
                         ),
-                        child: Row(
-                          mainAxisSize: .min,
-                          children: [
-                            Icon(
-                              Icons.add,
-                              size: 17,
-                              color: colorScheme.onPrimary,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '录错题',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: .w600,
-                                color: colorScheme.onPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
+                        title: Text('按日期范围批量整理'),
+                        subtitle: Text('汇总近期笔记统一复盘'),
                       ),
                     ),
                   ],
+                  child: TactilePress(
+                    child: Container(
+                      padding: const .symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: primaryBg,
+                        borderRadius: const .all(.circular(kSaberCardRadius)),
+                        boxShadow: isDark ? null : kSaberSoftShadow,
+                      ),
+                      child: Row(
+                        mainAxisSize: .min,
+                        children: [
+                          Icon(
+                            Icons.add_rounded,
+                            size: 17,
+                            color: primaryFg,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '录错题',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: .w600,
+                              color: primaryFg,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-            Divider(
-              height: 1,
-              color: colorScheme.outlineVariant.withValues(alpha: 0.75),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -616,17 +652,18 @@ class _StudyHubPageState extends State<StudyHubPage> {
 
   Widget _buildEmptyStudio(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
+    final isDark = Theme.brightnessOf(context) == .dark;
     return Center(
       child: SingleChildScrollView(
-        padding: const .all(24),
+        padding: const .all(32),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: const BoxConstraints(maxWidth: 620),
           child: Container(
-            padding: const .all(28),
+            padding: const .all(32),
             decoration: BoxDecoration(
               color: colorScheme.surface,
-              borderRadius: const .all(.circular(20)),
-              border: Border.all(color: colorScheme.outlineVariant),
+              borderRadius: const .all(.circular(kSaberCardRadius)),
+              boxShadow: isDark ? null : kSaberSoftShadow,
             ),
             child: Column(
               mainAxisSize: .min,
@@ -635,19 +672,19 @@ class _StudyHubPageState extends State<StudyHubPage> {
                 Row(
                   children: [
                     Container(
-                      width: 44,
-                      height: 44,
+                      width: 48,
+                      height: 48,
                       decoration: BoxDecoration(
                         color: colorScheme.primaryContainer,
-                        borderRadius: const .all(.circular(13)),
+                        borderRadius: const .all(.circular(kSaberCardRadius)),
                       ),
                       child: Icon(
                         Icons.auto_stories_outlined,
                         color: colorScheme.primary,
-                        size: 22,
+                        size: 24,
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: .start,
@@ -656,15 +693,16 @@ class _StudyHubPageState extends State<StudyHubPage> {
                             '开始整理你的错题本',
                             style: TextStyle(
                               fontSize: 18,
-                              fontWeight: .w700,
+                              fontWeight: .w600,
                               color: colorScheme.onSurface,
                             ),
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           Text(
                             '刷题时在编辑页右上角点 ✨ 即可原地框选入库，完全支持离线二刷与导卷。',
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
+                              height: 1.55,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -673,21 +711,21 @@ class _StudyHubPageState extends State<StudyHubPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 24),
                 _EmptyActionTile(
                   icon: Icons.note_add_outlined,
                   title: '从已有笔记摘录',
-                  subtitle: '选择任意讲义或练习卷的指定页面进行框选归档',
+                  subtitle: '选择任意讲义或练习卷，支持单页框选或多页勾选归档',
                   onTap: () => _handleAddAction(.fromNote),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _EmptyActionTile(
                   icon: Icons.add_photo_alternate_outlined,
                   title: '拍照 / 相册录错题',
                   subtitle: '直接导入纸质试卷或截图（支持一次多选）',
                   onTap: () => _handleAddAction(.fromImage),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _EmptyActionTile(
                   icon: Icons.date_range_outlined,
                   title: '按日期范围批量整理',

@@ -1,6 +1,5 @@
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/components/theming/adaptive_alert_dialog.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/student_trash.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -19,7 +18,7 @@ class DeleteNoteButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      padding: EdgeInsets.zero,
+      padding: .zero,
       tooltip: t.home.deleteNote,
       onPressed: () async {
         await showDialog(
@@ -50,40 +49,99 @@ class _DeleteNoteDialogState extends State<_DeleteNoteDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AdaptiveAlertDialog(
-      title: widget.filesToDelete.length < 5
-          ? Text(
-              t.home.deleteNoteDialog.deleteName(
-                f: widget.filesToDelete.join(', '),
-              ),
-            )
-          : Text(
-              t.home.deleteNoteDialog.deleteNotes(
-                n: widget.filesToDelete.length,
-              ),
-            ),
-      content: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .start,
+    final colorScheme = ColorScheme.of(context);
+    final count = widget.filesToDelete.length;
+    final titleText = count < 5
+        ? t.home.deleteNoteDialog.deleteName(f: widget.filesToDelete.join('、'))
+        : t.home.deleteNoteDialog.deleteNotes(n: count);
+
+    return AlertDialog(
+      titlePadding: const .fromLTRB(24, 24, 24, 8),
+      contentPadding: const .fromLTRB(24, 8, 24, 16),
+      actionsPadding: const .fromLTRB(24, 0, 24, 20),
+      title: Row(
         children: [
-          const Text('默认移入回收站，可在「浏览 → 回收站」随时恢复。'),
-          const SizedBox(height: 8),
-          CheckboxListTile.adaptive(
-            contentPadding: .zero,
-            value: permanentDelete,
-            onChanged: (value) => setState(() => permanentDelete = value ?? false),
-            controlAffinity: .leading,
-            title: const Text('彻底永久删除（不进回收站）'),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: permanentDelete
+                  ? colorScheme.errorContainer
+                  : colorScheme.surfaceContainerHigh,
+              borderRadius: const .all(.circular(kSaberCardRadius)),
+            ),
+            child: Icon(
+              permanentDelete
+                  ? Icons.delete_forever_outlined
+                  : Icons.delete_outline,
+              size: 20,
+              color: permanentDelete
+                  ? colorScheme.error
+                  : colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              titleText,
+              maxLines: 2,
+              overflow: .ellipsis,
+              style: const TextStyle(fontSize: 16, fontWeight: .w600),
+            ),
           ),
         ],
       ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
+          children: [
+            Text(
+              permanentDelete
+                  ? '永久删除后无法恢复，请确认不再需要这些笔记。'
+                  : '默认移入本地回收站，随时可在「浏览 → 回收站」一键还原。',
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.6,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Material(
+              color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.65),
+              borderRadius: const .all(.circular(kSaberCardRadius)),
+              clipBehavior: .antiAlias,
+              child: CheckboxListTile.adaptive(
+                dense: true,
+                contentPadding: const .symmetric(horizontal: 12, vertical: 2),
+                value: permanentDelete,
+                onChanged: (value) =>
+                    setState(() => permanentDelete = value ?? false),
+                controlAffinity: .leading,
+                title: const Text(
+                  '彻底永久删除（不进回收站）',
+                  style: TextStyle(fontSize: 13.5, fontWeight: .w500),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
       actions: [
-        CupertinoDialogAction(
+        TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t.common.cancel),
         ),
-        CupertinoDialogAction(
-          isDestructiveAction: true,
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: permanentDelete
+                ? colorScheme.error
+                : colorScheme.onSurface,
+            foregroundColor: permanentDelete
+                ? colorScheme.onError
+                : colorScheme.surface,
+          ),
           onPressed: () async {
             if (permanentDelete) {
               await Future.wait([

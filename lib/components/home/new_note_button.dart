@@ -3,8 +3,9 @@ import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:saber/components/navbar/bottom_navbar.dart';
 import 'package:saber/components/theming/saber_theme.dart';
+import 'package:saber/components/theming/tactile_press.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_batch_import.dart';
@@ -138,37 +139,51 @@ class _NewNoteButtonState extends State<NewNoteButton> {
 
   @override
   Widget build(BuildContext context) {
-    const materialBorderRadius = BorderRadius.all(.circular(16));
+    const materialBorderRadius = BorderRadius.all(.circular(kSaberCardRadius));
     return SpeedDial(
-      spacing: 3,
+      spacing: 4,
       mini: true,
       openCloseDial: isDialOpen,
       childPadding: const .all(5),
-      spaceBetweenChildren: 4,
+      spaceBetweenChildren: 6,
       switchLabelPosition: Directionality.of(context) == .rtl,
       shape: widget.cupertino
           ? const CircleBorder()
           : const RoundedRectangleBorder(borderRadius: materialBorderRadius),
       dialRoot: (context, open, toggleChildren) {
-        final platform = Theme.of(context).platform;
-        return GlassyContainer(
-          height: 56,
-          borderRadius: platform.isCupertino ? null : materialBorderRadius,
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: IconButton(
-              onPressed: toggleChildren,
-              tooltip: t.home.tooltips.newNote,
-              visualDensity: VisualDensity.compact,
-              style: IconButton.styleFrom(
-                padding: .zero,
-                shape: platform.isCupertino
-                    ? const CircleBorder()
-                    : const RoundedRectangleBorder(
-                        borderRadius: materialBorderRadius,
-                      ),
+        final theme = Theme.of(context);
+        final isDark = theme.brightness == .dark;
+        final platform = theme.platform;
+        final bg = isDark ? theme.colorScheme.primary : SaberTheme.lightInk;
+        final fg = isDark ? theme.colorScheme.onPrimary : SaberTheme.lightSurface;
+        final radius = platform.isCupertino
+            ? const BorderRadius.all(.circular(28))
+            : materialBorderRadius;
+        return TactilePress(
+          child: Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: radius,
+              boxShadow: isDark ? null : kSaberFloatingShadow,
+            ),
+            child: Material(
+              type: .transparency,
+              child: InkWell(
+                onTap: toggleChildren,
+                borderRadius: radius,
+                child: Tooltip(
+                  message: t.home.tooltips.newNote,
+                  child: Center(
+                    child: Icon(
+                      open.value ? Icons.close_rounded : Icons.add_rounded,
+                      size: 22,
+                      color: fg,
+                    ),
+                  ),
+                ),
               ),
-              icon: const Center(child: Icon(Icons.add)),
             ),
           ),
         );

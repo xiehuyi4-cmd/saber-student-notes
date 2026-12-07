@@ -15,6 +15,8 @@ import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/components/home/welcome.dart';
 import 'package:saber/components/theming/saber_theme.dart';
+import 'package:saber/components/theming/tactile_press.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -144,7 +146,9 @@ class _RecentPageState extends State<RecentPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    final platform = Theme.of(context).platform;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == .dark;
+    final platform = theme.platform;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 640;
     final contentWidth = screenWidth >= 600 ? screenWidth - 80 : screenWidth;
@@ -173,57 +177,57 @@ class _RecentPageState extends State<RecentPage> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            toolbarHeight: 64,
+            toolbarHeight: 72,
             pinned: true,
             floating: false,
             scrolledUnderElevation: 0,
-            backgroundColor: colorScheme.surface,
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(
-                height: 1,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.75),
-              ),
-            ),
-            titleSpacing: 20,
+            backgroundColor: theme.scaffoldBackgroundColor,
+            titleSpacing: 24,
             title: Row(
               children: [
                 Text(
                   t.home.titles.home,
                   style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: .w700,
-                    letterSpacing: -0.3,
+                    fontSize: 24,
+                    fontWeight: .w600,
+                    letterSpacing: -0.4,
                     color: colorScheme.onSurface,
                   ),
                 ),
                 if (visibleFiles.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Container(
-                    padding: const .symmetric(horizontal: 8, vertical: 2),
+                    padding: const .symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHigh,
-                      borderRadius: const .all(.circular(10)),
+                      borderRadius: const .all(.circular(kSaberCardRadius)),
                     ),
                     child: Text(
-                      '${visibleFiles.length}',
+                      '${visibleFiles.length} 份',
                       style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: .w600,
+                        fontSize: 12,
+                        fontWeight: .w500,
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
                 ],
                 if (isWide) ...[
-                  const SizedBox(width: 20),
+                  const SizedBox(width: 24),
                   Expanded(
                     child: Align(
                       alignment: .centerLeft,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 400),
-                        child: SizedBox(
+                        constraints: const BoxConstraints(maxWidth: 380),
+                        child: Container(
                           height: 40,
+                          decoration: BoxDecoration(
+                            color: colorScheme.surface,
+                            borderRadius: const .all(
+                              .circular(kSaberCardRadius),
+                            ),
+                            boxShadow: isDark ? null : kSaberSoftShadow,
+                          ),
                           child: TextField(
                             controller: searchController,
                             onTap: () {
@@ -237,48 +241,46 @@ class _RecentPageState extends State<RecentPage> {
                               }
                               setState(() {});
                             },
-                            style: const TextStyle(fontSize: 13.5),
+                            style: const TextStyle(fontSize: 14),
                             decoration: InputDecoration(
                               isDense: true,
                               contentPadding: const .symmetric(
-                                horizontal: 14,
+                                horizontal: 16,
                                 vertical: 10,
                               ),
                               prefixIcon: Icon(
-                                Icons.search,
+                                Icons.search_outlined,
                                 size: 18,
                                 color: colorScheme.onSurfaceVariant,
                               ),
-                              hintText: '全库搜索笔记或文件夹…',
+                              hintText: '搜索笔记或文件夹…',
                               hintStyle: TextStyle(
-                                fontSize: 13.5,
-                                color: colorScheme.onSurfaceVariant,
+                                fontSize: 14,
+                                color: colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.75,
+                                ),
                               ),
-                              border: const OutlineInputBorder(
-                                borderRadius: .all(.circular(20)),
-                                borderSide: .none,
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: const .all(.circular(20)),
+                              border: .none,
+                              enabledBorder: .none,
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: const .all(
+                                  .circular(kSaberCardRadius),
+                                ),
                                 borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant.withValues(
+                                  color: colorScheme.primary.withValues(
                                     alpha: 0.7,
                                   ),
+                                  width: 1.25,
                                 ),
                               ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: const .all(.circular(20)),
-                                borderSide: BorderSide(
-                                  color: colorScheme.primary,
-                                  width: 1.4,
-                                ),
-                              ),
-                              filled: true,
-                              fillColor: colorScheme.surfaceContainerLow,
+                              filled: false,
                               suffixIcon: searchController.text.isEmpty
                                   ? null
                                   : IconButton(
-                                      icon: const Icon(Icons.clear, size: 16),
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                      ),
                                       onPressed: () =>
                                           setState(searchController.clear),
                                     ),
@@ -295,7 +297,9 @@ class _RecentPageState extends State<RecentPage> {
               if (!isWide)
                 IconButton(
                   tooltip: searching ? '关闭搜索' : '全库搜索笔记',
-                  icon: Icon(searching ? Icons.search_off : Icons.search),
+                  icon: Icon(
+                    searching ? Icons.search_off_outlined : Icons.search_outlined,
+                  ),
                   onPressed: () {
                     final next = !searching;
                     setState(() {
@@ -307,7 +311,7 @@ class _RecentPageState extends State<RecentPage> {
                 ),
               const HomeLayoutButton(),
               const SyncingButton(),
-              const SizedBox(width: 8),
+              const SizedBox(width: 16),
             ],
           ),
           if (!isWide && searching)
@@ -338,49 +342,27 @@ class _RecentPageState extends State<RecentPage> {
           if (query.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const .fromLTRB(24, 18, 24, 4),
-                child: Column(
-                  crossAxisAlignment: .start,
-                  children: [
-                    _QuickWorkspaceStrip(
-                      isWide: screenWidth >= 780,
-                      onNewNote: () => context.push(RoutePaths.edit),
-                      onImport: () => NewNoteButton.importNotes(context),
-                      onOpenStudyHub: () => context.go(HomeRoutes.studyPath()),
-                    ),
-                    if (!failed) ...[
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Text(
-                            '最近打开',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: .w600,
-                              color: colorScheme.onSurfaceVariant,
-                              letterSpacing: 0.2,
-                            ),
+                padding: const .fromLTRB(24, 8, 24, 8),
+                child: _QuickWorkspaceStrip(
+                  onNewNote: () => context.push(RoutePaths.edit),
+                  onImport: () => NewNoteButton.importNotes(context),
+                  onOpenStudyHub: () => context.go(HomeRoutes.studyPath()),
+                  trailing: !failed && hasAnyPinned
+                      ? SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          style: const ButtonStyle(
+                            visualDensity: .compact,
+                            tapTargetSize: .shrinkWrap,
                           ),
-                          const Spacer(),
-                          if (hasAnyPinned)
-                            SegmentedButton<bool>(
-                              showSelectedIcon: false,
-                              style: const ButtonStyle(
-                                visualDensity: .compact,
-                                tapTargetSize: .shrinkWrap,
-                              ),
-                              segments: const [
-                                ButtonSegment(value: false, label: Text('全部')),
-                                ButtonSegment(value: true, label: Text('已置顶')),
-                              ],
-                              selected: {pinnedOnly},
-                              onSelectionChanged: (s) =>
-                                  setState(() => pinnedOnly = s.first),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
+                          segments: const [
+                            ButtonSegment(value: false, label: Text('全部')),
+                            ButtonSegment(value: true, label: Text('已置顶')),
+                          ],
+                          selected: {pinnedOnly},
+                          onSelectionChanged: (s) =>
+                              setState(() => pinnedOnly = s.first),
+                        )
+                      : null,
                 ),
               ),
             )
@@ -454,168 +436,154 @@ class _RecentPageState extends State<RecentPage> {
 
 class _QuickWorkspaceStrip extends StatelessWidget {
   const new({
-    required this.isWide,
     required this.onNewNote,
     required this.onImport,
     required this.onOpenStudyHub,
+    this.trailing,
   });
 
-  final bool isWide;
   final VoidCallback onNewNote;
   final VoidCallback onImport;
   final VoidCallback onOpenStudyHub;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    final cards = <Widget>[
-      _WorkspaceActionCard(
-        icon: Icons.edit_note_rounded,
-        iconBg: colorScheme.primaryContainer,
-        iconColor: colorScheme.onPrimaryContainer,
-        title: '新建笔记',
-        subtitle: '空白页或宽行距演算纸',
-        onTap: onNewNote,
-      ),
-      _WorkspaceActionCard(
-        icon: Icons.file_upload_outlined,
-        iconBg: const Color(0xFF0F766E).withValues(alpha: 0.11),
-        iconColor: Theme.brightnessOf(context) == .dark
-            ? const Color(0xFF5EEAD4)
-            : const Color(0xFF0F766E),
-        title: '批量导入资料',
-        subtitle: '一次多选 PDF 或笔记文件',
-        onTap: onImport,
-      ),
-      ValueListenableBuilder<int>(
-        valueListenable: StudyReviewStore.pendingCount,
-        builder: (context, pending, _) => _WorkspaceActionCard(
-          icon: Icons.auto_stories_outlined,
-          iconBg: const Color(0xFFD97706).withValues(alpha: 0.11),
-          iconColor: Theme.brightnessOf(context) == .dark
-              ? const Color(0xFFFBBF24)
-              : const Color(0xFFB45309),
-          title: '错题本二刷',
-          subtitle: pending > 0 ? '$pending 道错题待复习 · 点击进入' : '查看错题集与试卷导出',
-          onTap: onOpenStudyHub,
-        ),
-      ),
-    ];
+    final isDark = Theme.brightnessOf(context) == .dark;
+    final obsidianBg = isDark ? SaberTheme.darkInk : SaberTheme.lightInk;
+    final obsidianFg = isDark ? SaberTheme.darkCanvas : SaberTheme.lightSurface;
 
-    if (isWide) {
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 960),
-        child: Row(
-          children: [
-            for (var i = 0; i < cards.length; i++) ...[
-              if (i > 0) const SizedBox(width: 12),
-              Expanded(child: cards[i]),
+    return Row(
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: .center,
+            children: [
+              _ActionPillButton(
+                icon: Icons.add_rounded,
+                label: '新建笔记',
+                backgroundColor: obsidianBg,
+                foregroundColor: obsidianFg,
+                iconColor: obsidianFg,
+                isPrimary: true,
+                onTap: onNewNote,
+              ),
+              _ActionPillButton(
+                icon: Icons.file_upload_outlined,
+                label: '导入 PDF / 笔记',
+                backgroundColor: colorScheme.surface,
+                foregroundColor: colorScheme.onSurface,
+                iconColor: colorScheme.primary,
+                onTap: onImport,
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: StudyReviewStore.pendingCount,
+                builder: (context, pending, _) => _ActionPillButton(
+                  icon: Icons.auto_stories_outlined,
+                  label: '错题本',
+                  badgeText: pending > 0 ? '$pending 待复盘' : null,
+                  backgroundColor: colorScheme.surface,
+                  foregroundColor: colorScheme.onSurface,
+                  iconColor: colorScheme.primary,
+                  onTap: onOpenStudyHub,
+                ),
+              ),
             ],
-          ],
+          ),
         ),
-      );
-    }
-
-    return SizedBox(
-      height: 68,
-      child: ListView.separated(
-        scrollDirection: .horizontal,
-        itemCount: cards.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (_, i) => SizedBox(width: 224, child: cards[i]),
-      ),
+        if (trailing != null) ...[
+          const SizedBox(width: 16),
+          trailing!,
+        ],
+      ],
     );
   }
 }
 
-class _WorkspaceActionCard extends StatelessWidget {
+class _ActionPillButton extends StatelessWidget {
   const new({
     required this.icon,
-    required this.iconBg,
+    required this.label,
+    required this.backgroundColor,
+    required this.foregroundColor,
     required this.iconColor,
-    required this.title,
-    required this.subtitle,
     required this.onTap,
+    this.badgeText,
+    this.isPrimary = false,
   });
 
   final IconData icon;
-  final Color iconBg;
+  final String label;
+  final String? badgeText;
+  final Color backgroundColor;
+  final Color foregroundColor;
   final Color iconColor;
-  final String title;
-  final String subtitle;
+  final bool isPrimary;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     final isDark = Theme.brightnessOf(context) == .dark;
-    return Material(
-      color: colorScheme.surface,
-      borderRadius: const .all(.circular(14)),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: const .all(.circular(14)),
-        child: Container(
-          padding: const .symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: const .all(.circular(14)),
-            border: Border.all(color: colorScheme.outlineVariant),
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
+
+    return TactilePress(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: const .all(.circular(kSaberCardRadius)),
+          border: isDark && !isPrimary
+              ? Border.all(
+                  color: colorScheme.onSurface.withValues(alpha: 0.08),
+                  width: 0.75,
+                )
+              : null,
+          boxShadow: isDark ? null : kSaberSoftShadow,
+        ),
+        child: Material(
+          type: .transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: const .all(.circular(kSaberCardRadius)),
+            child: Padding(
+              padding: const .symmetric(horizontal: 16, vertical: 11),
+              child: Row(
+                mainAxisSize: .min,
+                children: [
+                  Icon(icon, size: 18, color: iconColor),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: isPrimary ? .w600 : .w500,
+                      letterSpacing: -0.1,
+                      color: foregroundColor,
                     ),
-                  ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  borderRadius: const .all(.circular(11)),
-                ),
-                child: Icon(icon, size: 20, color: iconColor),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisSize: .min,
-                  crossAxisAlignment: .start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: .w600,
-                        color: colorScheme.onSurface,
+                  ),
+                  if (badgeText != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const .symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer,
+                        borderRadius: const .all(.circular(kSaberCardRadius)),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: colorScheme.onSurfaceVariant,
+                      child: Text(
+                        badgeText!,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: .w500,
+                          color: colorScheme.primary,
+                        ),
                       ),
                     ),
                   ],
-                ),
+                ],
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -1,5 +1,6 @@
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/student_ai/study_latex.dart';
 
 /// Rich zero-dependency Markdown + LaTeX renderer tailored for AI mistake
@@ -74,12 +75,14 @@ class StudyResultView extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final baseStyle =
         theme.textTheme.bodyMedium?.copyWith(
-          height: 1.55,
+          height: 1.65,
+          letterSpacing: 0.15,
           color: colorScheme.onSurface,
         ) ??
         TextStyle(
           fontSize: 14.5,
-          height: 1.55,
+          height: 1.65,
+          letterSpacing: 0.15,
           color: colorScheme.onSurface,
         );
 
@@ -220,13 +223,10 @@ class StudyResultView extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const .symmetric(horizontal: 12, vertical: 10),
+      padding: const .symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: const .all(.circular(10)),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.65),
-        ),
+        color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.6),
+        borderRadius: const .all(.circular(kSaberCardRadius)),
       ),
       child: SingleChildScrollView(
         scrollDirection: .horizontal,
@@ -300,12 +300,14 @@ class StudyResultView extends StatelessWidget {
     final effectiveStyle =
         style ??
         theme.textTheme.bodyMedium?.copyWith(
-          height: 1.55,
+          height: 1.65,
+          letterSpacing: 0.15,
           color: colorScheme.onSurface,
         ) ??
         TextStyle(
           fontSize: 14.5,
-          height: 1.55,
+          height: 1.65,
+          letterSpacing: 0.15,
           color: colorScheme.onSurface,
         );
 

@@ -17,6 +17,7 @@ import 'package:saber/components/toolbar/pen_modal.dart';
 import 'package:saber/components/toolbar/selection_bar.dart';
 import 'package:saber/components/toolbar/size_picker.dart';
 import 'package:saber/components/toolbar/toolbar_button.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/prefs.dart';
@@ -318,23 +319,18 @@ class _ToolbarState extends State<Toolbar> {
       ),
       Center(
         child: Container(
-          margin: const .symmetric(horizontal: 10, vertical: 6),
-          padding: const .symmetric(horizontal: 8, vertical: 5),
+          margin: const .symmetric(horizontal: 12, vertical: 8),
+          padding: const .symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
             color: colorScheme.surface,
-            borderRadius: const .all(.circular(20)),
-            border: Border.all(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.85),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: brightness == .dark ? 0.22 : 0.05,
-                ),
-                blurRadius: 12,
-                offset: const Offset(0, 3),
-              ),
-            ],
+            borderRadius: const .all(.circular(kSaberCardRadius)),
+            border: brightness == .dark
+                ? Border.all(
+                    color: colorScheme.onSurface.withValues(alpha: 0.08),
+                    width: 0.75,
+                  )
+                : null,
+            boxShadow: brightness == .dark ? null : kSaberFloatingShadow,
           ),
           child: SingleChildScrollView(
             key: const ValueKey('toolbar-main-scroll'),

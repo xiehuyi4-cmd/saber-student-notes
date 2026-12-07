@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/navbar/left_navbar.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/routes.dart';
@@ -200,7 +201,7 @@ class _ToolbarButton extends StatelessWidget {
               Flexible(
                 flex: 3,
                 child: Text(
-                  destination.label,
+                  LeftNavbar.compactLabelFor(destination.label),
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: .w500,

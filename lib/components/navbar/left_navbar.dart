@@ -3,6 +3,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/files/file_tree.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
+import 'package:saber/components/theming/tactile_press.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
 
@@ -11,11 +13,13 @@ class const LeftNavbar({
   final int selectedIndex = 0,
   final ValueChanged<int>? onDestinationSelected,
 }) extends HookWidget {
-  /// Returns a crisp compact label for the collapsed 58px navigation rail so
-  /// 4-character labels like "全部文件" never truncate to "全部…".
+  /// Returns a crisp compact label for the collapsed navigation rail so
+  /// 4-character labels like "全部笔记" / "全部文件" never truncate with "…".
   static String compactLabelFor(String label) => switch (label) {
+    '全部笔记' || '全部筆記' => '笔记',
     '全部文件' => '文件',
     'All files' => 'Files',
+    'All notes' => 'Notes',
     'Recent notes' => 'Recent',
     _ => label,
   };
@@ -26,12 +30,12 @@ class const LeftNavbar({
       duration: const Duration(milliseconds: 220),
     );
     final expandAnimation = expandAnimationController.drive(
-      CurveTween(curve: Curves.easeInOut),
+      CurveTween(curve: Curves.easeInOutCubic),
     );
 
     final isFullyCollapsed = useListenableSelector(
       expandAnimation,
-      () => expandAnimation.value <= 0,
+      () => expandAnimation.value <= 0.05,
     );
     final hasBeenExpanded = useRef(false);
     hasBeenExpanded.value |= !isFullyCollapsed;
@@ -40,7 +44,7 @@ class const LeftNavbar({
     final colorScheme = theme.colorScheme;
     final backgroundColor = switch (theme.platform) {
       .linux => Colors.transparent,
-      _ => colorScheme.surfaceContainer,
+      _ => colorScheme.surface,
     };
 
     const minExpandedWidth = 264.0;
@@ -49,22 +53,15 @@ class const LeftNavbar({
 
     return Semantics(
       container: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          border: BoxBorder.fromSTEB(
-            end: BorderSide(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.85),
-            ),
-          ),
-        ),
+      child: ColoredBox(
+        color: backgroundColor,
         child: SafeArea(
           right: false,
           child: Padding(
-            padding: const .symmetric(horizontal: 9, vertical: 8),
+            padding: const .symmetric(horizontal: 8, vertical: 16),
             child: Column(
               crossAxisAlignment: .start,
-              spacing: 6,
+              spacing: 8,
               children: [
                 SizedBox(
                   height: 48,
@@ -72,7 +69,7 @@ class const LeftNavbar({
                     mainAxisSize: .min,
                     children: [
                       SizedBox(
-                        width: 58,
+                        width: 60,
                         child: Center(
                           child: Tooltip(
                             message: isFullyCollapsed ? '展开侧栏与目录' : '收起侧栏',
@@ -86,10 +83,14 @@ class const LeftNavbar({
                                 }
                               },
                               style: IconButton.styleFrom(
-                                backgroundColor:
-                                    colorScheme.surfaceContainerLow,
+                                fixedSize: const Size(38, 38),
+                                minimumSize: const Size(38, 38),
+                                padding: .zero,
+                                backgroundColor: colorScheme
+                                    .surfaceContainerHigh
+                                    .withValues(alpha: 0.65),
                                 shape: const RoundedRectangleBorder(
-                                  borderRadius: .all(.circular(12)),
+                                  borderRadius: .all(.circular(11)),
                                 ),
                               ),
                               icon: RotationTransition(
@@ -99,7 +100,7 @@ class const LeftNavbar({
                                 child: AdaptiveIcon(
                                   icon: Icons.chevron_right_rounded,
                                   cupertinoIcon: CupertinoIcons.chevron_right,
-                                  size: 20,
+                                  size: 19,
                                   color: colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -119,17 +120,17 @@ class const LeftNavbar({
                               Text(
                                 'Saber',
                                 style: TextStyle(
-                                  fontSize: 17,
+                                  fontSize: 17.5,
                                   fontWeight: .w700,
-                                  letterSpacing: -0.3,
+                                  letterSpacing: -0.4,
                                   color: colorScheme.onSurface,
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 7),
                               Container(
                                 padding: const .symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
+                                  horizontal: 7,
+                                  vertical: 2.5,
                                 ),
                                 decoration: BoxDecoration(
                                   color: colorScheme.primaryContainer,
@@ -151,11 +152,12 @@ class const LeftNavbar({
                     ],
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 6),
                 for (int i = 0; i < routes.length; ++i)
                   _RouteTile(
                     route: routes[i],
                     selected: i == selectedIndex,
+                    isCollapsed: isFullyCollapsed,
                     showPendingBadge: routes[i].path == studyPath,
                     onTap: () => onDestinationSelected?.call(i),
                     expandAnimation: expandAnimation,
@@ -176,7 +178,7 @@ class const LeftNavbar({
                                 crossAxisAlignment: .start,
                                 children: [
                                   Padding(
-                                    padding: const .symmetric(vertical: 8),
+                                    padding: const .symmetric(vertical: 10),
                                     child: Divider(
                                       height: 1,
                                       color: colorScheme.outlineVariant,
@@ -202,6 +204,7 @@ class const LeftNavbar({
 class const _RouteTile({
   required final HomeRoute route,
   required final bool selected,
+  required final bool isCollapsed,
   required final bool showPendingBadge,
   required final VoidCallback onTap,
   required final Animation<double> expandAnimation,
@@ -212,14 +215,15 @@ class const _RouteTile({
     final iconWidget =
         (selected ? route.destination.selectedIcon : null) ??
         route.destination.icon;
+    final compactLabel = LeftNavbar.compactLabelFor(route.destination.label);
 
     Widget buildIconWithOptionalBadge() {
       final styledIcon = IconTheme.merge(
         data: IconThemeData(
           color: selected
-              ? colorScheme.onPrimaryContainer
+              ? colorScheme.primary
               : colorScheme.onSurfaceVariant,
-          size: 21,
+          size: 20,
         ),
         child: iconWidget,
       );
@@ -233,8 +237,8 @@ class const _RouteTile({
             children: [
               child!,
               Positioned(
-                top: -5,
-                right: -9,
+                top: -6,
+                right: -10,
                 child: Container(
                   constraints: const BoxConstraints(
                     minWidth: 16,
@@ -245,11 +249,12 @@ class const _RouteTile({
                   decoration: BoxDecoration(
                     color: colorScheme.primary,
                     borderRadius: const .all(.circular(9)),
+                    border: Border.all(color: colorScheme.surface, width: 1.5),
                   ),
                   child: Text(
                     count > 99 ? '99+' : '$count',
                     style: TextStyle(
-                      fontSize: 9.5,
+                      fontSize: 9,
                       fontWeight: .w700,
                       color: colorScheme.onPrimary,
                       height: 1,
@@ -264,75 +269,105 @@ class const _RouteTile({
       );
     }
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: selected ? colorScheme.primaryContainer : Colors.transparent,
-        borderRadius: const .all(.circular(14)),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: const .all(.circular(14)),
-        child: Row(
-          mainAxisSize: .min,
-          children: [
-            SizedBox(
-              width: 58,
-              child: Padding(
-                padding: const .symmetric(vertical: 9, horizontal: 4),
-                child: Semantics(
-                  label: route.destination.label,
-                  selected: selected,
-                  child: Column(
-                    mainAxisSize: .min,
-                    children: [
-                      buildIconWithOptionalBadge(),
-                      SizeTransition(
-                        sizeFactor: ReverseAnimation(expandAnimation),
-                        axis: .vertical,
-                        child: Padding(
-                          padding: const .only(top: 4),
-                          child: Text(
-                            LeftNavbar.compactLabelFor(route.destination.label),
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            textAlign: .center,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              height: 1.1,
-                              fontWeight: selected ? .w600 : .w500,
-                              color: selected
-                                  ? colorScheme.onPrimaryContainer
-                                  : colorScheme.onSurfaceVariant,
+    return TactilePress(
+      child: AnimatedContainer(
+        duration: kSaberAnimDuration,
+        curve: kSaberAnimCurve,
+        decoration: BoxDecoration(
+          color: !isCollapsed && selected
+              ? colorScheme.primaryContainer
+              : Colors.transparent,
+          borderRadius: const .all(.circular(kSaberCardRadius)),
+        ),
+        child: Material(
+          type: .transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: const .all(.circular(kSaberCardRadius)),
+            child: Row(
+              mainAxisSize: .min,
+              children: [
+                SizedBox(
+                  width: 60,
+                  child: Padding(
+                    padding: const .symmetric(vertical: 8),
+                    child: Semantics(
+                      label: route.destination.label,
+                      selected: selected,
+                      child: Column(
+                        mainAxisSize: .min,
+                        crossAxisAlignment: .center,
+                        children: [
+                          AnimatedContainer(
+                            duration: kSaberAnimDuration,
+                            curve: kSaberAnimCurve,
+                            width: 48,
+                            height: 32,
+                            alignment: .center,
+                            decoration: BoxDecoration(
+                              color: isCollapsed && selected
+                                  ? colorScheme.primaryContainer
+                                  : Colors.transparent,
+                              borderRadius: const .all(
+                                .circular(kSaberCardRadius),
+                              ),
+                            ),
+                            child: buildIconWithOptionalBadge(),
+                          ),
+                          SizeTransition(
+                            sizeFactor: ReverseAnimation(expandAnimation),
+                            axis: .vertical,
+                            axisAlignment: -1.0,
+                            child: SizedBox(
+                              width: 60,
+                              child: Padding(
+                                padding: const .only(top: 6),
+                                child: Text(
+                                  compactLabel,
+                                  maxLines: 1,
+                                  overflow: .ellipsis,
+                                  textAlign: .center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    height: 1.15,
+                                    letterSpacing: 0.1,
+                                    fontWeight: selected ? .w600 : .w400,
+                                    color: selected
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            ExcludeSemantics(
-              child: SizeTransition(
-                sizeFactor: expandAnimation,
-                axis: .horizontal,
-                alignment: .centerStart,
-                child: Padding(
-                  padding: const .only(right: 16),
-                  child: Text(
-                    route.destination.label,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: selected ? .w600 : .w500,
-                      color: selected
-                          ? colorScheme.onPrimaryContainer
-                          : colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
-              ),
+                ExcludeSemantics(
+                  child: SizeTransition(
+                    sizeFactor: expandAnimation,
+                    axis: .horizontal,
+                    alignment: .centerStart,
+                    child: Padding(
+                      padding: const .only(left: 4, right: 16),
+                      child: Text(
+                        route.destination.label,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: selected ? .w600 : .w400,
+                          color: selected
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -65,10 +65,10 @@ void main() {
       );
       final primaryHue = HSVColor.fromColor(app.theme.colorScheme.primary).hue;
       expect(primaryHue, inInclusiveRange(190, 240));
-      expect(app.theme.scaffoldBackgroundColor, const Color(0xFFF6F7F9));
-      expect(app.theme.colorScheme.surface, Colors.white);
-      expect(app.darkTheme!.scaffoldBackgroundColor, const Color(0xFF13161B));
-      expect(app.darkTheme!.colorScheme.surface, const Color(0xFF1B1F26));
+      expect(app.theme.scaffoldBackgroundColor, const Color(0xFFF3F4F6));
+      expect(app.theme.colorScheme.surface, const Color(0xFFFAFAFA));
+      expect(app.darkTheme!.scaffoldBackgroundColor, const Color(0xFF141518));
+      expect(app.darkTheme!.colorScheme.surface, const Color(0xFF1C1E22));
     },
   );
 

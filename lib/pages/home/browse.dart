@@ -19,6 +19,7 @@ import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/components/home/trash_dialog.dart';
 import 'package:saber/components/theming/saber_theme.dart';
+import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -140,7 +141,9 @@ class _BrowsePageState extends State<BrowsePage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    final platform = Theme.of(context).platform;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == .dark;
+    final platform = theme.platform;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 640;
     final contentWidth = screenWidth >= 600 ? screenWidth - 80 : screenWidth;
@@ -173,83 +176,81 @@ class _BrowsePageState extends State<BrowsePage> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            toolbarHeight: 64,
+            toolbarHeight: 72,
             pinned: true,
             scrolledUnderElevation: 0,
-            backgroundColor: colorScheme.surface,
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(
-                height: 1,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.75),
-              ),
-            ),
-            titleSpacing: 20,
+            backgroundColor: theme.scaffoldBackgroundColor,
+            titleSpacing: 24,
             title: Row(
               children: [
                 Text(
                   t.home.titles.browse,
                   style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: .w700,
-                    letterSpacing: -0.3,
+                    fontSize: 24,
+                    fontWeight: .w600,
+                    letterSpacing: -0.4,
                     color: colorScheme.onSurface,
                   ),
                 ),
                 if (isWide) ...[
-                  const SizedBox(width: 20),
+                  const SizedBox(width: 24),
                   Expanded(
                     child: Align(
                       alignment: .centerLeft,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 380),
-                        child: SizedBox(
+                        child: Container(
                           height: 40,
+                          decoration: BoxDecoration(
+                            color: colorScheme.surface,
+                            borderRadius: const .all(
+                              .circular(kSaberCardRadius),
+                            ),
+                            boxShadow: isDark ? null : kSaberSoftShadow,
+                          ),
                           child: TextField(
                             controller: searchController,
                             onChanged: (_) => setState(() {}),
-                            style: const TextStyle(fontSize: 13.5),
+                            style: const TextStyle(fontSize: 14),
                             decoration: InputDecoration(
                               isDense: true,
                               contentPadding: const .symmetric(
-                                horizontal: 14,
+                                horizontal: 16,
                                 vertical: 10,
                               ),
                               prefixIcon: Icon(
-                                Icons.search,
+                                Icons.search_outlined,
                                 size: 18,
                                 color: colorScheme.onSurfaceVariant,
                               ),
                               hintText: '搜索当前文件夹中的笔记或子文件夹…',
                               hintStyle: TextStyle(
-                                fontSize: 13.5,
-                                color: colorScheme.onSurfaceVariant,
+                                fontSize: 14,
+                                color: colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.75,
+                                ),
                               ),
-                              border: const OutlineInputBorder(
-                                borderRadius: .all(.circular(20)),
-                                borderSide: .none,
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: const .all(.circular(20)),
+                              border: .none,
+                              enabledBorder: .none,
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: const .all(
+                                  .circular(kSaberCardRadius),
+                                ),
                                 borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant.withValues(
+                                  color: colorScheme.primary.withValues(
                                     alpha: 0.7,
                                   ),
+                                  width: 1.25,
                                 ),
                               ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: const .all(.circular(20)),
-                                borderSide: BorderSide(
-                                  color: colorScheme.primary,
-                                  width: 1.4,
-                                ),
-                              ),
-                              filled: true,
-                              fillColor: colorScheme.surfaceContainerLow,
+                              filled: false,
                               suffixIcon: searchController.text.isEmpty
                                   ? null
                                   : IconButton(
-                                      icon: const Icon(Icons.clear, size: 16),
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                      ),
                                       onPressed: () =>
                                           setState(searchController.clear),
                                     ),
