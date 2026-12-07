@@ -65,21 +65,8 @@ class _FileTreeState extends State<FileTree> {
   Future<void> _reload() async {
     final generation = ++_loadGeneration;
     try {
-      final roots = await _scanFolders('', 0);
-      final allFiles = await FileManager.getAllFiles();
       final counts = <String, int>{};
-      for (final rawPath in allFiles) {
-        if (Editor.isReservedPath(rawPath)) continue;
-        final norm = StudentFolderStyle.normalizeFolderPath(rawPath);
-        if (norm.isEmpty) continue;
-        var parent = StudentFolderStyle.parentFolderOf(norm);
-        while (parent.isNotEmpty) {
-          counts[parent] = (counts[parent] ?? 0) + 1;
-          final next = StudentFolderStyle.parentFolderOf(parent);
-          if (next == parent) break;
-          parent = next;
-        }
-      }
+      final roots = await _scanFolders('', 0, counts);
 
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
@@ -93,17 +80,35 @@ class _FileTreeState extends State<FileTree> {
     }
   }
 
-  Future<List<_FolderNode>> _scanFolders(String parentNorm, int depth) async {
+  Future<List<_FolderNode>> _scanFolders(
+    String parentNorm,
+    int depth,
+    Map<String, int> counts,
+  ) async {
     if (depth >= _maxScanDepth) return const [];
     final children = await FileManager.getChildrenOfDirectory(
       StudentFolderStyle.toDirectoryApiPath(parentNorm),
     );
-    if (children == null || children.directories.isEmpty) return const [];
+    if (children == null) return const [];
+
+    if (parentNorm.isNotEmpty) {
+      var directDocs = 0;
+      for (final file in children.files) {
+        if (!Editor.isReservedPath('$parentNorm/$file')) directDocs++;
+      }
+      counts[parentNorm] = (counts[parentNorm] ?? 0) + directDocs;
+    }
+
+    if (children.directories.isEmpty) return const [];
 
     final nodes = <_FolderNode>[];
     for (final name in children.directories) {
       final norm = StudentFolderStyle.normalizeFolderPath('$parentNorm/$name');
-      final subNodes = await _scanFolders(norm, depth + 1);
+      final subNodes = await _scanFolders(norm, depth + 1, counts);
+      final subTotal = counts[norm] ?? 0;
+      if (parentNorm.isNotEmpty) {
+        counts[parentNorm] = (counts[parentNorm] ?? 0) + subTotal;
+      }
       nodes.add(
         _FolderNode(name: name, normalizedPath: norm, children: subNodes),
       );

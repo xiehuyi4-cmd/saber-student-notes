@@ -74,12 +74,13 @@ Stroke _makeLineStroke() {
   return stroke;
 }
 
-Future<void> _flushRealIo(WidgetTester tester) async {
-  for (var i = 0; i < 4; i++) {
+Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 25; i++) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
     );
     await tester.pump();
+    if (finder.evaluate().isNotEmpty) return;
   }
 }
 
@@ -215,7 +216,7 @@ void main() {
 
         await tester.tap(find.text('打开移动'));
         await tester.pump();
-        await _flushRealIo(tester);
+        await _pumpUntilFound(tester, find.text('大学物理_164'));
         await tester.pumpAndSettle();
 
         // Must never reuse cramped GridFolders inside MoveNoteDialog.
@@ -239,7 +240,10 @@ void main() {
         // Single tap selects target folder without leaving root.
         await tester.tap(physicsText);
         await tester.pump();
-        await _flushRealIo(tester);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
         expect(
           tester.widget<FilledButton>(confirmBtnFinder).onPressed,
           isNotNull,
@@ -252,12 +256,12 @@ void main() {
         // Trailing chevron enters subfolder; root breadcrumb returns.
         await tester.tap(find.byKey(const ValueKey('move-enter-大学物理_164')));
         await tester.pump();
-        await _flushRealIo(tester);
+        await _pumpUntilFound(tester, find.text('静力学'));
         expect(find.text('静力学'), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('move-breadcrumb-root')));
         await tester.pump();
-        await _flushRealIo(tester);
+        await _pumpUntilFound(tester, find.text('理论力学_164'));
         expect(find.text('理论力学_164'), findsOneWidget);
 
         // Verify zero overflow on narrow 360x640 screen.
@@ -295,7 +299,10 @@ void main() {
             home: Scaffold(body: SizedBox(width: 260, child: FileTree())),
           ),
         );
-        await _flushRealIo(tester);
+        await _pumpUntilFound(
+          tester,
+          find.byKey(const ValueKey('sidebar-folder-/电工测试_164')),
+        );
         await tester.pumpAndSettle();
 
         expect(
@@ -483,6 +490,7 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: HandwritingRecognitionDialog(
+                key: const ValueKey('ocr-unconfigured'),
                 strokes: strokes,
                 configOverride: const StudyAiConfig(),
                 strokeRendererOverride: (_) async => _kTinyPng,
@@ -505,6 +513,7 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: HandwritingRecognitionDialog(
+                key: const ValueKey('ocr-configured'),
                 strokes: strokes,
                 clientOverride: fakeClient,
                 configOverride: const StudyAiConfig(
