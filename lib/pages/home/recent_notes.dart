@@ -259,7 +259,7 @@ class _RecentPageState extends State<RecentPage> {
           child: CustomScrollView(
         slivers: [
           SliverAppBar(
-            toolbarHeight: 76,
+            toolbarHeight: 72,
             pinned: true,
             floating: false,
             scrolledUnderElevation: 0,

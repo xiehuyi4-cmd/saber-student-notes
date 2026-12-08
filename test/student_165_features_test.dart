@@ -584,11 +584,14 @@ void main() {
 
         await tester.enterText(find.byType(TextField).at(0), 'ephemeral');
         await tester.enterText(find.byType(TextField).at(1), '短暂的；转瞬即逝的');
-        await tester.runAsync(() async {
-          await tester.tap(find.text('记入生词本（第 1 页）'));
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        });
-        await tester.pumpAndSettle();
+        await tester.tap(find.text('记入生词本（第 1 页）'));
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+          if (find.text('本文生词 (1)').evaluate().isNotEmpty) break;
+        }
 
         expect(find.text('ephemeral'), findsOneWidget);
         expect(find.text('本文生词 (1)'), findsOneWidget);
@@ -596,10 +599,13 @@ void main() {
         await tester.pumpWidget(
           const MaterialApp(home: Scaffold(body: VocabNotebookView())),
         );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await tester.pumpAndSettle();
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+          if (find.text('ephemeral').evaluate().isNotEmpty) break;
+        }
 
         expect(find.text('ephemeral'), findsOneWidget);
         expect(find.text('短暂的；转瞬即逝的'), findsOneWidget);

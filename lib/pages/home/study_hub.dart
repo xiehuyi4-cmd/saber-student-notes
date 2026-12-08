@@ -404,42 +404,51 @@ class _StudyHubPageState extends State<StudyHubPage> {
             padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14),
             child: Row(
               children: [
-                Text(
-                  _activeTab == .vocab ? '生词本' : '错题本',
-                  style: TextStyle(
-                    fontSize: isWide ? 24 : 19,
-                    fontWeight: .w600,
-                    letterSpacing: -0.4,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SegmentedButton<_StudyHubTab>(
-                  key: const ValueKey('study_hub_tab_switcher'),
-                  showSelectedIcon: false,
-                  style: SegmentedButton.styleFrom(
-                    visualDensity: .compact,
-                    tapTargetSize: .shrinkWrap,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isWide ? 12 : 8,
-                      vertical: 6,
+                if (isWide) ...[
+                  Text(
+                    _activeTab == .vocab ? '生词本' : '错题本',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: .w600,
+                      letterSpacing: -0.4,
+                      color: colorScheme.onSurface,
                     ),
                   ),
-                  segments: const [
-                    ButtonSegment<_StudyHubTab>(
-                      value: _StudyHubTab.mistakes,
-                      label: Text('错题本'),
+                  const SizedBox(width: 12),
+                ],
+                Flexible(
+                  fit: .loose,
+                  child: FittedBox(
+                    fit: .scaleDown,
+                    alignment: .centerLeft,
+                    child: SegmentedButton<_StudyHubTab>(
+                      key: const ValueKey('study_hub_tab_switcher'),
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        visualDensity: .compact,
+                        tapTargetSize: .shrinkWrap,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isWide ? 12 : 8,
+                          vertical: 6,
+                        ),
+                      ),
+                      segments: [
+                        const ButtonSegment<_StudyHubTab>(
+                          value: _StudyHubTab.mistakes,
+                          label: Text('错题本'),
+                        ),
+                        ButtonSegment<_StudyHubTab>(
+                          value: _StudyHubTab.vocab,
+                          label: Text(isWide ? '英语生词本' : '生词本'),
+                        ),
+                      ],
+                      selected: {_activeTab},
+                      onSelectionChanged: (selection) {
+                        if (selection.isEmpty) return;
+                        setState(() => _activeTab = selection.first);
+                      },
                     ),
-                    ButtonSegment<_StudyHubTab>(
-                      value: _StudyHubTab.vocab,
-                      label: Text('英语生词本'),
-                    ),
-                  ],
-                  selected: {_activeTab},
-                  onSelectionChanged: (selection) {
-                    if (selection.isEmpty) return;
-                    setState(() => _activeTab = selection.first);
-                  },
+                  ),
                 ),
                 if (_activeTab == .mistakes && items.isNotEmpty) ...[
                   const SizedBox(width: 8),
