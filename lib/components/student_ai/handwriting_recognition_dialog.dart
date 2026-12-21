@@ -80,6 +80,32 @@ class HandwritingRecognitionDialog extends StatefulWidget {
 
   static const _maxEdgePx = 1600.0;
 
+  /// Resolves a rich, opaque ink color matching the user's selected strokes so
+  /// typeset paste-back blends naturally onto warm/lined paper and inverts in dark mode.
+  static Color dominantInkColorFor(List<Stroke> strokes) {
+    final counts = <int, int>{};
+    for (final s in strokes) {
+      if (s.toolId == .highlighter) continue;
+      final opaque = s.color.withValues(alpha: 1.0);
+      final argb = opaque.toARGB32();
+      counts[argb] = (counts[argb] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return const Color(0xFF1C1B19);
+    var bestArgb = const Color(0xFF1C1B19).toARGB32();
+    var bestCount = -1;
+    for (final entry in counts.entries) {
+      if (entry.value > bestCount) {
+        bestCount = entry.value;
+        bestArgb = entry.key;
+      }
+    }
+    final candidate = Color(bestArgb);
+    if (candidate.computeLuminance() > 0.82) {
+      return const Color(0xFF1C1B19);
+    }
+    return candidate;
+  }
+
   static Rect? computeStrokesBounds(List<Stroke> strokes) {
     if (strokes.isEmpty) return null;
 
@@ -267,35 +293,10 @@ class _HandwritingRecognitionDialogState
   var _transparentBackground = true;
   var _pasteStyle = TypesetPasteStyle.textbookSerif;
 
-  /// Resolves a rich, opaque ink color matching the user's selected strokes so
-  /// typeset paste-back blends naturally onto warm/lined paper and inverts in dark mode.
-  static Color dominantInkColorFor(List<Stroke> strokes) {
-    final counts = <int, int>{};
-    for (final s in strokes) {
-      if (s.toolId == .highlighter) continue;
-      final opaque = s.color.withValues(alpha: 1.0);
-      final argb = opaque.toARGB32();
-      counts[argb] = (counts[argb] ?? 0) + 1;
-    }
-    if (counts.isEmpty) return const Color(0xFF1C1B19);
-    var bestArgb = const Color(0xFF1C1B19).toARGB32();
-    var bestCount = -1;
-    for (final entry in counts.entries) {
-      if (entry.value > bestCount) {
-        bestCount = entry.value;
-        bestArgb = entry.key;
-      }
-    }
-    final candidate = Color(bestArgb);
-    // Avoid near-white ink vanishing on light paper.
-    if (candidate.computeLuminance() > 0.82) {
-      return const Color(0xFF1C1B19);
-    }
-    return candidate;
-  }
-
   ThemeData _buildTypesetTheme() {
-    final ink = dominantInkColorFor(widget.strokes);
+    final ink = HandwritingRecognitionDialog.dominantInkColorFor(
+      widget.strokes,
+    );
     final secondaryInk = Color.lerp(ink, const Color(0xFF6B6861), 0.35)!;
     final lineHeightRatio = widget.targetLineHeight != null
         ? (widget.targetLineHeight! / 25.0).clamp(1.42, 1.85).toDouble()

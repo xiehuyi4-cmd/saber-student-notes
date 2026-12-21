@@ -98,7 +98,7 @@ void main() {
           for (final folder in const ['大学物理', '理论力学', '电子电工']) {
             await FileManager.createFolder('/$folder');
           }
-          final notes = const [
+          const notes = [
             '/电子电工/电工电子 电路图笔记',
             '/大学物理/普通物理学 第8版 下册',
             '/电子电工/电工电子 练习卷A',
@@ -199,7 +199,7 @@ void main() {
       HandwritingBeautifier.applyTaper(base, 0.85);
 
       // Tiny subscript/dot (~9px arc length)
-      final shortDot = const [
+      const shortDot = [
         PointVector(10, 10, 0.5),
         PointVector(14, 11, 0.5),
         PointVector(18, 12, 0.5),
@@ -228,15 +228,15 @@ void main() {
 
     test('35-degree chisel nib modulates horizontal thinner than vertical and 45-deg right-falling stroke', () {
       final horiz = RealtimeStrokeStabilizer.chiselFactorForSegment(
-        const Offset(0, 0),
+        Offset.zero,
         const Offset(40, 0),
       );
       final vert = RealtimeStrokeStabilizer.chiselFactorForSegment(
-        const Offset(0, 0),
+        Offset.zero,
         const Offset(0, 40),
       );
       final naStroke = RealtimeStrokeStabilizer.chiselFactorForSegment(
-        const Offset(0, 0),
+        Offset.zero,
         const Offset(30, 30),
       );
       expect(horiz, lessThan(vert));

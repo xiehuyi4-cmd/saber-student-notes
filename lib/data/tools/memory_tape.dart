@@ -23,7 +23,7 @@ abstract final class MemoryTape {
   /// Incremented whenever individual tape strips are revealed or re-covered.
   static final revision = ValueNotifier<int>(0);
 
-  static final Set<Stroke> _revealedStrokes = Set<Stroke>.identity();
+  static final _revealedStrokes = Set<Stroke>.identity();
 
   /// Encodes a highlighter [color] with [tapeAlpha] so it renders and persists
   /// as a Memory Tape strip.

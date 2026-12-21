@@ -1231,7 +1231,7 @@ class _ContinueStudyHeroCard extends StatelessWidget {
                                             activeColor: accentAmber,
                                           ),
                                           child: progress == null
-                                              ? Icon(
+                                              ? const Icon(
                                                   Icons.menu_book_rounded,
                                                   size: 14,
                                                   color: accentAmber,
@@ -1490,10 +1490,10 @@ class _RealisticSheetSketchPainter extends CustomPainter {
     );
 
     // Clean technical diagram box below text skeleton
-    final diagramTop = 64.0;
-    final left = 18.0;
+    const diagramTop = 64.0;
+    const left = 18.0;
     final right = size.width - 20.0;
-    final midY = diagramTop + 26.0;
+    const midY = diagramTop + 26.0;
     if (right - left > 44) {
       final path = Path()
         ..moveTo(left, midY)
@@ -1931,7 +1931,7 @@ class _SubjectCardGrid extends StatelessWidget {
         : folders;
 
     final totalTiles = visibleFolders.length + 1; // +1 for "+ 新建学科"
-    final spacing = 10.0;
+    const spacing = 10.0;
     final availWidth = math.max(
       240.0,
       contentWidth - horizontalPadding * 2,
