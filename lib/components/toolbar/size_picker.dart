@@ -110,8 +110,10 @@ class _SizeSlider extends StatelessWidget {
             minSize: pen.sizeMin,
             maxSize: pen.sizeMax,
             currentSize: pen.options.size,
-            trackColor: colorScheme.onSurface.withValues(alpha: 0.2),
-            thumbColor: colorScheme.primary,
+            trackColor: colorScheme.onSurface.withValues(alpha: 0.18),
+            thumbColor: Theme.brightnessOf(context) == .dark
+                ? const Color(0xFFEAE3D5)
+                : const Color(0xFF2B2926),
           ),
         ),
       ),

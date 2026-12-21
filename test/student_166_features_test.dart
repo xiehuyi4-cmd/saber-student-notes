@@ -194,6 +194,38 @@ void main() {
   });
 
   group('Handwriting stroke physics, adaptive taper & calligraphic nibs', () {
+    test('simulated-pressure corner stroke never wipes points on lift-off', () {
+      final page = EditorPage(size: const Size(1000, 1400));
+      addTearDown(page.dispose);
+      // Finger / null-pressure Chinese 横折 stroke with simulatePressure: true
+      final stroke = Stroke(
+        color: Colors.black,
+        pressureEnabled: true,
+        options: StrokeOptions(size: 5, simulatePressure: true),
+        pageIndex: 0,
+        page: page,
+        toolId: ToolId.fountainPen,
+      );
+      const pts = [
+        Offset(100, 100),
+        Offset(120, 100),
+        Offset(140, 100),
+        Offset(160, 100),
+        Offset(160, 120),
+        Offset(160, 140),
+        Offset(160, 160),
+      ];
+      for (final pt in pts) {
+        stroke.addPoint(pt);
+      }
+      stroke.options.isComplete = true;
+      stroke.markPolygonNeedsUpdating();
+
+      final polygon = stroke.highQualityPolygon;
+      expect(polygon, isNotEmpty);
+      expect(stroke.length, greaterThanOrEqualTo(4));
+    });
+
     test('adapts taper proportionally so short dots/subscripts stay full while long strokes taper', () {
       final base = StrokeOptions(size: 6, isComplete: true);
       HandwritingBeautifier.applyTaper(base, 0.85);

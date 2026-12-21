@@ -94,8 +94,10 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
               height: 32 / 508 * 374,
               theme: SvgTheme(
                 currentColor: Pen.currentPen.icon == Pen.fountainPenIcon
-                    ? ColorScheme.of(context).secondary
-                    : ColorScheme.of(context).onSurface,
+                    ? (Theme.brightnessOf(context) == .dark
+                          ? const Color(0xFFEAE3D5)
+                          : const Color(0xFF24221F))
+                    : ColorScheme.of(context).onSurface.withValues(alpha: 0.72),
               ),
             ),
           ),
@@ -111,8 +113,10 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
               height: 32 / 508 * 374,
               theme: SvgTheme(
                 currentColor: Pen.currentPen.icon == Pen.ballpointPenIcon
-                    ? ColorScheme.of(context).secondary
-                    : ColorScheme.of(context).onSurface,
+                    ? (Theme.brightnessOf(context) == .dark
+                          ? const Color(0xFFEAE3D5)
+                          : const Color(0xFF24221F))
+                    : ColorScheme.of(context).onSurface.withValues(alpha: 0.72),
               ),
             ),
           ),
@@ -129,9 +133,9 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
               Tooltip(
                 message: '手写美化与笔锋设置',
                 child: Material(
-                  color: ColorScheme.of(
-                    context,
-                  ).primaryContainer.withValues(alpha: 0.7),
+                  color: Theme.brightnessOf(context) == .dark
+                      ? const Color(0xFF2E2A23)
+                      : const Color(0xFFF3EAD9),
                   borderRadius: const .all(.circular(kSaberCardRadius)),
                   child: InkWell(
                     key: const ValueKey('pen_feel_open_button'),
@@ -148,7 +152,9 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
                           Icon(
                             Icons.auto_fix_high_outlined,
                             size: 16,
-                            color: ColorScheme.of(context).primary,
+                            color: Theme.brightnessOf(context) == .dark
+                                ? const Color(0xFFE5B47A)
+                                : const Color(0xFF8C531E),
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -156,7 +162,9 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: .w600,
-                              color: ColorScheme.of(context).primary,
+                              color: Theme.brightnessOf(context) == .dark
+                                  ? const Color(0xFFE5B47A)
+                                  : const Color(0xFF8C531E),
                             ),
                           ),
                         ],
@@ -189,17 +197,24 @@ class const _PenSelector({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.brightnessOf(context) == .dark;
+    final activeInk = isDark
+        ? const Color(0xFFEAE3D5)
+        : const Color(0xFF24221F);
+    final idleInk = isDark
+        ? const Color(0xFFB8B3AA)
+        : const Color(0xFF4A4640);
     return IconButton(
       onPressed: onPressed,
       isSelected: isSelected,
       style: IconButton.styleFrom(
-        foregroundColor: isSelected
-            ? ColorScheme.of(context).secondary
-            : ColorScheme.of(context).onSurface,
+        foregroundColor: isSelected ? activeInk : idleInk,
         backgroundColor: isSelected
-            ? ColorScheme.of(context).secondary.withValues(alpha: 0.1)
+            ? activeInk.withValues(alpha: isDark ? 0.16 : 0.10)
             : Colors.transparent,
-        shape: const CircleBorder(),
+        shape: const RoundedRectangleBorder(
+          borderRadius: .all(.circular(10)),
+        ),
       ),
       tooltip: tooltip,
       icon: icon,

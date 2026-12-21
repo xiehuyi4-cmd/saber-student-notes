@@ -32,19 +32,20 @@ extension StylusPressureCurveX on StylusPressureCurve {
     .firmControl => '硬朗控笔',
   };
 
-  /// Maps raw hardware pressure `[0, 1]` onto a glass-stabilized S/gamma curve.
+  /// Maps raw hardware pressure `[0, 1]` onto a dry-ink, anti-bleeding curve
+  /// tuned for glass screens so mid-pressure stays crisp instead of blobbing.
   double map(double raw) {
     final p = raw.clamp(0.04, 1.0).toDouble();
     return switch (this) {
       .lightEffortless =>
-        (0.10 + 0.90 * math.pow(p, 0.68)).clamp(0.06, 1.0).toDouble(),
+        (0.22 + 0.58 * math.pow(p, 0.78)).clamp(0.16, 0.80).toDouble(),
       .balanced => () {
         final smooth = p * p * (3.0 - 2.0 * p);
-        final lifted = math.pow(p, 0.86).toDouble();
-        return (0.45 * smooth + 0.55 * lifted).clamp(0.05, 1.0).toDouble();
+        final dry = 0.16 + 0.60 * (0.40 * smooth + 0.60 * p);
+        return dry.clamp(0.12, 0.76).toDouble();
       }(),
       .firmControl =>
-        (0.04 + 0.96 * math.pow(p, 1.28)).clamp(0.04, 1.0).toDouble(),
+        (0.10 + 0.68 * math.pow(p, 1.25)).clamp(0.08, 0.78).toDouble(),
     };
   }
 }
@@ -175,11 +176,12 @@ class RealtimeStrokeStabilizer {
   static double chiselFactorForSegment(Offset from, Offset to) {
     final dx = to.dx - from.dx;
     final dy = to.dy - from.dy;
-    if (dx.abs() < 0.25 && dy.abs() < 0.25) return 0.88;
+    if (dx.abs() < 0.25 && dy.abs() < 0.25) return 0.70;
     final theta = math.atan2(dy, dx);
     final s = math.sin(theta + _nibObliqueRad).abs();
-    // 横 (~0°): ~0.73x, 撇 (~135°): ~0.79x, 竖 (~90°): ~1.05x, 捺 (~45°): ~1.06x
-    return (0.58 + 0.50 * s).clamp(0.58, 1.08).toDouble();
+    // Crisp dry-ink contrast without ink bleeding:
+    // 横 (~0°): ~0.56x, 撇 (~135°): ~0.64x, 竖 (~90°): ~0.88x, 捺 (~45°): ~0.90x
+    return (0.46 + 0.44 * s).clamp(0.46, 0.90).toDouble();
   }
 }
 
@@ -236,20 +238,20 @@ abstract final class HandwritingBeautifier {
   }) {
     switch (nibProfile) {
       case .roundPen:
-        final cornerBoost = isCorner ? 0.05 : 0.0;
-        return (basePressure + cornerBoost).clamp(0.05, 1.0).toDouble();
+        final cornerBoost = isCorner ? 0.04 : 0.0;
+        return (basePressure + cornerBoost).clamp(0.08, 0.82).toDouble();
       case .gelBullet:
-        // Steady uniform 0.5mm gel-pen body with subtle corner dwell accent.
-        final steady = 0.52 + (basePressure - 0.5) * 0.28;
-        final cornerBoost = isCorner ? 0.07 : 0.0;
-        return (steady + cornerBoost).clamp(0.18, 0.86).toDouble();
+        // Steady uniform 0.5mm gel-pen body with zero ink-bleeding spikes.
+        final steady = 0.44 + (basePressure - 0.45) * 0.22;
+        final cornerBoost = isCorner ? 0.05 : 0.0;
+        return (steady + cornerBoost).clamp(0.18, 0.66).toDouble();
       case .chisel35:
         final dirFactor = from == null
-            ? 0.88
+            ? 0.70
             : RealtimeStrokeStabilizer.chiselFactorForSegment(from, to);
-        final blended = (0.35 + 0.65 * basePressure) * dirFactor;
-        final cornerBoost = isCorner ? 0.06 : 0.0;
-        return (blended + cornerBoost).clamp(0.08, 1.0).toDouble();
+        final blended = (0.30 + 0.70 * basePressure) * dirFactor;
+        final cornerBoost = isCorner ? 0.05 : 0.0;
+        return (blended + cornerBoost).clamp(0.08, 0.84).toDouble();
     }
   }
 
@@ -495,8 +497,8 @@ abstract final class HandwritingBeautifier {
     final maxEndHookLen = math.max(strokeSize * 1.8, 12.0);
     final maxStartHookLen = math.max(strokeSize * 1.4, 9.0);
 
-    // Trim at most 2 lift-off artifact samples from the tail.
-    for (var pass = 0; pass < 2 && out.length >= 4; pass++) {
+    // Trim up to 5 lift-off artifact samples (handles 144Hz/240Hz tablet polling).
+    for (var pass = 0; pass < 5 && out.length >= 4; pass++) {
       final a = out[out.length - 3];
       final b = out[out.length - 2];
       final c = out[out.length - 1];
@@ -553,8 +555,10 @@ abstract final class HandwritingBeautifier {
     }
 
     final cornerCosThreshold = level == .crisp ? 0.45 : 0.55;
-    final passes = level == .crisp ? 2 : 1;
-    final alpha = level == .crisp ? 0.44 : 0.34;
+    // Multi-pass smoothing tuned for 144Hz–240Hz tablet stylus density so
+    // hand micro-tremor visibly straightens while pinned corners stay crisp.
+    final passes = level == .crisp ? 4 : 2;
+    final alpha = level == .crisp ? 0.54 : 0.42;
 
     final n = points.length;
     final isCorner = _detectCorners(points, cosThreshold: cornerCosThreshold);
@@ -564,17 +568,26 @@ abstract final class HandwritingBeautifier {
       final next = List<PointVector>.from(current);
       for (var i = 1; i < n - 1; i++) {
         if (isCorner[i]) continue;
-        final weight = (isCorner[i - 1] || isCorner[i + 1])
-            ? alpha * 0.45
-            : alpha;
+        final nearCorner = isCorner[i - 1] || isCorner[i + 1];
+        final weight = nearCorner ? alpha * 0.42 : alpha;
         final prev = current[i - 1];
         final curr = current[i];
         final after = current[i + 1];
-        final midX = (prev.x + after.x) * 0.5;
-        final midY = (prev.y + after.y) * 0.5;
+        double targetX;
+        double targetY;
+        if (!nearCorner && i >= 2 && i <= n - 3) {
+          // 5-point Savitzky-like weighted smoothing clears 240Hz tremor cleanly.
+          final p2 = current[i - 2];
+          final a2 = current[i + 2];
+          targetX = (p2.x + 2.0 * prev.x + 2.0 * after.x + a2.x) / 6.0;
+          targetY = (p2.y + 2.0 * prev.y + 2.0 * after.y + a2.y) / 6.0;
+        } else {
+          targetX = (prev.x + after.x) * 0.5;
+          targetY = (prev.y + after.y) * 0.5;
+        }
         next[i] = PointVector(
-          curr.x + (midX - curr.x) * weight,
-          curr.y + (midY - curr.y) * weight,
+          curr.x + (targetX - curr.x) * weight,
+          curr.y + (targetY - curr.y) * weight,
           curr.pressure,
         );
       }
@@ -637,9 +650,12 @@ abstract final class HandwritingBeautifier {
     }
 
     final n = pressures.length;
-    // Clamp sudden upward pressure spike on lift-off to keep exits clean.
-    if (pressures[n - 1] > pressures[n - 2] * 1.25) {
-      pressures[n - 1] = (pressures[n - 2] * 0.85).clamp(0.05, 1.0).toDouble();
+    // Suppress both touchdown and lift-off ink blobs on glass screens.
+    if (pressures[0] > pressures[1] * 1.18) {
+      pressures[0] = (pressures[1] * 0.82).clamp(0.08, 0.85).toDouble();
+    }
+    if (pressures[n - 1] > pressures[n - 2] * 1.15) {
+      pressures[n - 1] = (pressures[n - 2] * 0.78).clamp(0.06, 0.85).toDouble();
     }
 
     final beta = level == .crisp ? 0.45 : 0.32;

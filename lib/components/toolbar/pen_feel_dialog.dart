@@ -221,7 +221,40 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                     ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
+              const Text(
+                '手写字体美化（去毛刺与保折角防抖）',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                beautifyLevel.description,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<HandwritingBeautifyLevel>(
+                  key: const ValueKey('handwriting_beautify_selector'),
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final level in HandwritingBeautifyLevel.values)
+                      ButtonSegment<HandwritingBeautifyLevel>(
+                        value: level,
+                        label: Text(level.label),
+                      ),
+                  ],
+                  selected: {beautifyLevel},
+                  onSelectionChanged: (selection) {
+                    if (selection.isEmpty) return;
+                    _apply(beautifyLevel: selection.first);
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
               const Text(
                 '笔尖形态（汉字结构与公式清晰度）',
                 style: TextStyle(fontWeight: FontWeight.w600),
@@ -234,7 +267,7 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               SizedBox(
                 width: double.infinity,
                 child: SegmentedButton<CalligraphyNibProfile>(
@@ -255,7 +288,7 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                 ),
               ),
               if (supportsPressure) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 const Text(
                   '平板玻璃屏压感曲线',
                   style: TextStyle(fontWeight: FontWeight.w600),
@@ -281,39 +314,6 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
-              const Text(
-                '手写字体美化（去毛刺与保折角防抖）',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                beautifyLevel.description,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<HandwritingBeautifyLevel>(
-                  key: const ValueKey('handwriting_beautify_selector'),
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final level in HandwritingBeautifyLevel.values)
-                      ButtonSegment<HandwritingBeautifyLevel>(
-                        value: level,
-                        label: Text(level.label),
-                      ),
-                  ],
-                  selected: {beautifyLevel},
-                  onSelectionChanged: (selection) {
-                    if (selection.isEmpty) return;
-                    _apply(beautifyLevel: selection.first);
-                  },
-                ),
-              ),
               const SizedBox(height: 14),
               _FeelSlider(
                 label: '自适应起收笔锋 (Taper)',

@@ -248,8 +248,12 @@ class Stroke {
 
     final minDistance = options.size * thresholdMultiplier;
 
-    // Remove points with null pressure because they were duplicates
-    points.removeWhere((point) => point.pressure == null);
+    // Only prune null-pressure duplicate samples when real pressures exist;
+    // never wipe the entire stroke if simulated pressures were not populated.
+    if (points.any((point) => point.pressure != null)) {
+      points.removeWhere((point) => point.pressure == null);
+    }
+    if (points.length <= 3) return;
 
     for (int i = 1; i < points.length - 1; i++) {
       final point = points[i];
@@ -276,8 +280,12 @@ class Stroke {
 
     var sampled = skipPoints(points, quality.N);
     var hasCorners = false;
+    // Never replace `sampled` with a detached copy while `rememberSimulatedPressure`
+    // is true, otherwise `getStroke` mutates the copy and `optimisePoints()` wipes
+    // `this.points` on lift-off!
     if (quality == .high &&
         options.isComplete &&
+        !rememberSimulatedPressure &&
         (toolId == .fountainPen || toolId == .ballpointPen)) {
       (sampled, hasCorners) = HandwritingBeautifier.anchorSharpCorners(sampled);
     }

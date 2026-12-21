@@ -326,13 +326,13 @@ class _ToolbarState extends State<Toolbar> {
           padding: const .symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
             color: colorScheme.surface,
-            borderRadius: const .all(.circular(kSaberCardRadius)),
-            border: brightness == .dark
-                ? Border.all(
-                    color: colorScheme.onSurface.withValues(alpha: 0.08),
-                    width: 0.75,
-                  )
-                : null,
+            borderRadius: const .all(.circular(14)),
+            border: Border.all(
+              color: brightness == .dark
+                  ? const Color(0xFF2F323B)
+                  : const Color(0xFFE2DDD3),
+              width: 0.85,
+            ),
             boxShadow: brightness == .dark ? null : kSaberFloatingShadow,
           ),
           child: SingleChildScrollView(
@@ -423,8 +423,10 @@ class _ToolbarState extends State<Toolbar> {
                                 .withValues(alpha: 1),
                             shape: .circle,
                             border: Border.all(
-                              color: colorScheme.primary,
-                              width: 2,
+                              color: brightness == .dark
+                                  ? const Color(0xFFEAE3D5)
+                                  : const Color(0xFF2B2926),
+                              width: 1.6,
                             ),
                           ),
                         ),
@@ -479,16 +481,20 @@ class _ToolbarState extends State<Toolbar> {
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: presets[i].matches(widget.currentTool)
-                                      ? colorScheme.primaryContainer
+                                      ? (brightness == .dark
+                                            ? const Color(0xFF2E313A)
+                                            : const Color(0xFFF0EAE0))
                                       : Colors.transparent,
                                   border: Border.all(
                                     color:
                                         presets[i].matches(widget.currentTool)
-                                        ? colorScheme.primary
+                                        ? (brightness == .dark
+                                              ? const Color(0xFFEAE3D5)
+                                              : const Color(0xFF2B2926))
                                         : colorScheme.outlineVariant,
                                     width:
                                         presets[i].matches(widget.currentTool)
-                                        ? 2
+                                        ? 1.8
                                         : 1,
                                   ),
                                 ),
@@ -531,19 +537,7 @@ class _ToolbarState extends State<Toolbar> {
                     widget.setTool(Select.currentSelect);
                   },
                   padding: buttonPadding,
-                  child: Icon(
-                    CupertinoIcons.lasso,
-                    shadows: !widget.readOnly
-                        ? [
-                            BoxShadow(
-                              color: colorScheme.primary,
-                              blurRadius: 0.1,
-                              spreadRadius: 10,
-                              blurStyle: BlurStyle.solid,
-                            ),
-                          ]
-                        : null,
-                  ),
+                  child: const Icon(CupertinoIcons.lasso, size: 19),
                 ),
                 ToolbarIconButton(
                   tooltip: t.editor.pens.laserPointer,
