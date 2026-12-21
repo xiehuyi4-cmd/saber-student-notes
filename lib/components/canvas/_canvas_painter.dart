@@ -11,7 +11,10 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/tools/highlighter.dart';
+import 'package:saber/data/tools/hold_to_shape.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
+import 'package:saber/data/tools/memory_tape.dart';
+import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 
@@ -51,6 +54,7 @@ class CanvasPainter extends CustomPainter {
 
     _drawHighlighterStrokes(canvas, canvasRect);
     _drawNonHighlighterStrokes(canvas);
+    _drawMemoryTapeStrokes(canvas);
     for (final stroke in laserStrokes) _drawLaserStroke(canvas, stroke);
     _drawCurrentStroke(canvas);
     _drawDetectedShape(canvas);
@@ -86,6 +90,7 @@ class CanvasPainter extends CustomPainter {
     Color? lastColor;
     for (final stroke in strokes) {
       if (stroke.toolId != .highlighter) continue;
+      if (MemoryTape.isTapeStroke(stroke)) continue;
 
       final color = stroke.color.withValues(alpha: 1).withInversion(invert);
 
@@ -152,6 +157,88 @@ class CanvasPainter extends CustomPainter {
     }
   }
 
+  /// Draws active-recall Memory Tape strips ABOVE handwriting and PDF content
+  /// so covered formulas/answers stay hidden until tapped to reveal.
+  void _drawMemoryTapeStrokes(Canvas canvas) {
+    for (final stroke in strokes) {
+      if (!MemoryTape.isTapeStroke(stroke)) continue;
+      final pts = stroke.pointVectors;
+      if (pts.isEmpty) continue;
+
+      final start = Offset(pts.first.x, pts.first.y);
+      final end = Offset(pts.last.x, pts.last.y);
+      final thickness = stroke.options.size.clamp(16.0, 120.0);
+      final baseTint = stroke.color.withValues(alpha: 1.0);
+      final revealed = MemoryTape.isRevealed(stroke);
+
+      final vec = end - start;
+      final len = vec.distance;
+      final angle = len > 0.5 ? atan2(vec.dy, vec.dx) : 0.0;
+      final rrect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          -thickness * 0.35,
+          -thickness * 0.5,
+          len + thickness * 0.7,
+          thickness,
+        ),
+        Radius.circular(min(10.0, thickness * 0.28)),
+      );
+
+      canvas.save();
+      canvas.translate(start.dx, start.dy);
+      canvas.rotate(angle);
+
+      if (revealed) {
+        canvas.drawRRect(
+          rrect,
+          Paint()..color = baseTint.withValues(alpha: 0.10),
+        );
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..color = baseTint.withValues(alpha: 0.45)
+            ..style = .stroke
+            ..strokeWidth = 1.4,
+        );
+      } else {
+        final paperBase = invert
+            ? const Color(0xFF2B2E36)
+            : const Color(0xFFEDE7DA);
+        final opaqueFill = Color.alphaBlend(
+          baseTint.withValues(alpha: invert ? 0.38 : 0.44),
+          paperBase,
+        );
+        canvas.drawRRect(rrect, Paint()..color = opaqueFill);
+
+        // Subtle diagonal washi-tape stripes so users recognize it is interactive tape.
+        canvas.save();
+        canvas.clipRRect(rrect);
+        final stripePaint = Paint()
+          ..color = (invert ? Colors.white : Colors.black).withValues(
+            alpha: 0.07,
+          )
+          ..strokeWidth = 1.2;
+        for (var x = -thickness; x < len + thickness * 1.4; x += 11.0) {
+          canvas.drawLine(
+            Offset(x, -thickness * 0.6),
+            Offset(x - thickness * 0.7, thickness * 0.6),
+            stripePaint,
+          );
+        }
+        canvas.restore();
+
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..color = baseTint.withValues(alpha: 0.68)
+            ..style = .stroke
+            ..strokeWidth = 1.2,
+        );
+      }
+      canvas.restore();
+    }
+  }
+
   void _drawCurrentStroke(Canvas canvas) {
     if (currentStroke == null) return;
 
@@ -199,22 +286,32 @@ class CanvasPainter extends CustomPainter {
     final shapePaint = Paint()
       ..color = Color.lerp(color, primaryColor, 0.5)!.withValues(alpha: 0.7)
       ..style = .stroke
+      ..strokeCap = .round
+      ..strokeJoin = .round
       ..strokeWidth = currentStroke?.options.size ?? 3;
+
+    final arrow = Pen.holdDetectedArrow;
+    if (arrow != null) {
+      final vertices = arrow.toPolyline(
+        strokeSize: currentStroke?.options.size ?? 3,
+      );
+      if (vertices.length >= 2) {
+        final path = Path()..moveTo(vertices.first.dx, vertices.first.dy);
+        for (var i = 1; i < vertices.length; i++) {
+          path.lineTo(vertices[i].dx, vertices[i].dy);
+        }
+        canvas.drawPath(path, shapePaint);
+      }
+      return;
+    }
 
     switch (shape.name) {
       case null:
         break;
       case DefaultUnistrokeNames.line:
-        var (firstPoint, lastPoint) = shape.convertToLine();
-        (firstPoint, lastPoint) = Stroke.snapLine(
-          firstPoint is PointVector
-              ? firstPoint
-              : PointVector.fromOffset(offset: firstPoint),
-          lastPoint is PointVector
-              ? lastPoint
-              : PointVector.fromOffset(offset: lastPoint),
-        );
-        canvas.drawLine(firstPoint, lastPoint, shapePaint);
+        final (firstPoint, lastPoint) = shape.convertToLine();
+        final snappedEnd = snapEngineeringEndpoint(firstPoint, lastPoint);
+        canvas.drawLine(firstPoint, snappedEnd, shapePaint);
       case DefaultUnistrokeNames.rectangle:
         final rect = shape.convertToRect();
         canvas.drawRect(rect, shapePaint);

@@ -7,6 +7,7 @@ import 'package:saber/data/constants.dart';
 import 'package:saber/data/extensions/axis_extensions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/highlighter.dart';
+import 'package:saber/data/tools/memory_tape.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/pencil.dart';
 import 'package:saber/data/tools/shape_pen.dart';
@@ -38,6 +39,47 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
       spacing: 8,
       children: [
         SizePicker(axis: axis, pen: pen),
+
+        if (pen is Highlighter) ...[
+          ValueListenableBuilder<bool>(
+            valueListenable: stows.straightHighlighter,
+            builder: (context, straight, _) => FilterChip(
+              key: const ValueKey('highlighter_straight_toggle'),
+              visualDensity: .compact,
+              selected: straight,
+              label: const Text('自动拉直', style: TextStyle(fontSize: 12)),
+              onSelected: (next) {
+                stows.straightHighlighter.value = next;
+                setState(() {});
+              },
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: MemoryTape.isTapeModeEnabled,
+            builder: (context, tapeEnabled, _) => FilterChip(
+              key: const ValueKey('memory_tape_toggle'),
+              visualDensity: .compact,
+              avatar: Icon(
+                tapeEnabled ? Icons.visibility_off_outlined : Icons.layers_outlined,
+                size: 15,
+              ),
+              selected: tapeEnabled,
+              label: const Text('记忆胶带', style: TextStyle(fontSize: 12)),
+              onSelected: (next) {
+                MemoryTape.isTapeModeEnabled.value = next;
+                if (next) {
+                  pen.color = MemoryTape.encodeTapeColor(pen.color);
+                } else {
+                  pen.color = MemoryTape.decodeNormalHighlighterColor(
+                    pen.color,
+                    Highlighter.alpha,
+                  );
+                }
+                setState(() {});
+              },
+            ),
+          ),
+        ],
 
         if (pen is! Highlighter && pen is! Pencil) ...[
           _PenSelector(

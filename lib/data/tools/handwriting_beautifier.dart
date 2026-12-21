@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/canvas/_stroke.dart';
+import 'package:sbn/tool_id.dart';
 
 /// Strength levels for post-stroke handwriting beautification.
 enum HandwritingBeautifyLevel { off, natural, crisp }
@@ -21,11 +22,173 @@ extension HandwritingBeautifyLevelX on HandwritingBeautifyLevel {
   };
 }
 
+/// Non-linear pressure response curves tuned for writing on glass tablet screens.
+enum StylusPressureCurve { lightEffortless, balanced, firmControl }
+
+extension StylusPressureCurveX on StylusPressureCurve {
+  String get label => switch (this) {
+    .lightEffortless => '轻盈省力',
+    .balanced => '标准均衡',
+    .firmControl => '硬朗控笔',
+  };
+
+  /// Maps raw hardware pressure `[0, 1]` onto a glass-stabilized S/gamma curve.
+  double map(double raw) {
+    final p = raw.clamp(0.04, 1.0).toDouble();
+    return switch (this) {
+      .lightEffortless =>
+        (0.10 + 0.90 * math.pow(p, 0.68)).clamp(0.06, 1.0).toDouble(),
+      .balanced => () {
+        final smooth = p * p * (3.0 - 2.0 * p);
+        final lifted = math.pow(p, 0.86).toDouble();
+        return (0.45 * smooth + 0.55 * lifted).clamp(0.05, 1.0).toDouble();
+      }(),
+      .firmControl =>
+        (0.04 + 0.96 * math.pow(p, 1.28)).clamp(0.04, 1.0).toDouble(),
+    };
+  }
+}
+
+/// Nib geometry profiles tailored for Chinese characters and STEM formulas.
+enum CalligraphyNibProfile { roundPen, gelBullet, chisel35 }
+
+extension CalligraphyNibProfileX on CalligraphyNibProfile {
+  String get label => switch (this) {
+    .roundPen => '圆尖钢笔',
+    .gelBullet => '子弹中性笔',
+    .chisel35 => '35° 扁尖硬笔',
+  };
+
+  String get subtitle => switch (this) {
+    .roundPen => '经典压感钢笔，随按压轻重自然变化',
+    .gelBullet => '0.5mm 均匀主体 + 干净利落短出锋，写公式上下标不糊团',
+    .chisel35 => '方向角调制：横细挺拔、竖捺厚重，玻璃屏上自带硬笔骨力',
+  };
+}
+
+/// Real-time causal 1-Euro position filter + pressure slew limiter so strokes
+/// feel steady while writing without lift-off jump or trailing lag.
+class RealtimeStrokeStabilizer {
+  static const _nibObliqueRad = 20.0 * math.pi / 180.0;
+  static const _maxPressureDeltaPerStep = 0.22;
+
+  Offset? _filteredPos;
+  Offset? _prevFilteredPos;
+  double? _filteredPressure;
+  var _active = false;
+
+  bool get isActive => _active;
+
+  void reset({required bool enabled}) {
+    _active = enabled;
+    _filteredPos = null;
+    _prevFilteredPos = null;
+    _filteredPressure = null;
+  }
+
+  (Offset, double?) filterSample(
+    Offset rawPos,
+    double? rawPressure, {
+    required HandwritingBeautifyLevel level,
+    required StylusPressureCurve pressureCurve,
+    required CalligraphyNibProfile nibProfile,
+    required bool pressureEnabled,
+  }) {
+    if (!_active || level == .off) {
+      return (rawPos, rawPressure);
+    }
+
+    Offset outPos;
+    var isSharpTurn = false;
+    if (_filteredPos == null) {
+      outPos = rawPos;
+    } else {
+      final delta = rawPos - _filteredPos!;
+      final speed = delta.distance;
+      if (_prevFilteredPos != null) {
+        final prevVec = _filteredPos! - _prevFilteredPos!;
+        final prevLen = prevVec.distance;
+        if (prevLen > 1.2 && speed > 1.2) {
+          final cosTheta =
+              (prevVec.dx * delta.dx + prevVec.dy * delta.dy) /
+              (prevLen * speed);
+          if (cosTheta < 0.35) {
+            isSharpTurn = true;
+          }
+        }
+      }
+
+      if (isSharpTurn) {
+        // Snap immediately at sharp Chinese stroke corners so turns never round.
+        outPos = rawPos;
+      } else {
+        // 1-Euro style adaptive alpha: steady at low speed, ~1.0 at high speed.
+        final baseAlpha = level == .crisp ? 0.56 : 0.68;
+        final speedBoost = (speed / 16.0).clamp(0.0, 1.0);
+        final alpha = (baseAlpha + (1.0 - baseAlpha) * speedBoost).clamp(
+          0.45,
+          1.0,
+        );
+        outPos = Offset(
+          _filteredPos!.dx + delta.dx * alpha,
+          _filteredPos!.dy + delta.dy * alpha,
+        );
+      }
+    }
+
+    double? outPressure = rawPressure;
+    if (pressureEnabled && rawPressure != null) {
+      var mapped = pressureCurve.map(rawPressure);
+      mapped = HandwritingBeautifier.modulateNibPressure(
+        mapped,
+        from: _filteredPos,
+        to: outPos,
+        nibProfile: nibProfile,
+        isCorner: isSharpTurn,
+      );
+      if (_filteredPressure != null) {
+        final diff = (mapped - _filteredPressure!).clamp(
+          -_maxPressureDeltaPerStep,
+          _maxPressureDeltaPerStep,
+        );
+        outPressure = (_filteredPressure! + diff).clamp(0.04, 1.0).toDouble();
+      } else {
+        outPressure = mapped;
+      }
+      _filteredPressure = outPressure;
+    } else if (!pressureEnabled && nibProfile == .chisel35) {
+      // Allow chisel nib directional bone structure even on non-pressure pens.
+      outPressure = HandwritingBeautifier.modulateNibPressure(
+        0.56,
+        from: _filteredPos,
+        to: outPos,
+        nibProfile: nibProfile,
+        isCorner: isSharpTurn,
+      );
+    }
+
+    _prevFilteredPos = _filteredPos;
+    _filteredPos = outPos;
+    return (outPos, outPressure);
+  }
+
+  static double chiselFactorForSegment(Offset from, Offset to) {
+    final dx = to.dx - from.dx;
+    final dy = to.dy - from.dy;
+    if (dx.abs() < 0.25 && dy.abs() < 0.25) return 0.88;
+    final theta = math.atan2(dy, dx);
+    final s = math.sin(theta + _nibObliqueRad).abs();
+    // 横 (~0°): ~0.73x, 撇 (~135°): ~0.79x, 竖 (~90°): ~1.05x, 捺 (~45°): ~1.06x
+    return (0.58 + 0.50 * s).clamp(0.58, 1.08).toDouble();
+  }
+}
+
 /// Pure-geometry handwriting polish & calligraphic taper utilities.
 ///
 /// Designed specifically for stylus note-taking (Chinese characters and math
 /// notation): trims accidental lift-off hooks, smooths hand micro-jitter while
-/// strictly preserving sharp stroke corners, and stabilizes pressure spikes.
+/// strictly preserving sharp stroke corners, adapts taper proportionally to
+/// stroke arc-length, and stabilizes stylus pressure curves.
 abstract final class HandwritingBeautifier {
   static const maxEndTaperLength = 36.0;
   static const maxStartTaperLength = 18.0;
@@ -63,10 +226,128 @@ abstract final class HandwritingBeautifier {
     options.end.customTaper = math.max(4.0, endLength);
   }
 
+  /// Modulates normalized pressure according to [nibProfile] and stroke angle.
+  static double modulateNibPressure(
+    double basePressure, {
+    required Offset? from,
+    required Offset to,
+    required CalligraphyNibProfile nibProfile,
+    bool isCorner = false,
+  }) {
+    switch (nibProfile) {
+      case .roundPen:
+        final cornerBoost = isCorner ? 0.05 : 0.0;
+        return (basePressure + cornerBoost).clamp(0.05, 1.0).toDouble();
+      case .gelBullet:
+        // Steady uniform 0.5mm gel-pen body with subtle corner dwell accent.
+        final steady = 0.52 + (basePressure - 0.5) * 0.28;
+        final cornerBoost = isCorner ? 0.07 : 0.0;
+        return (steady + cornerBoost).clamp(0.18, 0.86).toDouble();
+      case .chisel35:
+        final dirFactor = from == null
+            ? 0.88
+            : RealtimeStrokeStabilizer.chiselFactorForSegment(from, to);
+        final blended = (0.35 + 0.65 * basePressure) * dirFactor;
+        final cornerBoost = isCorner ? 0.06 : 0.0;
+        return (blended + cornerBoost).clamp(0.08, 1.0).toDouble();
+    }
+  }
+
+  /// Adapts [base] stroke options proportionally to the stroke's arc length so
+  /// short dots, math subscripts, and punctuation never turn into toothpicks,
+  /// and attenuates `perfect_freehand`'s internal `streamline` on sharp-corner
+  /// Chinese strokes so 90° turns (`横折`) never round into soft noodles.
+  static StrokeOptions adaptOptionsForStroke(
+    StrokeOptions base,
+    List<PointVector> points, {
+    required ToolId toolId,
+    bool hasCorners = false,
+  }) {
+    if (toolId == .shapePen || toolId == .highlighter || points.length < 2) {
+      return base;
+    }
+
+    final arcLen = _polylineLength(points);
+    final isShort = arcLen < math.max(base.size * 2.4, 12.0);
+    final maxStart = isShort ? arcLen * 0.12 : arcLen * 0.24;
+    final maxEnd = isShort ? arcLen * 0.22 : arcLen * 0.42;
+
+    var startOpts = base.start;
+    if (base.start.taperEnabled) {
+      final configured = base.start.customTaper ?? 10.0;
+      final adapted = math.min(configured, math.max(0.5, maxStart));
+      startOpts = StrokeEndOptions.start(
+        taperEnabled: adapted >= 0.8,
+        customTaper: adapted,
+        cap: base.start.cap,
+      );
+    }
+
+    var endOpts = base.end;
+    if (base.end.taperEnabled) {
+      final configured = base.end.customTaper ?? 18.0;
+      final adapted = math.min(configured, math.max(0.8, maxEnd));
+      endOpts = StrokeEndOptions.end(
+        taperEnabled: adapted >= 1.0,
+        customTaper: adapted,
+        cap: base.end.cap,
+      );
+    }
+
+    // Prevent perfect_freehand's internal EMA from rounding off preserved
+    // Chinese 90° corners while keeping base.streamline intact for UI/storage.
+    final effectiveStreamline = (hasCorners && base.isComplete)
+        ? math.min(base.streamline, 0.28)
+        : base.streamline;
+
+    return base.copyWith(
+      streamline: effectiveStreamline,
+      start: startOpts,
+      end: endOpts,
+    );
+  }
+
+  /// Reinforces sharp Chinese stroke corners (`横折 / 竖提 / 撇折`) with a crisp
+  /// vertex anchor so polygon generation pivots cleanly without diagonal cutting.
+  static (List<PointVector> points, bool hasCorners) anchorSharpCorners(
+    List<PointVector> points,
+  ) {
+    if (points.length < 5) return (points, false);
+    final corners = _detectCorners(points, cosThreshold: 0.42);
+    var anyInnerCorner = false;
+    for (var i = 1; i < points.length - 1; i++) {
+      if (corners[i]) {
+        anyInnerCorner = true;
+        break;
+      }
+    }
+    if (!anyInnerCorner) return (points, false);
+
+    final anchored = <PointVector>[];
+    for (var i = 0; i < points.length; i++) {
+      final pt = points[i];
+      anchored.add(pt);
+      if (i > 0 && i < points.length - 1 && corners[i]) {
+        // Subtle corner pause anchor keeps 90° turns razor-crisp in getStroke().
+        final boostedPressure = pt.pressure != null
+            ? (pt.pressure! + 0.04).clamp(0.05, 1.0).toDouble()
+            : null;
+        anchored.add(PointVector(pt.x, pt.y, boostedPressure));
+      }
+    }
+    return (anchored, true);
+  }
+
   /// Polishes a completed freehand [stroke] in-place according to [level].
   ///
   /// Returns `true` if the stroke points were updated.
-  static bool polishStroke(Stroke stroke, HandwritingBeautifyLevel level) {
+  static bool polishStroke(
+    Stroke stroke,
+    HandwritingBeautifyLevel level, {
+    StylusPressureCurve pressureCurve = .balanced,
+    CalligraphyNibProfile nibProfile = .roundPen,
+    bool alreadyMappedRealtime = false,
+  }) {
     if (level == .off) return false;
     if (stroke.toolId != .fountainPen &&
         stroke.toolId != .ballpointPen &&
@@ -80,20 +361,27 @@ abstract final class HandwritingBeautifier {
       strokeSize: stroke.options.size,
       pressureEnabled: stroke.pressureEnabled,
       level: level,
+      pressureCurve: pressureCurve,
+      nibProfile: nibProfile,
+      applyCurveMapping: !alreadyMappedRealtime,
     );
     stroke.replacePoints(polished);
     return true;
   }
 
-  /// Runs the 3-stage polish pipeline on a detached list of [points]:
+  /// Runs the polish pipeline on a detached list of [points]:
   /// 1. Terminal lift-off / touchdown hook trimming.
   /// 2. Corner-preserving micro-jitter smoothing.
-  /// 3. Zero-phase pressure curve stabilization.
+  /// 3. Optional non-linear glass pressure curve & directional nib modulation.
+  /// 4. Zero-phase pressure stabilization + velocity-assisted exit flick taper.
   static List<PointVector> polishPoints(
     List<PointVector> points, {
     required double strokeSize,
     required bool pressureEnabled,
     required HandwritingBeautifyLevel level,
+    StylusPressureCurve pressureCurve = .balanced,
+    CalligraphyNibProfile nibProfile = .roundPen,
+    bool applyCurveMapping = false,
   }) {
     if (level == .off || points.length < 4) {
       return List<PointVector>.from(points);
@@ -101,10 +389,93 @@ abstract final class HandwritingBeautifier {
 
     var working = trimTerminalHooks(points, strokeSize: strokeSize);
     working = smoothPreservingCorners(working, level: level);
-    if (pressureEnabled) {
+    if (applyCurveMapping && (pressureEnabled || nibProfile == .chisel35)) {
+      working = applyPressureAndNibProfile(
+        working,
+        pressureEnabled: pressureEnabled,
+        pressureCurve: pressureCurve,
+        nibProfile: nibProfile,
+      );
+    }
+    if (pressureEnabled || nibProfile == .chisel35) {
       working = smoothPressure(working, level: level);
+      working = applyVelocityExitTaper(
+        working,
+        strokeSize: strokeSize,
+        nibProfile: nibProfile,
+      );
     }
     return working;
+  }
+
+  /// Applies [pressureCurve] and [nibProfile] across a detached point sequence.
+  static List<PointVector> applyPressureAndNibProfile(
+    List<PointVector> points, {
+    required bool pressureEnabled,
+    required StylusPressureCurve pressureCurve,
+    required CalligraphyNibProfile nibProfile,
+  }) {
+    if (points.isEmpty) return const [];
+    final corners = _detectCorners(points, cosThreshold: 0.48);
+    final out = <PointVector>[];
+    for (var i = 0; i < points.length; i++) {
+      final pt = points[i];
+      final rawP = pressureEnabled ? (pt.pressure ?? 0.5) : 0.56;
+      final curved = pressureEnabled ? pressureCurve.map(rawP) : rawP;
+      final prevOffset = i > 0 ? Offset(points[i - 1].x, points[i - 1].y) : null;
+      final modulated = modulateNibPressure(
+        curved,
+        from: prevOffset,
+        to: Offset(pt.x, pt.y),
+        nibProfile: nibProfile,
+        isCorner: i > 0 && i < points.length - 1 && corners[i],
+      );
+      out.add(PointVector(pt.x, pt.y, modulated));
+    }
+    return out;
+  }
+
+  /// Tapers terminal pressure when the stylus exits with high velocity (flicked
+  /// Chinese `撇 / 捺 / 悬针竖`), producing a natural sharp tip even if the last
+  /// hardware stylus sample had non-zero pressure.
+  static List<PointVector> applyVelocityExitTaper(
+    List<PointVector> points, {
+    required double strokeSize,
+    CalligraphyNibProfile nibProfile = .roundPen,
+  }) {
+    if (points.length < 6) return points;
+    if (points.any((p) => p.pressure == null)) return points;
+
+    final totalLen = _polylineLength(points);
+    if (totalLen < math.max(strokeSize * 3.2, 18.0)) return points;
+
+    final n = points.length;
+    final avgStep = totalLen / (n - 1);
+    if (avgStep <= 0.5) return points;
+
+    final tailStep = (_dist(points[n - 3], points[n - 2]) +
+            _dist(points[n - 2], points[n - 1])) *
+        0.5;
+    final speedRatio = tailStep / avgStep;
+    if (speedRatio < 1.18) return points;
+
+    final flickIntensity = ((speedRatio - 1.18) / 0.95).clamp(0.15, 1.0);
+    final minTailFloor = nibProfile == .gelBullet ? 0.12 : 0.06;
+    final out = List<PointVector>.from(points);
+    final weights = [
+      1.0 - 0.22 * flickIntensity,
+      1.0 - 0.48 * flickIntensity,
+      1.0 - 0.74 * flickIntensity,
+    ];
+    for (var k = 0; k < 3; k++) {
+      final idx = n - 3 + k;
+      final pt = out[idx];
+      final tapered = (pt.pressure! * weights[k])
+          .clamp(minTailFloor, 1.0)
+          .toDouble();
+      out[idx] = PointVector(pt.x, pt.y, tapered);
+    }
+    return out;
   }
 
   /// Trims tiny sharp reverse hooks caused by stylus touchdown/lift-off noise
@@ -186,30 +557,7 @@ abstract final class HandwritingBeautifier {
     final alpha = level == .crisp ? 0.44 : 0.34;
 
     final n = points.length;
-    final isCorner = List<bool>.filled(n, false);
-    isCorner[0] = true;
-    isCorner[n - 1] = true;
-
-    for (var i = 1; i < n - 1; i++) {
-      final curr = points[i];
-      var prevIdx = i - 1;
-      if (prevIdx > 0 && _dist(points[prevIdx], curr) < 3.5) {
-        prevIdx--;
-      }
-      var nextIdx = i + 1;
-      if (nextIdx < n - 1 && _dist(curr, points[nextIdx]) < 3.5) {
-        nextIdx++;
-      }
-      final v1 = Offset(curr.x - points[prevIdx].x, curr.y - points[prevIdx].y);
-      final v2 = Offset(points[nextIdx].x - curr.x, points[nextIdx].y - curr.y);
-      final len1 = v1.distance;
-      final len2 = v2.distance;
-      if (len1 < 0.5 || len2 < 0.5) continue;
-      final cosTheta = (v1.dx * v2.dx + v1.dy * v2.dy) / (len1 * len2);
-      if (cosTheta < cornerCosThreshold) {
-        isCorner[i] = true;
-      }
-    }
+    final isCorner = _detectCorners(points, cosThreshold: cornerCosThreshold);
 
     var current = List<PointVector>.from(points);
     for (var pass = 0; pass < passes; pass++) {
@@ -234,6 +582,39 @@ abstract final class HandwritingBeautifier {
     }
 
     return current;
+  }
+
+  static List<bool> _detectCorners(
+    List<PointVector> points, {
+    required double cosThreshold,
+  }) {
+    final n = points.length;
+    final isCorner = List<bool>.filled(n, false);
+    if (n == 0) return isCorner;
+    isCorner[0] = true;
+    isCorner[n - 1] = true;
+
+    for (var i = 1; i < n - 1; i++) {
+      final curr = points[i];
+      var prevIdx = i - 1;
+      if (prevIdx > 0 && _dist(points[prevIdx], curr) < 3.5) {
+        prevIdx--;
+      }
+      var nextIdx = i + 1;
+      if (nextIdx < n - 1 && _dist(curr, points[nextIdx]) < 3.5) {
+        nextIdx++;
+      }
+      final v1 = Offset(curr.x - points[prevIdx].x, curr.y - points[prevIdx].y);
+      final v2 = Offset(points[nextIdx].x - curr.x, points[nextIdx].y - curr.y);
+      final len1 = v1.distance;
+      final len2 = v2.distance;
+      if (len1 < 0.5 || len2 < 0.5) continue;
+      final cosTheta = (v1.dx * v2.dx + v1.dy * v2.dy) / (len1 * len2);
+      if (cosTheta < cosThreshold) {
+        isCorner[i] = true;
+      }
+    }
+    return isCorner;
   }
 
   /// Applies zero-phase bidirectional EMA smoothing to stylus pressure samples

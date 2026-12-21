@@ -6,6 +6,7 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
+import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/hold_to_shape.dart';
 import 'package:saber/data/tools/pencil.dart';
@@ -64,9 +65,12 @@ class Pen extends Tool {
 
   static Stroke? currentStroke;
   static RecognizedUnistroke? holdDetectedShape;
+  static DetectedArrow? holdDetectedArrow;
   static VoidCallback? onHoldShapeChanged;
   static var lastStrokeWasSnappedShape = false;
+  static var lastStrokeWasRealtimeMapped = false;
   static final _holdToShapeTracker = HoldToShapeTracker();
+  static final _realtimeStabilizer = RealtimeStrokeStabilizer();
   static RecognizedUnistroke? _mirroredPreviewShape;
 
   Color color;
@@ -76,9 +80,19 @@ class Pen extends Tool {
   bool get _supportsHoldToShape =>
       stows.holdToShape.value && this is! ShapePen && this is! Pencil;
 
-  static void _syncHoldDetectedShape(RecognizedUnistroke? next) {
+  bool get _supportsRealtimeStabilizer =>
+      stows.handwritingBeautifyLevel.value != .off &&
+      this is! ShapePen &&
+      this is! Highlighter &&
+      this is! Pencil;
+
+  static void _syncHoldDetectedShape(
+    RecognizedUnistroke? next, [
+    DetectedArrow? arrow,
+  ]) {
     final previous = _mirroredPreviewShape;
     holdDetectedShape = next;
+    holdDetectedArrow = arrow;
     if (next != null) {
       ShapePen.detectedShape = next;
       _mirroredPreviewShape = next;
@@ -112,21 +126,36 @@ class Pen extends Tool {
     int pageIndex,
     double? pressure,
   ) {
+    final useChiselOnNonPressure =
+        !pressureEnabled &&
+        this is! ShapePen &&
+        this is! Highlighter &&
+        this is! Pencil &&
+        stows.calligraphyNibProfile.value == .chisel35;
     currentStroke = Stroke(
       color: color,
-      pressureEnabled: pressureEnabled,
-      options: options.copyWith(isComplete: false),
+      pressureEnabled: pressureEnabled || useChiselOnNonPressure,
+      options: options.copyWith(
+        isComplete: false,
+        thinning: useChiselOnNonPressure
+            ? (options.thinning < 0.55 ? 0.58 : options.thinning)
+            : options.thinning,
+      ),
       pageIndex: pageIndex,
       page: page,
       toolId: toolId,
     );
+    _realtimeStabilizer.reset(enabled: _supportsRealtimeStabilizer);
     if (this is! ShapePen) {
       _syncHoldDetectedShape(null);
       _holdToShapeTracker.start(
         position,
         enabled: _supportsHoldToShape,
         onStateChanged: () {
-          _syncHoldDetectedShape(_holdToShapeTracker.snappedShape);
+          _syncHoldDetectedShape(
+            _holdToShapeTracker.snappedShape,
+            _holdToShapeTracker.snappedArrow,
+          );
           onHoldShapeChanged?.call();
         },
       );
@@ -135,16 +164,24 @@ class Pen extends Tool {
   }
 
   void onDragUpdate(Offset position, double? pressure) {
-    currentStroke?.addPoint(position, pressure);
+    final (filteredPos, filteredPressure) = _realtimeStabilizer.filterSample(
+      position,
+      pressure,
+      level: stows.handwritingBeautifyLevel.value,
+      pressureCurve: stows.stylusPressureCurve.value,
+      nibProfile: stows.calligraphyNibProfile.value,
+      pressureEnabled: pressureEnabled,
+    );
+    currentStroke?.addPoint(filteredPos, filteredPressure);
     if (_supportsHoldToShape) {
       _holdToShapeTracker.update(position, currentStroke);
     }
   }
 
   Stroke? onDragEnd() {
-    final snappedShape = this is! ShapePen
-        ? _holdToShapeTracker.finish()
-        : null;
+    final (snappedShape, snappedArrow) = this is! ShapePen
+        ? _holdToShapeTracker.finishWithArrow()
+        : (null, null);
     if (this is! ShapePen) {
       _syncHoldDetectedShape(null);
     }
@@ -152,6 +189,8 @@ class Pen extends Tool {
     final stroke = currentStroke;
     currentStroke = null;
     lastStrokeWasSnappedShape = snappedShape != null;
+    lastStrokeWasRealtimeMapped = _realtimeStabilizer.isActive;
+    _realtimeStabilizer.reset(enabled: false);
     if (stroke == null) return null;
 
     final completedStroke = stroke
@@ -159,7 +198,11 @@ class Pen extends Tool {
       ..markPolygonNeedsUpdating();
 
     if (snappedShape != null) {
-      return convertDetectedShapeToStroke(completedStroke, snappedShape);
+      return convertDetectedShapeToStroke(
+        completedStroke,
+        snappedShape,
+        detectedArrow: snappedArrow,
+      );
     }
     return completedStroke;
   }

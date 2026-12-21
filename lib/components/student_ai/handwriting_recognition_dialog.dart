@@ -15,6 +15,17 @@ import 'package:saber/data/student_ai/study_ai_client.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
 import 'package:saber/data/student_ai/study_prompts.dart';
 import 'package:saber/data/tools/highlighter.dart';
+import 'package:sbn/font_fallbacks.dart';
+
+/// Typography styles for recognized handwriting/formula paste-back.
+enum TypesetPasteStyle { textbookSerif, cleanSans }
+
+extension TypesetPasteStyleX on TypesetPasteStyle {
+  String get label => switch (this) {
+    .textbookSerif => '教材衬线',
+    .cleanSans => '现代无衬线',
+  };
+}
 
 /// Computes the tight axis-aligned bounding box covering all [strokes].
 /// Returns `null` when [strokes] contains no finite geometry.
@@ -54,12 +65,14 @@ class HandwritingRecognitionDialog extends StatefulWidget {
   const new({
     super.key,
     required this.strokes,
+    this.targetLineHeight,
     this.clientOverride,
     this.configOverride,
     this.strokeRendererOverride,
   });
 
   final List<Stroke> strokes;
+  final double? targetLineHeight;
   final StudyAiClient? clientOverride;
   final StudyAiConfig? configOverride;
   final Future<Uint8List?> Function(List<Stroke> strokes)?
@@ -251,25 +264,73 @@ class _HandwritingRecognitionDialogState
   String? _error;
   String? _statusNote;
   var _runId = 0;
+  var _transparentBackground = true;
+  var _pasteStyle = TypesetPasteStyle.textbookSerif;
 
-  static final _printTheme = ThemeData.light().copyWith(
-    colorScheme: const ColorScheme.light(
-      primary: Color(0xFF111111),
-      onSurface: Colors.black,
-      onSurfaceVariant: Color(0xFF333333),
-      surface: Colors.white,
-      surfaceContainerHigh: Colors.white,
-      surfaceContainerHighest: Color(0xFFF5F5F5),
-      outlineVariant: Color(0xFFD4D4D8),
-    ),
-    textTheme: ThemeData.light().textTheme.copyWith(
-      bodyMedium: const TextStyle(
-        fontSize: 16,
-        height: 1.55,
-        color: Colors.black,
+  /// Resolves a rich, opaque ink color matching the user's selected strokes so
+  /// typeset paste-back blends naturally onto warm/lined paper and inverts in dark mode.
+  static Color dominantInkColorFor(List<Stroke> strokes) {
+    final counts = <int, int>{};
+    for (final s in strokes) {
+      if (s.toolId == .highlighter) continue;
+      final opaque = s.color.withValues(alpha: 1.0);
+      final argb = opaque.toARGB32();
+      counts[argb] = (counts[argb] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return const Color(0xFF1C1B19);
+    var bestArgb = const Color(0xFF1C1B19).toARGB32();
+    var bestCount = -1;
+    for (final entry in counts.entries) {
+      if (entry.value > bestCount) {
+        bestCount = entry.value;
+        bestArgb = entry.key;
+      }
+    }
+    final candidate = Color(bestArgb);
+    // Avoid near-white ink vanishing on light paper.
+    if (candidate.computeLuminance() > 0.82) {
+      return const Color(0xFF1C1B19);
+    }
+    return candidate;
+  }
+
+  ThemeData _buildTypesetTheme() {
+    final ink = dominantInkColorFor(widget.strokes);
+    final secondaryInk = Color.lerp(ink, const Color(0xFF6B6861), 0.35)!;
+    final lineHeightRatio = widget.targetLineHeight != null
+        ? (widget.targetLineHeight! / 25.0).clamp(1.42, 1.85).toDouble()
+        : 1.58;
+    final fontStack = _pasteStyle == .textbookSerif
+        ? saberSerifFontFallbacks
+        : saberSansSerifFontFallbacks;
+    final primaryFont = fontStack.first;
+
+    final base = ThemeData.light();
+    return base.copyWith(
+      colorScheme: ColorScheme.light(
+        primary: ink,
+        onSurface: ink,
+        onSurfaceVariant: secondaryInk,
+        surface: _transparentBackground ? Colors.transparent : Colors.white,
+        surfaceContainerHigh: _transparentBackground
+            ? ink.withValues(alpha: 0.04)
+            : Colors.white,
+        surfaceContainerHighest: ink.withValues(alpha: 0.06),
+        outlineVariant: ink.withValues(alpha: 0.18),
       ),
-    ),
-  );
+      textTheme: base.textTheme
+          .withFont(fontFamily: primaryFont, fontFamilyFallback: fontStack)
+          .copyWith(
+            bodyMedium: TextStyle(
+              fontSize: 16,
+              height: lineHeightRatio,
+              color: ink,
+              fontFamily: primaryFont,
+              fontFamilyFallback: fontStack,
+            ),
+          ),
+    );
+  }
 
   bool get _canRecognizeWithVision =>
       _config.isConfigured && _config.supportsVision;
@@ -587,40 +648,85 @@ class _HandwritingRecognitionDialogState
                   crossAxisAlignment: .stretch,
                   mainAxisSize: .min,
                   children: [
-                    InkWell(
-                      borderRadius: const .all(.circular(8)),
-                      onTap: _capturingResult
-                          ? null
-                          : () => setState(
-                              () => _replaceOriginal = !_replaceOriginal,
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      crossAxisAlignment: .center,
+                      children: [
+                        InkWell(
+                          borderRadius: const .all(.circular(8)),
+                          onTap: _capturingResult
+                              ? null
+                              : () => setState(
+                                  () => _replaceOriginal = !_replaceOriginal,
+                                ),
+                          child: Padding(
+                            padding: const .symmetric(vertical: 2),
+                            child: Row(
+                              mainAxisSize: .min,
+                              children: [
+                                Checkbox(
+                                  key: const ValueKey(
+                                    'handwriting-replace-checkbox',
+                                  ),
+                                  value: _replaceOriginal,
+                                  visualDensity: .compact,
+                                  onChanged: _capturingResult
+                                      ? null
+                                      : (value) => setState(
+                                          () =>
+                                              _replaceOriginal = value ?? true,
+                                        ),
+                                ),
+                                Text(
+                                  '替换原手写笔迹',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                              ],
                             ),
-                      child: Padding(
-                        padding: const .symmetric(vertical: 2),
-                        child: Row(
-                          mainAxisSize: .min,
-                          children: [
-                            Checkbox(
-                              key: const ValueKey(
-                                'handwriting-replace-checkbox',
-                              ),
-                              value: _replaceOriginal,
-                              visualDensity: .compact,
-                              onChanged: _capturingResult
-                                  ? null
-                                  : (value) => setState(
-                                      () => _replaceOriginal = value ?? true,
-                                    ),
-                            ),
-                            Text(
-                              '替换原手写笔迹',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
+                        InkWell(
+                          borderRadius: const .all(.circular(8)),
+                          onTap: _capturingResult
+                              ? null
+                              : () => setState(
+                                  () => _transparentBackground =
+                                      !_transparentBackground,
+                                ),
+                          child: Padding(
+                            padding: const .symmetric(vertical: 2),
+                            child: Row(
+                              mainAxisSize: .min,
+                              children: [
+                                Checkbox(
+                                  key: const ValueKey(
+                                    'handwriting-transparent-checkbox',
+                                  ),
+                                  value: _transparentBackground,
+                                  visualDensity: .compact,
+                                  onChanged: _capturingResult
+                                      ? null
+                                      : (value) => setState(
+                                          () => _transparentBackground =
+                                              value ?? true,
+                                        ),
+                                ),
+                                Text(
+                                  '透明底融合纸面',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Wrap(
@@ -921,6 +1027,30 @@ class _HandwritingRecognitionDialogState
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
+            const SizedBox(width: 8),
+            SegmentedButton<TypesetPasteStyle>(
+              key: const ValueKey('handwriting-style-selector'),
+              showSelectedIcon: false,
+              style: const ButtonStyle(
+                visualDensity: .compact,
+                tapTargetSize: .shrinkWrap,
+              ),
+              segments: [
+                for (final style in TypesetPasteStyle.values)
+                  ButtonSegment<TypesetPasteStyle>(
+                    value: style,
+                    label: Text(
+                      style.label,
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+              ],
+              selected: {_pasteStyle},
+              onSelectionChanged: (s) {
+                if (s.isEmpty) return;
+                setState(() => _pasteStyle = s.first);
+              },
+            ),
             const Spacer(),
             TextButton.icon(
               key: const ValueKey('handwriting-toggle-edit-btn'),
@@ -948,7 +1078,9 @@ class _HandwritingRecognitionDialogState
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: _transparentBackground
+                ? const Color(0xFFFDFCFA)
+                : Colors.white,
             borderRadius: const .all(.circular(kSaberCardRadius)),
             border: Border.all(color: colorScheme.outlineVariant),
           ),
@@ -958,11 +1090,13 @@ class _HandwritingRecognitionDialogState
             child: RepaintBoundary(
               key: _renderCardKey,
               child: ColoredBox(
-                color: Colors.white,
+                color: _transparentBackground
+                    ? Colors.transparent
+                    : Colors.white,
                 child: Padding(
-                  padding: const .symmetric(horizontal: 14, vertical: 10),
+                  padding: const .symmetric(horizontal: 10, vertical: 6),
                   child: Theme(
-                    data: _printTheme,
+                    data: _buildTypesetTheme(),
                     child: StudyResultView(text: _resultText),
                   ),
                 ),

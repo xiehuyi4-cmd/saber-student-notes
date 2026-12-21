@@ -8,7 +8,7 @@ import 'dart:ui' as ui;
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as flutter_quill;
@@ -49,16 +49,19 @@ import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
 import 'package:saber/data/student_batch_import.dart';
+import 'package:saber/data/student_folder_style.dart';
 import 'package:saber/data/student_scratchpad_store.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
+import 'package:saber/data/tools/memory_tape.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/pencil.dart';
 import 'package:saber/data/tools/scribble_eraser.dart';
@@ -290,12 +293,36 @@ class EditorState extends State<Editor> {
       await saveToFile();
       Whiteboard.needsToAutoClearWhiteboard = false;
     } else {
+      _syncNoteProgressAndTabs();
       setState(() {});
       if (!coreInfo.readOnly &&
           coreInfo.pages.isNotEmpty &&
           coreInfo.pages.first.backgroundImage != null) {
         unawaited(_refreshLegacyCroppedCoverIfNeeded(filePath));
       }
+    }
+  }
+
+  int _effectiveReadablePageCount() {
+    if (coreInfo.pages.isEmpty) return 1;
+    if (coreInfo.pages.length > 1 && coreInfo.pages.last.isEmpty) {
+      return coreInfo.pages.length - 1;
+    }
+    return coreInfo.pages.length;
+  }
+
+  void _syncNoteProgressAndTabs() {
+    final path = coreInfo.filePath;
+    if (path.isEmpty || path == Whiteboard.filePath || widget.customTitle != null) {
+      return;
+    }
+    if (!needsNaming) {
+      NoteProgressStore.registerOpenTab(path);
+      NoteProgressStore.record(
+        filePath: path,
+        pageIndex: currentPageIndex,
+        totalPages: _effectiveReadablePageCount(),
+      );
     }
   }
 
@@ -922,7 +949,37 @@ class EditorState extends State<Editor> {
         if (newStroke == null) return;
         if (newStroke.isEmpty) return;
 
+        // Short tap on an existing Memory Tape strip toggles reveal/cover
+        // instead of committing an accidental ink dot on top of the tape.
+        final pts = newStroke.pointVectors;
+        final tapSpan = (Offset(pts.last.x, pts.last.y) -
+                Offset(pts.first.x, pts.first.y))
+            .distance;
+        if (pts.length <= 8 && tapSpan < 11.0) {
+          final hitTape = MemoryTape.hitTestTape(
+            page.strokes,
+            Offset(pts.last.x, pts.last.y),
+          );
+          if (hitTape != null) {
+            MemoryTape.toggleReveal(hitTape);
+            page.redrawStrokes();
+            shouldSave = false;
+            unawaited(HapticFeedback.selectionClick());
+            return;
+          }
+        }
+
         final wasSnappedShape = Pen.lastStrokeWasSnappedShape;
+        final wasRealtimeMapped = Pen.lastStrokeWasRealtimeMapped;
+
+        if (currentTool is Highlighter) {
+          if (MemoryTape.isTapeModeEnabled.value) {
+            newStroke.color = MemoryTape.encodeTapeColor(newStroke.color);
+            newStroke.convertToHighlighterLine();
+          } else if (!wasSnappedShape && stows.straightHighlighter.value) {
+            newStroke.convertToHighlighterLine();
+          }
+        }
 
         if (!wasSnappedShape &&
             stows.scribbleToErase.value &&
@@ -952,6 +1009,7 @@ class EditorState extends State<Editor> {
         if (!wasSnappedShape &&
             stows.autoStraightenLines.value &&
             currentTool is! ShapePen &&
+            currentTool is! Highlighter &&
             newStroke.isStraightLine()) {
           newStroke.convertToLine();
           didStraighten = true;
@@ -964,6 +1022,9 @@ class EditorState extends State<Editor> {
           HandwritingBeautifier.polishStroke(
             newStroke,
             stows.handwritingBeautifyLevel.value,
+            pressureCurve: stows.stylusPressureCurve.value,
+            nibProfile: stows.calligraphyNibProfile.value,
+            alreadyMappedRealtime: wasRealtimeMapped,
           );
         }
 
@@ -1279,6 +1340,7 @@ class EditorState extends State<Editor> {
       ]);
       savingState.value = .saved;
       history.markLastChangeAsSaved();
+      _syncNoteProgressAndTabs();
     } catch (e, st) {
       log.severe('Failed to save file: $e', e, st);
       savingState.value = .waitingToSave;
@@ -1759,7 +1821,10 @@ class EditorState extends State<Editor> {
     final result = await showDialog<HandwritingPasteResult>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => HandwritingRecognitionDialog(strokes: selectedStrokes),
+      builder: (_) => HandwritingRecognitionDialog(
+        strokes: selectedStrokes,
+        targetLineHeight: coreInfo.lineHeight.toDouble(),
+      ),
     );
     if (!mounted || result == null || result.pngBytes.isEmpty) return;
 
@@ -1973,6 +2038,7 @@ class EditorState extends State<Editor> {
 
     if (_filenameFormKey.currentState?.validate() ??
         _validateFilenameTextField(newName) == null) {
+      final oldPath = coreInfo.filePath;
       coreInfo.filePath = await FileManager.moveFile(
         coreInfo.filePath + Editor.extension,
         newName.trim() + Editor.extension,
@@ -1982,6 +2048,8 @@ class EditorState extends State<Editor> {
         coreInfo.filePath.lastIndexOf(Editor.extension),
       );
       needsNaming = false;
+      NoteProgressStore.rename(oldPath, coreInfo.filePath);
+      _syncNoteProgressAndTabs();
     }
 
     final actualName = coreInfo.fileName;
@@ -2370,62 +2438,22 @@ class EditorState extends State<Editor> {
   Stream<({String reference, Uint8List image})> captureStudyDateRange(DateTimeRange range) =>
       captureStudyNotesInDateRange(range, context);
 
-  void _openVocabQuickDrawer() {
+  void _openNoteMistakesSheet({bool startOnVocab = false}) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final activePage = currentPageIndex;
-    if (screenWidth >= 720) {
-      showGeneralDialog<void>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: '关闭生词速记侧栏',
-        barrierColor: Colors.black.withValues(alpha: 0.25),
-        transitionDuration: const Duration(milliseconds: 220),
-        pageBuilder: (dialogCtx, _, _) => Align(
-          alignment: .centerRight,
-          child: Material(
-            color: ColorScheme.of(dialogCtx).surface,
-            elevation: 8,
-            child: SizedBox(
-              width: 390,
-              height: double.infinity,
-              child: VocabQuickDrawer(
-                notePath: coreInfo.filePath,
-                currentPageIndex: activePage,
-              ),
-            ),
-          ),
-        ),
-        transitionBuilder: (_, anim, _, child) => SlideTransition(
-          position: Tween(
-            begin: const Offset(1, 0),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-          child: child,
-        ),
-      );
-      return;
-    }
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.78,
-        child: VocabQuickDrawer(
-          notePath: coreInfo.filePath,
-          currentPageIndex: activePage,
-        ),
-      ),
+    Widget buildDrawer() => _EditorStudySideDrawer(
+      notePath: coreInfo.filePath,
+      noteName: coreInfo.fileName,
+      currentPageIndex: activePage,
+      initialVocabTab: startOnVocab,
+      onClipCurrentPage: () => unawaited(openStudentReview()),
     );
-  }
 
-  void _openNoteMistakesSheet() {
-    final screenWidth = MediaQuery.sizeOf(context).width;
     if (screenWidth >= 720) {
       showGeneralDialog<void>(
         context: context,
         barrierDismissible: true,
-        barrierLabel: '关闭错题侧栏',
+        barrierLabel: '关闭学习侧栏',
         barrierColor: Colors.black.withValues(alpha: 0.25),
         transitionDuration: const Duration(milliseconds: 220),
         pageBuilder: (dialogCtx, _, _) => Align(
@@ -2436,11 +2464,7 @@ class EditorState extends State<Editor> {
             child: SizedBox(
               width: 420,
               height: double.infinity,
-              child: EditorNoteMistakesSheet(
-                notePath: coreInfo.filePath,
-                noteName: coreInfo.fileName,
-                onClipCurrentPage: () => unawaited(openStudentReview()),
-              ),
+              child: buildDrawer(),
             ),
           ),
         ),
@@ -2460,14 +2484,22 @@ class EditorState extends State<Editor> {
       showDragHandle: true,
       backgroundColor: ColorScheme.of(context).surface,
       builder: (_) => FractionallySizedBox(
-        heightFactor: 0.78,
-        child: EditorNoteMistakesSheet(
-          notePath: coreInfo.filePath,
-          noteName: coreInfo.fileName,
-          onClipCurrentPage: () => unawaited(openStudentReview()),
-        ),
+        heightFactor: 0.80,
+        child: buildDrawer(),
       ),
     );
+  }
+
+  Future<void> _switchToDocumentTab(String targetPath) async {
+    final normTarget = StudentFolderStyle.normalizeFolderPath(targetPath);
+    final normCurrent = StudentFolderStyle.normalizeFolderPath(
+      coreInfo.filePath,
+    );
+    if (normTarget.isEmpty || normTarget == normCurrent) return;
+    _syncNoteProgressAndTabs();
+    await saveToFile();
+    if (!mounted) return;
+    GoRouter.of(context).pushReplacement(RoutePaths.editFilePath(normTarget));
   }
 
   Future<void> openStudentReview() async {
@@ -2690,7 +2722,9 @@ class EditorState extends State<Editor> {
 
               if (currentTool is Highlighter) {
                 (currentTool as Highlighter).color = color.withAlpha(
-                  Highlighter.alpha,
+                  MemoryTape.isTapeModeEnabled.value
+                      ? MemoryTape.tapeAlpha
+                      : Highlighter.alpha,
                 );
               } else if (currentTool is Pen) {
                 (currentTool as Pen).color = color;
@@ -2814,7 +2848,7 @@ class EditorState extends State<Editor> {
       child: Scaffold(
         backgroundColor: Theme.brightnessOf(context) == .dark
             ? SaberTheme.darkCanvas
-            : const Color(0xFFECEEF2),
+            : const Color(0xFFEAE7E0),
         appBar: DynamicMaterialApp.isFullscreen
             ? null
             : AppBar(
@@ -2822,6 +2856,22 @@ class EditorState extends State<Editor> {
                 scrolledUnderElevation: 0,
                 backgroundColor: colorScheme.surface,
                 titleSpacing: 4,
+                bottom: (widget.customTitle == null &&
+                        coreInfo.filePath != Whiteboard.filePath &&
+                        stows.openDocumentTabs.value.length >= 2)
+                    ? PreferredSize(
+                        preferredSize: const Size.fromHeight(34),
+                        child: _EditorDocumentTabsBar(
+                          currentPath: coreInfo.filePath,
+                          onSelectTab: _switchToDocumentTab,
+                          onOpenSwitcher: _openQuickNoteSwitcher,
+                          onCloseTab: (path) {
+                            NoteProgressStore.closeTab(path);
+                            setState(() {});
+                          },
+                        ),
+                      )
+                    : null,
                 title: widget.customTitle != null
                     ? Text(
                         widget.customTitle!,
@@ -2856,6 +2906,53 @@ class EditorState extends State<Editor> {
                   triggerSave: saveAndExit,
                 ),
                 actions: [
+                  if (coreInfo.pages.isNotEmpty &&
+                      currentPageIndex < coreInfo.pages.length &&
+                      coreInfo.pages[currentPageIndex].strokes.any(
+                        MemoryTape.isTapeStroke,
+                      ))
+                    ValueListenableBuilder<int>(
+                      valueListenable: MemoryTape.revision,
+                      builder: (context, _, _) {
+                        final pageStrokes =
+                            coreInfo.pages[currentPageIndex].strokes;
+                        final allRevealed = pageStrokes
+                            .where(MemoryTape.isTapeStroke)
+                            .every(MemoryTape.isRevealed);
+                        return Padding(
+                          padding: const .only(right: 4),
+                          child: TextButton.icon(
+                            key: const ValueKey('editor-memory-tape-peek-all'),
+                            style: TextButton.styleFrom(
+                              visualDensity: .compact,
+                              padding: const .symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              backgroundColor: colorScheme.primaryContainer
+                                  .withValues(alpha: 0.7),
+                            ),
+                            onPressed: () {
+                              MemoryTape.setPageRevealed(
+                                pageStrokes,
+                                !allRevealed,
+                              );
+                              coreInfo.pages[currentPageIndex].redrawStrokes();
+                            },
+                            icon: Icon(
+                              allRevealed
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              allRevealed ? '全部盖上' : '全部揭开',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   IconButton(
                     key: const ValueKey('editor-toolbar-toggle'),
                     style: IconButton.styleFrom(
@@ -2879,7 +2976,8 @@ class EditorState extends State<Editor> {
                       setState(() => _toolbarCollapsed = !_toolbarCollapsed);
                     },
                   ),
-                  if (widget.customTitle == null)
+                  if (widget.customTitle == null &&
+                      stows.openDocumentTabs.value.length < 2)
                     IconButton(
                       icon: const Icon(Icons.swap_horiz_outlined, size: 20),
                       tooltip: '快速切换最近笔记',
@@ -2902,47 +3000,14 @@ class EditorState extends State<Editor> {
                     tooltip: _scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸（分屏/浮窗）',
                     onPressed: _toggleScratchpad,
                   ),
-                  if (!kIsWeb && Platform.isAndroid)
-                    IconButton(
-                      icon: const Icon(Icons.auto_awesome_outlined, size: 20),
-                      tooltip: '整理本页学习内容',
-                      onPressed: openStudentReview,
-                    ),
                   if (widget.customTitle == null)
                     IconButton(
                       key: const ValueKey('editor-note-mistakes-btn'),
                       icon: const Icon(Icons.auto_stories_outlined, size: 20),
-                      tooltip: '查看本笔记关联错题',
+                      tooltip: '学习侧栏（错题 · 生词 · AI 整理）',
                       onPressed: _openNoteMistakesSheet,
                     ),
-                  if (widget.customTitle == null &&
-                      coreInfo.filePath.isNotEmpty)
-                    IconButton(
-                      key: const ValueKey('editor-vocab-drawer-btn'),
-                      icon: const Icon(Icons.translate_rounded, size: 20),
-                      tooltip: '精读生词速记（英语生词本）',
-                      onPressed: _openVocabQuickDrawer,
-                    ),
-                  const SizedBox(width: 4),
-                  if (MediaQuery.sizeOf(context).width >= 600)
-                    IconButton(
-                      icon: const AdaptiveIcon(
-                        icon: Icons.insert_page_break,
-                        cupertinoIcon: CupertinoIcons.add,
-                        size: 20,
-                      ),
-                      tooltip: t.editor.menu.insertPage,
-                      onPressed: () => setState(() {
-                        final currentPageIndex = this.currentPageIndex;
-                        insertPageAfter(currentPageIndex);
-                        CanvasGestureDetector.scrollToPage(
-                          pageIndex: currentPageIndex + 1,
-                          pages: coreInfo.pages,
-                          screenWidth: MediaQuery.sizeOf(context).width,
-                          transformationController: _transformationController,
-                        );
-                      }),
-                    ),
+                  const SizedBox(width: 2),
                   IconButton(
                     icon: const AdaptiveIcon(
                       icon: Icons.grid_view,
@@ -3388,5 +3453,254 @@ class EditorState extends State<Editor> {
     } finally {
       coreInfo.dispose();
     }
+  }
+}
+
+/// Single-row document tabs bar allowing 1-tap switching across 2–5 active
+/// lecture PDFs and exercise notebooks without opening a modal picker.
+class _EditorDocumentTabsBar extends StatelessWidget {
+  const new({
+    required this.currentPath,
+    required this.onSelectTab,
+    required this.onOpenSwitcher,
+    required this.onCloseTab,
+  });
+
+  final String currentPath;
+  final ValueChanged<String> onSelectTab;
+  final VoidCallback onOpenSwitcher;
+  final ValueChanged<String> onCloseTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = ColorScheme.of(context);
+    final isDark = Theme.brightnessOf(context) == .dark;
+    final normCurrent = StudentFolderStyle.normalizeFolderPath(currentPath);
+
+    return ValueListenableBuilder<List<String>>(
+      valueListenable: stows.openDocumentTabs,
+      builder: (context, rawTabs, _) {
+        final tabs = <String>[
+          for (final t in rawTabs)
+            if (StudentFolderStyle.normalizeFolderPath(t).isNotEmpty)
+              StudentFolderStyle.normalizeFolderPath(t),
+        ];
+        if (normCurrent.isNotEmpty && !tabs.contains(normCurrent)) {
+          tabs.add(normCurrent);
+        }
+
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: isDark ? SaberTheme.darkRail : SaberTheme.lightRail,
+            border: Border(
+              top: BorderSide(
+                color: cs.outlineVariant.withValues(alpha: 0.55),
+                width: 0.6,
+              ),
+              bottom: BorderSide(
+                color: cs.outlineVariant.withValues(alpha: 0.55),
+                width: 0.6,
+              ),
+            ),
+          ),
+          child: SizedBox(
+            height: 34,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListView.separated(
+                    key: const ValueKey('editor-document-tabs'),
+                    scrollDirection: .horizontal,
+                    padding: const .symmetric(horizontal: 10, vertical: 4),
+                    itemCount: tabs.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (context, i) {
+                      final tabPath = tabs[i];
+                      final active = tabPath == normCurrent;
+                      final slash = tabPath.lastIndexOf('/');
+                      final label = slash >= 0
+                          ? tabPath.substring(slash + 1)
+                          : tabPath;
+                      final folder = StudentFolderStyle.parentFolderOf(tabPath);
+                      final dot = folder.isNotEmpty
+                          ? StudentFolderStyle.dotColorFor(folder, cs.primary)
+                          : cs.primary;
+
+                      return Material(
+                        color: active
+                            ? cs.surface
+                            : cs.surface.withValues(alpha: isDark ? 0.35 : 0.5),
+                        borderRadius: const .all(.circular(8)),
+                        child: InkWell(
+                          onTap: active ? null : () => onSelectTab(tabPath),
+                          borderRadius: const .all(.circular(8)),
+                          child: Padding(
+                            padding: const .only(left: 9, right: 5),
+                            child: Row(
+                              mainAxisSize: .min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: dot,
+                                    shape: .circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 148,
+                                  ),
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    overflow: .ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: active ? .w600 : .w500,
+                                      color: active
+                                          ? cs.onSurface
+                                          : cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                if (!active) ...[
+                                  const SizedBox(width: 3),
+                                  InkWell(
+                                    borderRadius: const .all(.circular(6)),
+                                    onTap: () => onCloseTab(tabPath),
+                                    child: Padding(
+                                      padding: const .all(2),
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        size: 13,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ] else
+                                  const SizedBox(width: 4),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                IconButton(
+                  tooltip: '快速切换最近笔记',
+                  visualDensity: .compact,
+                  padding: const .symmetric(horizontal: 8),
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 30,
+                  ),
+                  icon: Icon(
+                    Icons.swap_horiz_outlined,
+                    size: 17,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  onPressed: onOpenSwitcher,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Unified Editor study side-drawer consolidating Related Mistakes, English
+/// Vocabulary Quick Drawer, and 1-tap Page Clipping into one clean panel.
+class _EditorStudySideDrawer extends StatefulWidget {
+  const new({
+    required this.notePath,
+    required this.noteName,
+    required this.currentPageIndex,
+    required this.onClipCurrentPage,
+    this.initialVocabTab = false,
+  });
+
+  final String notePath;
+  final String noteName;
+  final int currentPageIndex;
+  final VoidCallback onClipCurrentPage;
+  final bool initialVocabTab;
+
+  @override
+  State<_EditorStudySideDrawer> createState() => _EditorStudySideDrawerState();
+}
+
+class _EditorStudySideDrawerState extends State<_EditorStudySideDrawer> {
+  late var _showVocab = widget.initialVocabTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = ColorScheme.of(context);
+    return Column(
+      children: [
+        Padding(
+          padding: const .fromLTRB(14, 10, 14, 6),
+          child: Row(
+            children: [
+              SegmentedButton<bool>(
+                key: const ValueKey('editor-study-drawer-tabs'),
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: .compact,
+                  tapTargetSize: .shrinkWrap,
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.auto_stories_outlined, size: 15),
+                    label: Text('关联错题', style: TextStyle(fontSize: 12.5)),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.translate_rounded, size: 15),
+                    label: Text('生词速记', style: TextStyle(fontSize: 12.5)),
+                  ),
+                ],
+                selected: {_showVocab},
+                onSelectionChanged: (s) {
+                  if (s.isEmpty) return;
+                  setState(() => _showVocab = s.first);
+                },
+              ),
+              const Spacer(),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: .compact,
+                  padding: const .symmetric(horizontal: 8, vertical: 4),
+                ),
+                onPressed: () {
+                  Navigator.of(context).maybePop();
+                  widget.onClipCurrentPage();
+                },
+                icon: const Icon(Icons.auto_awesome_outlined, size: 15),
+                label: const Text('整理本页', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: cs.outlineVariant),
+        Expanded(
+          child: _showVocab
+              ? VocabQuickDrawer(
+                  notePath: widget.notePath,
+                  currentPageIndex: widget.currentPageIndex,
+                )
+              : EditorNoteMistakesSheet(
+                  notePath: widget.notePath,
+                  noteName: widget.noteName,
+                  onClipCurrentPage: widget.onClipCurrentPage,
+                ),
+        ),
+      ],
+    );
   }
 }

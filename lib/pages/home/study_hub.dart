@@ -25,6 +25,10 @@ enum _StudyHubTab { mistakes, vocab }
 class StudyHubPage extends StatefulWidget {
   const new({super.key, this.initialNotePath});
 
+  /// One-shot hint set by Home's review strip when mistakes are clear (`0`)
+  /// while English vocabulary cards are due (`> 0`).
+  static var preferVocabOnNextOpen = false;
+
   /// Optional note path passed when jumping directly from a note card.
   final String? initialNotePath;
 
@@ -53,6 +57,10 @@ class _StudyHubPageState extends State<StudyHubPage> {
   @override
   void initState() {
     super.initState();
+    if (StudyHubPage.preferVocabOnNextOpen) {
+      _activeTab = _StudyHubTab.vocab;
+      StudyHubPage.preferVocabOnNextOpen = false;
+    }
     StudyReviewStore.revision.addListener(_onStoreChanged);
     _loadData();
     if (widget.initialNotePath != null &&

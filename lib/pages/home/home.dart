@@ -7,6 +7,7 @@ import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
+import 'package:saber/data/student_ai/vocab_store.dart';
 import 'package:saber/pages/home/browse.dart';
 import 'package:saber/pages/home/recent_notes.dart';
 import 'package:saber/pages/home/settings.dart';
@@ -42,6 +43,7 @@ class _HomePageState extends State<HomePage> {
     DynamicMaterialApp.addFullscreenListener(_setState);
     super.initState();
     unawaited(StudyReviewStore.loadAll());
+    unawaited(VocabStore.loadAll());
     _showDialogs();
   }
 

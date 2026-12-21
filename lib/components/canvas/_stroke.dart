@@ -10,6 +10,7 @@ import 'package:saber/components/canvas/_circle_stroke.dart';
 import 'package:saber/components/canvas/_rectangle_stroke.dart';
 import 'package:saber/data/extensions/list_extensions.dart';
 import 'package:saber/data/extensions/point_extensions.dart';
+import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:sbn/has_size.dart';
 import 'package:sbn/tool_id.dart';
 
@@ -265,17 +266,34 @@ class Stroke {
 
   @protected
   List<Offset> getPolygon({required StrokeQuality quality}) {
-    if (!pressureEnabled) {
+    final hasPointPressures =
+        points.isNotEmpty && points.every((pt) => pt.pressure != null);
+    if (!pressureEnabled && !hasPointPressures) {
       options.simulatePressure = false;
     }
     final rememberSimulatedPressure =
         quality == .high && options.simulatePressure && options.isComplete;
 
-    final polygon = getStroke(
-      skipPoints(points, quality.N),
-      options: quality.isLowQuality
+    var sampled = skipPoints(points, quality.N);
+    var hasCorners = false;
+    if (quality == .high &&
+        options.isComplete &&
+        (toolId == .fountainPen || toolId == .ballpointPen)) {
+      (sampled, hasCorners) = HandwritingBeautifier.anchorSharpCorners(sampled);
+    }
+
+    final effectiveOptions = HandwritingBeautifier.adaptOptionsForStroke(
+      quality.isLowQuality
           ? options.copyWith(simulatePressure: false)
           : options,
+      sampled,
+      toolId: toolId,
+      hasCorners: hasCorners,
+    );
+
+    final polygon = getStroke(
+      sampled,
+      options: effectiveOptions,
       rememberSimulatedPressure: rememberSimulatedPressure,
     );
 
@@ -410,6 +428,38 @@ class Stroke {
     options.isComplete = true;
     options.start.taperEnabled = false;
     options.end.taperEnabled = false;
+  }
+
+  /// Straightens a highlighter stroke cleanly between its endpoints, snapping
+  /// near-horizontal sweeps (`<= 14°`) perfectly level for textbook reading.
+  void convertToHighlighterLine() {
+    if (points.length < 2) return;
+    final pressure = points.map((point) => point.pressure ?? 0.5).average;
+    final firstPoint = PointVector.fromOffset(
+      offset: points.first,
+      pressure: pressure,
+    );
+    var lastPoint = PointVector.fromOffset(
+      offset: points.last,
+      pressure: pressure,
+    );
+    final dx = (lastPoint.dx - firstPoint.dx).abs();
+    final dy = (lastPoint.dy - firstPoint.dy).abs();
+    final angle = atan2(dy, dx);
+    if (angle < 14 * pi / 180) {
+      lastPoint = PointVector(lastPoint.dx, firstPoint.dy, lastPoint.pressure);
+    } else if (angle > pi / 2 - 8 * pi / 180) {
+      lastPoint = PointVector(firstPoint.dx, lastPoint.dy, lastPoint.pressure);
+    }
+    points
+      ..clear()
+      ..add(firstPoint)
+      ..add(lastPoint)
+      ..add(lastPoint);
+    options.isComplete = true;
+    options.start.taperEnabled = false;
+    options.end.taperEnabled = false;
+    markPolygonNeedsUpdating();
   }
 
   /// Snaps a line to either horizontal or vertical

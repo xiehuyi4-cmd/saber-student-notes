@@ -3,6 +3,12 @@ import 'package:material_ui/material_ui.dart';
 const saberSansSerifFontFallbacks = [
   'Adwaita Sans',
   'Inter',
+  'MiSans',
+  'HarmonyOS Sans SC',
+  'PingFang SC',
+  'Noto Sans CJK SC',
+  'Noto Sans SC',
+  'Source Han Sans SC',
   'Noto Sans',
   'Roboto',
   'Cantarell',
@@ -11,6 +17,7 @@ const saberSansSerifFontFallbacks = [
   'AtkinsonHyperlegibleNext',
   'Atkinson Hyperlegible',
   'AtkinsonHyperlegible',
+  'Microsoft YaHei',
   'sans-serif',
   'Ubuntu',
   'packages/yaru/Ubuntu',
@@ -23,6 +30,18 @@ const saberSansSerifFontFallbacks = [
   '.SF UI Text',
   'Segoe UI',
 ];
+const saberSerifFontFallbacks = [
+  'Georgia',
+  'Times New Roman',
+  'Noto Serif CJK SC',
+  'Noto Serif SC',
+  'Source Han Serif SC',
+  'Songti SC',
+  'STSong',
+  'SimSun',
+  'serif',
+  ...saberSansSerifFontFallbacks,
+];
 const saberMonoFontFallbacks = [
   'Fira Mono',
   'ui-monospace',
@@ -31,6 +50,9 @@ const saberMonoFontFallbacks = [
   'Menlo',
   'Consolas',
   'DejaVu Sans Mono',
+  'MiSans',
+  'Noto Sans CJK SC',
+  'Microsoft YaHei',
   'monospace',
 ];
 const saberHandwritingFontFallbacks = [
@@ -42,6 +64,12 @@ const saberHandwritingFontFallbacks = [
   'Chilanka',
   'TSCu_Comic',
   'Coming Soon',
+  'Kaiti SC',
+  'STKaiti',
+  'KaiTi',
+  'DFKai-SB',
+  'FangSong',
+  'Noto Serif CJK SC',
   'casual',
   'cursive',
   'handwriting',

@@ -226,6 +226,29 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Glass-screen stylus pressure curve mapping.
+  final stylusPressureCurve = PlainStow(
+    'stylusPressureCurve',
+    StylusPressureCurve.balanced,
+    codec: const EnumCodec(StylusPressureCurve.values),
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Nib profile for Chinese calligraphy & STEM formula writing.
+  final calligraphyNibProfile = PlainStow(
+    'calligraphyNibProfile',
+    CalligraphyNibProfile.roundPen,
+    codec: const EnumCodec(CalligraphyNibProfile.values),
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Automatically straightens highlighter strokes horizontally on lift-off.
+  final straightHighlighter = PlainStow(
+    'straightHighlighter',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
   final printPageIndicators = PlainStow(
     'printPageIndicators',
     false,
@@ -370,6 +393,21 @@ class Stows {
   );
   final noteBookmarks = PlainStow<List<String>>(
     'noteBookmarks',
+    [],
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Lightweight O(1) JSON cache mapping normalized note path ->
+  /// `{"p": lastPageIndex, "t": totalPages}` for Home progress rings.
+  final noteProgressJson = PlainStow(
+    'noteProgressJson',
+    '{}',
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Recently active Editor document tabs for instant 1-tap switching.
+  final openDocumentTabs = PlainStow<List<String>>(
+    'openDocumentTabs',
     [],
     volatile: !_isOnMainIsolate,
   );

@@ -14,6 +14,8 @@ class _PenFeelPreset {
     required this.thinning,
     required this.taper,
     required this.beautifyLevel,
+    this.nibProfile = .roundPen,
+    this.pressureCurve = .balanced,
   });
 
   final String name;
@@ -22,9 +24,31 @@ class _PenFeelPreset {
   final double thinning;
   final double taper;
   final HandwritingBeautifyLevel beautifyLevel;
+  final CalligraphyNibProfile nibProfile;
+  final StylusPressureCurve pressureCurve;
 }
 
 const _penFeelPresets = <_PenFeelPreset>[
+  _PenFeelPreset(
+    name: '子弹中性笔',
+    smoothing: 0.48,
+    streamline: 0.42,
+    thinning: 0.22,
+    taper: 0.34,
+    beautifyLevel: .crisp,
+    nibProfile: .gelBullet,
+    pressureCurve: .lightEffortless,
+  ),
+  _PenFeelPreset(
+    name: '35° 扁尖硬笔',
+    smoothing: 0.56,
+    streamline: 0.46,
+    thinning: 0.68,
+    taper: 0.58,
+    beautifyLevel: .crisp,
+    nibProfile: .chisel35,
+    pressureCurve: .balanced,
+  ),
   _PenFeelPreset(
     name: '秀丽钢笔',
     smoothing: 0.62,
@@ -32,6 +56,8 @@ const _penFeelPresets = <_PenFeelPreset>[
     thinning: 0.64,
     taper: 0.55,
     beautifyLevel: .natural,
+    nibProfile: .roundPen,
+    pressureCurve: .balanced,
   ),
   _PenFeelPreset(
     name: '稳重防抖',
@@ -40,6 +66,8 @@ const _penFeelPresets = <_PenFeelPreset>[
     thinning: 0.45,
     taper: 0.35,
     beautifyLevel: .crisp,
+    nibProfile: .roundPen,
+    pressureCurve: .balanced,
   ),
   _PenFeelPreset(
     name: '锐利速记',
@@ -48,6 +76,8 @@ const _penFeelPresets = <_PenFeelPreset>[
     thinning: 0.35,
     taper: 0.20,
     beautifyLevel: .natural,
+    nibProfile: .gelBullet,
+    pressureCurve: .lightEffortless,
   ),
   _PenFeelPreset(
     name: '钢笔强笔锋',
@@ -56,6 +86,8 @@ const _penFeelPresets = <_PenFeelPreset>[
     thinning: 0.75,
     taper: 0.75,
     beautifyLevel: .natural,
+    nibProfile: .chisel35,
+    pressureCurve: .firmControl,
   ),
   _PenFeelPreset(
     name: '默认原版',
@@ -64,11 +96,13 @@ const _penFeelPresets = <_PenFeelPreset>[
     thinning: 0.50,
     taper: 0.0,
     beautifyLevel: .off,
+    nibProfile: .roundPen,
+    pressureCurve: .balanced,
   ),
 ];
 
-/// Modal dialog for tuning handwriting beautification, calligraphic taper,
-/// smoothing, streamline stabilization, and pressure thinning.
+/// Modal dialog for tuning handwriting beautification, calligraphic nib shape,
+/// glass pressure curve, taper, smoothing, streamline, and pressure thinning.
 class PenFeelDialog extends StatefulWidget {
   const new({super.key, required this.pen});
 
@@ -93,6 +127,8 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
     double? thinning,
     double? taper,
     HandwritingBeautifyLevel? beautifyLevel,
+    CalligraphyNibProfile? nibProfile,
+    StylusPressureCurve? pressureCurve,
   }) {
     setState(() {
       if (smoothing != null) widget.pen.options.smoothing = smoothing;
@@ -103,6 +139,12 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
       }
       if (beautifyLevel != null) {
         stows.handwritingBeautifyLevel.value = beautifyLevel;
+      }
+      if (nibProfile != null) {
+        stows.calligraphyNibProfile.value = nibProfile;
+      }
+      if (pressureCurve != null) {
+        stows.stylusPressureCurve.value = pressureCurve;
       }
     });
     _persist();
@@ -115,6 +157,8 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
     final supportsPressure = widget.pen.pressureEnabled;
     final taperFactor = HandwritingBeautifier.readTaperFactor(options);
     final beautifyLevel = stows.handwritingBeautifyLevel.value;
+    final nibProfile = stows.calligraphyNibProfile.value;
+    final pressureCurve = stows.stylusPressureCurve.value;
 
     return AlertDialog(
       title: Row(
@@ -130,14 +174,14 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
         ],
       ),
       content: SizedBox(
-        width: 440,
+        width: 460,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                height: 84,
+                height: 88,
                 width: double.infinity,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -151,6 +195,8 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                       color: widget.pen.color,
                       pressureEnabled: supportsPressure,
                       beautifyLevel: beautifyLevel,
+                      nibProfile: nibProfile,
+                      pressureCurve: pressureCurve,
                     ),
                   ),
                 ),
@@ -169,13 +215,75 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                         thinning: preset.thinning,
                         taper: preset.taper,
                         beautifyLevel: preset.beautifyLevel,
+                        nibProfile: preset.nibProfile,
+                        pressureCurve: preset.pressureCurve,
                       ),
                     ),
                 ],
               ),
               const SizedBox(height: 14),
               const Text(
-                '手写字体美化（去毛刺与抖动抚平）',
+                '笔尖形态（汉字结构与公式清晰度）',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                nibProfile.subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<CalligraphyNibProfile>(
+                  key: const ValueKey('calligraphy_nib_selector'),
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final nib in CalligraphyNibProfile.values)
+                      ButtonSegment<CalligraphyNibProfile>(
+                        value: nib,
+                        label: Text(nib.label),
+                      ),
+                  ],
+                  selected: {nibProfile},
+                  onSelectionChanged: (selection) {
+                    if (selection.isEmpty) return;
+                    _apply(nibProfile: selection.first);
+                  },
+                ),
+              ),
+              if (supportsPressure) ...[
+                const SizedBox(height: 14),
+                const Text(
+                  '平板玻璃屏压感曲线',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<StylusPressureCurve>(
+                    key: const ValueKey('stylus_pressure_curve_selector'),
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final curve in StylusPressureCurve.values)
+                        ButtonSegment<StylusPressureCurve>(
+                          value: curve,
+                          label: Text(curve.label),
+                        ),
+                    ],
+                    selected: {pressureCurve},
+                    onSelectionChanged: (selection) {
+                      if (selection.isEmpty) return;
+                      _apply(pressureCurve: selection.first);
+                    },
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              const Text(
+                '手写字体美化（去毛刺与保折角防抖）',
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
@@ -208,8 +316,8 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
               ),
               const SizedBox(height: 14),
               _FeelSlider(
-                label: '起收笔锋 (Taper)',
-                subtitle: '为汉字起笔与收笔增加自然出锋，告别平头线条',
+                label: '自适应起收笔锋 (Taper)',
+                subtitle: '长撇长捺舒展出锋，短点与公式角标自动收敛不牙签化',
                 value: taperFactor,
                 min: 0.0,
                 max: 1.0,
@@ -217,7 +325,7 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
               ),
               _FeelSlider(
                 label: '流线防抖 (Streamline)',
-                subtitle: '数值越高越稳、减少手抖；越低越跟手',
+                subtitle: '数值越高长线条越稳；汉字 90° 折角会自动保留棱角',
                 value: options.streamline.clamp(0.0, 0.95).toDouble(),
                 min: 0.0,
                 max: 0.95,
@@ -225,7 +333,7 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
               ),
               _FeelSlider(
                 label: '笔迹平滑 (Smoothing)',
-                subtitle: '让转折和弧线更圆润柔和',
+                subtitle: '让弧线与压感过渡更细腻圆润',
                 value: options.smoothing.clamp(0.0, 0.95).toDouble(),
                 min: 0.0,
                 max: 0.95,
@@ -237,7 +345,7 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                     : '笔锋粗细变化 (Thinning)',
                 subtitle: supportsPressure
                     ? '数值越高，按压轻重带来的粗细差异越明显'
-                    : '圆珠笔无压感，仅在启用压感笔刷（钢笔）时生效',
+                    : '圆珠笔无压感，切换 35° 扁尖硬笔可获得方向粗细感',
                 value: options.thinning.clamp(0.0, 0.90).toDouble(),
                 min: 0.0,
                 max: 0.90,
@@ -257,6 +365,8 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
             thinning: 0.50,
             taper: 0.0,
             beautifyLevel: .natural,
+            nibProfile: .roundPen,
+            pressureCurve: .balanced,
           ),
           child: const Text('恢复默认'),
         ),
@@ -334,25 +444,30 @@ class _StrokePreviewPainter extends CustomPainter {
     required this.color,
     required this.pressureEnabled,
     required this.beautifyLevel,
+    required this.nibProfile,
+    required this.pressureCurve,
   });
 
   final StrokeOptions options;
   final Color color;
   final bool pressureEnabled;
   final HandwritingBeautifyLevel beautifyLevel;
+  final CalligraphyNibProfile nibProfile;
+  final StylusPressureCurve pressureCurve;
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Draw a Chinese-inspired corner stroke (横折) + smooth wave + exit flick
     final rawPoints = <PointVector>[];
     const count = 48;
     for (var i = 0; i < count; i++) {
       final t = i / (count - 1);
       final x = 24 + (size.width - 48) * t;
-      final jitter = (i.isEven ? 1.0 : -1.0) * 1.6 * math.sin(t * math.pi);
+      final jitter = (i.isEven ? 1.0 : -1.0) * 1.5 * math.sin(t * math.pi);
       final y = size.height / 2 + math.sin(t * math.pi * 2.4) * 18 + jitter;
       final pressure = pressureEnabled
-          ? (0.25 + 0.7 * math.sin(t * math.pi)).clamp(0.1, 1.0).toDouble()
-          : 0.5;
+          ? (0.24 + 0.68 * math.sin(t * math.pi)).clamp(0.1, 1.0).toDouble()
+          : 0.54;
       rawPoints.add(PointVector(x, y, pressure));
     }
 
@@ -362,12 +477,22 @@ class _StrokePreviewPainter extends CustomPainter {
       strokeSize: previewSize,
       pressureEnabled: pressureEnabled,
       level: beautifyLevel,
+      pressureCurve: pressureCurve,
+      nibProfile: nibProfile,
+      applyCurveMapping: true,
     );
 
-    final previewOptions = options.copyWith(
-      size: previewSize,
-      simulatePressure: false,
-      isComplete: true,
+    final previewOptions = HandwritingBeautifier.adaptOptionsForStroke(
+      options.copyWith(
+        size: previewSize,
+        simulatePressure: false,
+        isComplete: true,
+        thinning: (!pressureEnabled && nibProfile == .chisel35)
+            ? 0.58
+            : options.thinning,
+      ),
+      points,
+      toolId: .fountainPen,
     );
     final polygon = getStroke(points, options: previewOptions);
     if (polygon.isEmpty) return;
