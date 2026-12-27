@@ -7,14 +7,17 @@ import 'package:image/image.dart' as im;
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:pdfrx/pdfrx.dart' as pdfrx;
 import 'package:pool/pool.dart';
 import 'package:saber/components/canvas/_circle_stroke.dart';
 import 'package:saber/components/canvas/_rectangle_stroke.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas_preview.dart';
+import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/is_this_a_test.dart';
+import 'package:saber/data/pdf_font_fallback.dart';
 import 'package:screenshot/screenshot.dart';
 
 abstract class EditorExporter {
@@ -173,11 +176,19 @@ abstract class EditorExporter {
       ?page.backgroundImage,
       ...page.images,
     ].where((image) => !image.loadedIn).toList(growable: false);
-    await Future.wait(imagesToLoad.map((image) => image.loadIn()))
-        .timeout(const Duration(seconds: 10), onTimeout: () => const []);
-
+    ui.Image? renderedBackground;
     try {
+      await Future.wait(imagesToLoad.map((image) => image.loadIn()))
+          .timeout(const Duration(seconds: 10), onTimeout: () => const []);
       targetSize ??= page.size;
+      // PdfPageView paints asynchronously, even after the document has loaded.
+      // Do not snapshot its first (empty) frame on slow devices.
+      final background = page.backgroundImage;
+      if (background is PdfEditorImage) {
+        renderedBackground = await _renderPdfBackground(
+          background, targetSize.width * pixelRatio,
+        );
+      }
       coreInfo = coreInfo.copyWith(
         pages: [for (var i = 0; i < coreInfo.pages.length; ++i) page],
       );
@@ -185,6 +196,7 @@ abstract class EditorExporter {
         EditorExporterTheme(
           targetSize: targetSize,
           child: CanvasPreview(
+            renderedBackground: renderedBackground,
             pageIndex: pageIndex,
             height: cropHeight,
             coreInfo: coreInfo,
@@ -195,9 +207,58 @@ abstract class EditorExporter {
         delay: isThisATest ? .zero : const Duration(milliseconds: 200),
       );
     } finally {
+      renderedBackground?.dispose();
       for (final image in imagesToLoad) unawaited(image.loadOut());
       page.disposeClonedData();
     }
+  }
+
+  static Future<ui.Image> _renderPdfBackground(
+    PdfEditorImage background,
+    double pixelWidth,
+  ) async {
+    final document = await background.assetCache.pdfDocumentCache.load(
+      background.pdfFile?.path ?? 'inline_pdf_${background.id}.pdf',
+      pdfBytes: background.pdfBytes,
+    );
+    final pdfrx.PdfPage page = document.pages[background.pdfPage];
+    await page.ensureLoaded();
+    final limit = (4096 * page.width / page.height).round().clamp(1, 4096);
+    final width = pixelWidth.round().clamp(1, limit);
+    final height = (width * page.height / page.width).round().clamp(1, 4096);
+    Future<ui.Image> render() async {
+      final raster = await page.render(
+        x: 0, y: 0, width: width, height: height,
+        fullWidth: width.toDouble(), fullHeight: height.toDouble(),
+        backgroundColor: 0xFFFFFFFF,
+      );
+      if (raster == null) throw StateError('PDF rendering cancelled');
+      try {
+        final pixels = await ui.ImmutableBuffer.fromUint8List(raster.pixels);
+        final descriptor = ui.ImageDescriptor.raw(
+          pixels, width: raster.width, height: raster.height,
+          pixelFormat: ui.PixelFormat.bgra8888,
+        );
+        try {
+          final codec = await descriptor.instantiateCodec();
+          try {
+            return (await codec.getNextFrame()).image;
+          } finally {
+            codec.dispose();
+          }
+        } finally {
+          descriptor.dispose();
+          pixels.dispose();
+        }
+      } finally {
+        raster.dispose();
+      }
+    }
+
+    final image = await render();
+    if (!await waitForPendingPdfFontRegistrations()) return image;
+    image.dispose();
+    return render();
   }
 }
 

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
@@ -9,11 +11,13 @@ class CanvasPreview extends StatelessWidget implements PreferredSizeWidget {
   new({
     super.key,
     this.pageIndex = 0,
+    this.renderedBackground,
     required this.height,
     required this.coreInfo,
   });
 
   final int pageIndex;
+  final ui.Image? renderedBackground;
   final double? height;
   final EditorCoreInfo coreInfo;
 
@@ -25,6 +29,7 @@ class CanvasPreview extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return InnerCanvas(
+      renderedBackground: renderedBackground,
       pageIndex: pageIndex,
       width: preferredSize.width,
       height: preferredSize.height,

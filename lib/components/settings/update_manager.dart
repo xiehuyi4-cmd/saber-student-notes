@@ -101,7 +101,7 @@ abstract class UpdateManager {
     );
     if (newestVersionMatch == null) return null;
 
-    final int newestVersion = int.tryParse(newestVersionMatch[0] ?? '0') ?? 0;
+    final int newestVersion = int.tryParse(newestVersionMatch[1] ?? '0') ?? 0;
     if (newestVersion == 0) return null;
 
     return newestVersion;

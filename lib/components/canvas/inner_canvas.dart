@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:defer_pointer/defer_pointer.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +23,7 @@ class InnerCanvas extends StatefulWidget {
     super.key,
     required this.pageIndex,
     this.redrawPageListenable,
+    this.renderedBackground,
     required this.width,
     required this.height,
     this.showPageIndicator = true,
@@ -37,6 +40,7 @@ class InnerCanvas extends StatefulWidget {
 
   final int pageIndex;
   final Listenable? redrawPageListenable;
+  final ui.Image? renderedBackground;
   final double width;
   final double height;
   final bool showPageIndicator;
@@ -163,7 +167,11 @@ class _InnerCanvasState extends State<InnerCanvas> {
           child: DeferredPointerHandler(
             child: Stack(
               children: [
-                if (page.backgroundImage != null)
+                if (widget.renderedBackground != null)
+                  Positioned.fill(
+                    child: RawImage(image: widget.renderedBackground, fit: .contain),
+                  )
+                else if (page.backgroundImage != null)
                   CanvasImage(
                     filePath: widget.coreInfo.filePath,
                     image: page.backgroundImage!,
