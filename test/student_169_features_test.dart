@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pdfrx/pdfrx.dart' as pdf;
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
+import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
@@ -18,6 +20,27 @@ import 'package:saber/pages/editor/editor.dart';
 
 import 'utils/test_editor.dart';
 import 'utils/test_mock_channel_handlers.dart';
+
+class _Page extends Fake implements pdf.PdfPage {
+  new(this.isLoaded);
+  @override
+  final bool isLoaded;
+}
+
+class _Document extends Fake implements pdf.PdfDocument {
+  final requests = <int>[];
+  final sheets = <pdf.PdfPage>[_Page(true), _Page(false), _Page(false)];
+  @override
+  List<pdf.PdfPage> get pages => sheets;
+
+  @override
+  Future<void> reloadPages({List<int>? pageNumbersToReload}) async {
+    for (final number in pageNumbersToReload!) {
+      requests.add(number);
+      sheets[number - 1] = _Page(true);
+    }
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -53,6 +76,17 @@ void main() {
     expect(await UpdateManager.getNewestVersion('// 2026\n$dart'), version.buildNumber);
     expect(await UpdateManager.getNewestVersion('503 Service Unavailable'), isNull);
     expect(await UpdateManager.getNewestVersion('const int buildNumber = 0;'), isNull);
+  });
+
+  test('cold PDF resume loads only the requested sheet and returns its replacement', () async {
+    final document = _Document();
+    final placeholder = document.pages[1];
+    final loaded = await PdfEditorImage.resolvePage(document, 1);
+    expect(loaded, isNot(same(placeholder)));
+    expect(loaded.isLoaded, isTrue);
+    expect(await PdfEditorImage.resolvePage(document, 1), same(loaded));
+    expect(document.requests, [2]);
+    expect(document.pages[2].isLoaded, isFalse);
   });
 
   test('overlapping save acknowledges only its own history snapshot', () {

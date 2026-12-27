@@ -7,7 +7,6 @@ import 'package:image/image.dart' as im;
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:pdfrx/pdfrx.dart' as pdfrx;
 import 'package:pool/pool.dart';
 import 'package:saber/components/canvas/_circle_stroke.dart';
 import 'package:saber/components/canvas/_rectangle_stroke.dart';
@@ -221,8 +220,7 @@ abstract class EditorExporter {
       background.pdfFile?.path ?? 'inline_pdf_${background.id}.pdf',
       pdfBytes: background.pdfBytes,
     );
-    final pdfrx.PdfPage page = document.pages[background.pdfPage];
-    await page.ensureLoaded();
+    final page = await PdfEditorImage.resolvePage(document, background.pdfPage);
     final limit = (4096 * page.width / page.height).round().clamp(1, 4096);
     final width = pixelWidth.round().clamp(1, limit);
     final height = (width * page.height / page.width).round().clamp(1, 4096);

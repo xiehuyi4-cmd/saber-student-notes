@@ -2375,6 +2375,9 @@ class EditorState extends State<Editor> {
 
   Future<bool> importPdfFromFilePath(String path) async {
     final pdfDocument = await coreInfo.assetCache.pdfDocumentCache.load(path);
+    // Measure all sheets once at import, including mixed page orientations.
+    await pdfDocument.loadPagesProgressively<void>();
+    if (!mounted) return false;
     if (pdfDocument.pages.isEmpty) {
       return false;
     }
@@ -2647,8 +2650,7 @@ class EditorState extends State<Editor> {
           image.pdfFile?.path ?? 'inline_pdf_${image.id}.pdf',
           pdfBytes: image.pdfBytes,
         );
-        final pdfPage = document.pages[image.pdfPage];
-        await pdfPage.ensureLoaded();
+        final pdfPage = await PdfEditorImage.resolvePage(document, image.pdfPage);
         final extracted = await pdfPage.loadText();
         final text = extracted?.fullText.trim() ?? '';
         if (text.isNotEmpty) pieces.add(text);

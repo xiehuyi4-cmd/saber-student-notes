@@ -298,6 +298,7 @@ abstract class StudentBatchImport {
         }
       } else {
         final pdfDoc = await core.assetCache.pdfDocumentCache.load(pdfPath);
+        await pdfDoc.loadPagesProgressively<void>();
         pageSizes = [
           for (final page in pdfDoc.pages) Size(page.width, page.height),
         ];

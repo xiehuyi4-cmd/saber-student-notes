@@ -139,7 +139,19 @@ class PdfEditorImage extends EditorImage {
       pdfFile?.path ?? 'inline_pdf_$id.pdf',
       pdfBytes: pdfBytes,
     );
-    await _pdfDocument.value!.pages[pdfPage].ensureLoaded();
+    await resolvePage(_pdfDocument.value!, pdfPage);
+  }
+
+  /// Progressive documents initially contain placeholder pages. Waiting for
+  /// a page event alone cannot start loading when no PDF viewer is mounted.
+  static Future<PdfPage> resolvePage(PdfDocument document, int index) async {
+    if (!document.pages[index].isLoaded) {
+      await document.reloadPages(pageNumbersToReload: [index + 1]);
+    }
+    // reloadPages replaces the original page object.
+    final page = document.pages[index];
+    if (!page.isLoaded) throw StateError('Could not load PDF page ${index + 1}');
+    return page;
   }
 
   @override
