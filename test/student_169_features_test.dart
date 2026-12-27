@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart' as pdf;
@@ -7,6 +8,7 @@ import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/settings/update_manager.dart';
+import 'package:saber/components/toolbar/stylus_calibration_dialog.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
@@ -14,6 +16,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/stylus_calibration.dart';
 import 'package:saber/data/version.dart' as version;
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -87,6 +90,91 @@ void main() {
     expect(await PdfEditorImage.resolvePage(document, 1), same(loaded));
     expect(document.requests, [2]);
     expect(document.pages[2].isLoaded, isFalse);
+  });
+
+  test('stylus calibration rejects fixed pressure and ignores outliers', () {
+    expect(StylusCalibration.measure(List.filled(100, 1.0)), isNull);
+    expect(StylusCalibration.parse('NaN,0.8'), isNull);
+    expect(StylusCalibration.parse('0.8,0.1'), isNull);
+    final sample = StylusCalibration.measure([
+      0.001, ...List.filled(35, 0.15), ...List.filled(35, 0.35),
+      ...List.filled(35, 0.55), 1.0, double.nan,
+    ])!;
+    expect(sample.light, 0.15);
+    expect(sample.firm, 0.55);
+    final saved = StylusCalibration.parse(sample.encode())!;
+    expect(saved.apply(0.55), greaterThan(0.55));
+    for (var i = 0; i < 100; i++) {
+      expect(saved.apply(i / 100), lessThan(saved.apply((i + 1) / 100)));
+    }
+  });
+
+  testWidgets('calibration ignores fingers and constant-pressure pens', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: StylusCalibrationDialog())));
+    final pad = find.byKey(const ValueKey('calibration-pad'));
+    await tester.drag(pad, const Offset(40, 0));
+    await tester.pump();
+    expect(find.text('已采集 0 笔'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      final stylus = await tester.startGesture(tester.getCenter(pad), kind: PointerDeviceKind.stylus);
+      for (var j = 0; j < 12; j++) {
+        await stylus.moveBy(const Offset(2, 1));
+      }
+      await stylus.up();
+    }
+    await tester.pump();
+    expect(find.text('已采集 3 笔'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '应用校准')).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('focus separates a planted palm from stylus ink and restores the editor', (tester) async {
+    tester.view.physicalSize = const Size(1120, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    stows.focusMagnifier.value = false;
+    stows.editorFingerDrawing.value = true;
+    await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: Editor(path: '/ink'))));
+    await tester.pumpAndSettle();
+    final state = tester.state<EditorState>(find.byType(Editor));
+    addTearDown(state.cancelAutosaveAndMarkSaved);
+    final focus = find.byKey(const ValueKey('focus-enter'));
+    await tester.tap(focus);
+    await tester.pumpAndSettle();
+    expect(focus, findsNothing);
+    expect(find.byKey(const ValueKey('focus-tools')), findsOneWidget);
+    await tester.tap(find.byTooltip('随笔放大镜'));
+    await tester.pumpAndSettle();
+    final palm = await tester.startGesture(const Offset(710, 490), pointer: 21);
+    await palm.moveBy(const Offset(45, 30));
+    await tester.pump();
+    expect(state.coreInfo.pages.first.strokes, isEmpty);
+    final pen = await tester.startGesture(const Offset(310, 350),
+      kind: PointerDeviceKind.stylus, pointer: 22);
+    await pen.moveBy(const Offset(50, 0));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('focus-lens')), findsOneWidget);
+    await palm.moveBy(const Offset(55, -40));
+    await palm.up();
+    await pen.moveBy(const Offset(70, 0));
+    await pen.up();
+    await tester.pump(const Duration(milliseconds: 720));
+    await tester.pumpAndSettle();
+    expect(state.coreInfo.pages.first.strokes, hasLength(1));
+    expect(state.scrollY, closeTo(0, 0.1));
+    expect(find.byKey(const ValueKey('focus-lens')), findsNothing);
+    await tester.tap(find.byTooltip('撤销'));
+    await tester.pump();
+    expect(state.coreInfo.pages.first.strokes, isEmpty);
+    await tester.tap(find.byTooltip('重做'));
+    await tester.pump();
+    expect(state.coreInfo.pages.first.strokes, hasLength(1));
+    await tester.tap(find.byTooltip('退出专注书写'));
+    await tester.pumpAndSettle();
+    expect(focus, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    stows.focusMagnifier.value = false;
   });
 
   test('overlapping save acknowledges only its own history snapshot', () {

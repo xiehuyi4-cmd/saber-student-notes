@@ -24,6 +24,7 @@ import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
+import 'package:saber/components/editor/focus_writing.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/editor/reference_pane.dart';
 import 'package:saber/components/editor/student_scratchpad.dart';
@@ -206,6 +207,39 @@ class EditorState extends State<Editor> {
   }
   var _exitingAfterSave = false;
   late var _toolbarCollapsed = !needsNaming && widget.pdfPath == null;
+  var _focusWriting = false;
+  final _penPosition = ValueNotifier<Offset?>(null);
+
+  void _chooseFocusTool(Tool tool) {
+    if (_penPosition.value != null) return;
+    Pen.cancelHoldToShape();
+    setState(() {
+      if (tool is Pen && tool is! Highlighter) Pen.currentPen = tool;
+      currentTool = tool;
+    });
+  }
+
+  void _toggleFocusWriting() {
+    if (_penPosition.value != null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (!_focusWriting) {
+      Select.currentSelect.unselect();
+      _chooseFocusTool(Pen.currentPen is ShapePen ? Pen.fountainPen() : Pen.currentPen);
+    }
+    setState(() => _focusWriting = !_focusWriting);
+  }
+
+  void _showPages() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AdaptiveAlertDialog(
+        title: Text(t.editor.pages),
+        content: pageManager(dialogContext,
+          onNavigateDone: () => Navigator.of(dialogContext).pop()),
+        actions: const [],
+      ),
+    );
+  }
   Timer? _delayedSaveTimer;
   Timer? _watchServerTimer;
 
@@ -750,6 +784,9 @@ class EditorState extends State<Editor> {
         .notifyListenersPlease(); // un-select active image
 
     _lastSeenPointerCountTimer?.cancel();
+    if (_focusWriting && (currentPointerKind == .stylus || currentPointerKind == .invertedStylus)) {
+      lastSeenPointerCount = 0;
+    }
     if (lastSeenPointerCount >= 2) {
       // was a zoom gesture, ignore
       lastSeenPointerCount = lastSeenPointerCount;
@@ -2710,6 +2747,8 @@ class EditorState extends State<Editor> {
 
     final Widget canvas = CanvasGestureDetector(
       key: _canvasGestureDetectorKey,
+      penOnly: _focusWriting,
+      onPenPosition: _focusWriting ? (tip) => _penPosition.value = tip : null,
       filePath: coreInfo.filePath,
       isDrawGesture: isDrawGesture,
       onInteractionEnd: onInteractionEnd,
@@ -2928,7 +2967,27 @@ class EditorState extends State<Editor> {
     );
 
     final Widget body;
-    if (isToolbarVertical) {
+    if (_focusWriting) {
+      body = Stack(
+        fit: .expand,
+        children: [
+          SafeArea(child: canvas),
+          FocusWriting(
+            position: _penPosition,
+            tool: currentTool,
+            choose: _chooseFocusTool,
+            undo: history.canUndo ? undo : null,
+            redo: history.canRedo ? redo : null,
+            exit: _toggleFocusWriting,
+            scratchpad: _toggleScratchpad,
+            scratchpadOpen: _scratchpadOpen,
+            page: currentPageIndex >= coreInfo.readablePageCount
+                ? '续写页' : '${currentPageIndex + 1} / ${coreInfo.readablePageCount}',
+            pages: _showPages,
+          ),
+        ],
+      );
+    } else if (isToolbarVertical) {
       final editorToolbarAlignment = stows.editorToolbarAlignment.value;
       body = Row(
         textDirection: editorToolbarAlignment == .left ? .ltr : .rtl,
@@ -2974,10 +3033,14 @@ class EditorState extends State<Editor> {
         // Automatically save and exit cleanly on first back action without
         // blocking the user behind a SnackBar or requiring a second back press.
         return PopScope(
-          canPop: savingState == .saved,
+          canPop: !_focusWriting && savingState == .saved,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) {
               _syncNoteProgressAndTabs();
+              return;
+            }
+            if (_focusWriting) {
+              _toggleFocusWriting();
               return;
             }
             unawaited(saveAndExit());
@@ -2989,7 +3052,7 @@ class EditorState extends State<Editor> {
         backgroundColor: Theme.brightnessOf(context) == .dark
             ? SaberTheme.darkCanvas
             : const Color(0xFFEAE7E0),
-        appBar: DynamicMaterialApp.isFullscreen
+        appBar: _focusWriting || DynamicMaterialApp.isFullscreen
             ? null
             : AppBar(
                 toolbarHeight: kToolbarHeight,
@@ -3098,7 +3161,22 @@ class EditorState extends State<Editor> {
                         );
                       },
                     ),
-                  if (width >= 840 && !coreInfo.readOnly &&
+                  if (width >= 640 && widget.customTitle == null && !coreInfo.readOnly)
+                    if (width >= 940)
+                      TextButton.icon(
+                        key: const ValueKey('focus-enter'),
+                        onPressed: _toggleFocusWriting,
+                        icon: const Icon(Icons.gesture_rounded, size: 20),
+                        label: const Text('专注书写'),
+                      )
+                    else
+                      IconButton(
+                        key: const ValueKey('focus-enter'),
+                        tooltip: '专注书写',
+                        onPressed: _toggleFocusWriting,
+                        icon: const Icon(Icons.gesture_rounded, size: 20),
+                      ),
+                  if (width >= 940 && !coreInfo.readOnly &&
                       (comparing || _toolbarCollapsed || _scratchpadOpen)) ...[
                     IconButton(
                       key: const ValueKey('editor-quick-undo'),
@@ -3236,20 +3314,7 @@ class EditorState extends State<Editor> {
                       size: 20,
                     ),
                     tooltip: t.editor.pages,
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (dialogContext) => AdaptiveAlertDialog(
-                          title: Text(t.editor.pages),
-                          content: pageManager(
-                            dialogContext,
-                            onNavigateDone: () =>
-                                Navigator.of(dialogContext).pop(),
-                          ),
-                          actions: const [],
-                        ),
-                      );
-                    },
+                    onPressed: _showPages,
                   ),
                   IconButton(
                     icon: const AdaptiveIcon(
@@ -3278,7 +3343,7 @@ class EditorState extends State<Editor> {
           onReplace: _capturing ? null : _pinReference,
           editor: _wrapBodyWithScratchpad(body),
         ),
-        floatingActionButton:
+        floatingActionButton: _focusWriting ? null :
             (DynamicMaterialApp.isFullscreen &&
                 !stows.editorToolbarShowInFullscreen.value)
             ? FloatingActionButton(
@@ -3663,6 +3728,7 @@ class EditorState extends State<Editor> {
   @override
   void dispose() {
     _positionTimer?.cancel();
+    _penPosition.dispose();
     _lifecycle.dispose();
     _transformationController.removeListener(_onViewportChanged);
     unawaited(_cleanUpAsync());

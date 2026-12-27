@@ -8,6 +8,11 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
 
+## Student build 1710000
+
+- Add a tablet writing workspace with a movable pen palette, handedness, optional live lens and quick access to the scratchpad.
+- Separate stylus input from two-finger navigation and calibrate pressure locally from pen samples.
+
 ## Student build 1700005
 
 - Pin a local page snapshot next to the active notebook, zoom it independently, swap sides and carry it across tab switches.

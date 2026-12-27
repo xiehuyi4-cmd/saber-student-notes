@@ -38,6 +38,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.maxScale = 2.5,
     this.minScale = 0.8,
     this.isDrawGesture,
+    this.penOnly = false,
     this.interactionEndFrictionCoefficient = kDrag,
     this.onInteractionEnd,
     this.onDrawEnd,
@@ -85,6 +86,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.maxScale = 2.5,
     this.minScale = 0.8,
     this.isDrawGesture,
+    this.penOnly = false,
     this.interactionEndFrictionCoefficient = kDrag,
     this.onInteractionEnd,
     this.onDrawEnd,
@@ -336,6 +338,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
 
   /// A function to distinguish a draw gesture and a pan/zoom gesture.
   final bool Function(ScaleStartDetails scaleDetails)? isDrawGesture;
+  final bool penOnly;
 
   /// Called when any gesture ends.
   final GestureScaleEndCallback? onInteractionEnd;
@@ -719,10 +722,29 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   }
 
   bool isCurrentGestureADrawGesture = false;
+  int? _activePen;
+  bool _blockedPan = false;
+
+  void _stopMotion() {
+    _controller.stop();
+    _scaleController.stop();
+  }
+
+  void _penDown(PointerDownEvent event) {
+    if (event.kind != .stylus && event.kind != .invertedStylus) return;
+    _activePen = event.pointer;
+    _blockedPan = true;
+    _stopMotion();
+  }
+
+  void _penUp(PointerEvent event) {
+    if (event.pointer == _activePen) _activePen = null;
+  }
 
   // Handle the start of a gesture. All of pan, scale, and rotate are handled
   // with GestureDetector's scale gesture.
   void _onScaleStart(ScaleStartDetails details) {
+    _blockedPan = widget.penOnly && (_activePen != null || details.pointerCount < 2);
     if (_controller.isAnimating) {
       _controller.stop();
       _controller.reset();
@@ -742,7 +764,7 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
     _referenceFocalPoint = _transformer.toScene(details.localFocalPoint);
     _rotationStart = _currentRotation;
 
-    if (widget.isDrawGesture?.call(details) ?? false) {
+    if (!widget.penOnly && (widget.isDrawGesture?.call(details) ?? false)) {
       isCurrentGestureADrawGesture = true;
       widget.onDrawStart?.call(details);
     }
@@ -751,6 +773,9 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // Handle an update to an ongoing gesture. All of pan, scale, and rotate are
   // handled with GestureDetector's scale gesture.
   void _onScaleUpdate(ScaleUpdateDetails details) {
+    if (widget.penOnly && (_blockedPan || _activePen != null || details.pointerCount < 2)) {
+      return;
+    }
     final double scale = _transformer.value.getMaxScaleOnAxis();
     _scaleAnimationFocalPoint = details.localFocalPoint;
     final Offset focalPointScene = _transformer.toScene(
@@ -846,6 +871,11 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // are handled with GestureDetector's scale gesture.
   void _onScaleEnd(ScaleEndDetails details) {
     widget.onInteractionEnd?.call(details);
+    if (widget.penOnly) {
+      _gestureType = null;
+      _referenceFocalPoint = null;
+      return;
+    }
 
     if (isCurrentGestureADrawGesture) {
       isCurrentGestureADrawGesture = false;
@@ -1114,7 +1144,13 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
     return Listener(
       key: _parentKey,
       onPointerSignal: _receivedPointerSignal,
+      onPointerDown: widget.penOnly ? _penDown : null,
+      onPointerUp: _penUp,
+      onPointerCancel: _penUp,
       child: GestureDetector(
+        supportedDevices: widget.penOnly
+            ? const {PointerDeviceKind.touch, PointerDeviceKind.trackpad}
+            : null,
         behavior: HitTestBehavior.opaque, // Necessary when panning off screen.
         onScaleEnd: _onScaleEnd,
         onScaleStart: _onScaleStart,

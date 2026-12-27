@@ -166,6 +166,15 @@ class Stows {
     true,
     volatile: !_isOnMainIsolate,
   );
+  final stylusCalibration = PlainStow(
+    'stylusCalibration', '', volatile: !_isOnMainIsolate,
+  );
+  final focusLeftHanded = PlainStow(
+    'focusLeftHanded', false, volatile: !_isOnMainIsolate,
+  );
+  final focusMagnifier = PlainStow(
+    'focusMagnifier', false, volatile: !_isOnMainIsolate,
+  );
   final editorFingerDrawing = PlainStow(
     'editorFingerDrawing',
     true,

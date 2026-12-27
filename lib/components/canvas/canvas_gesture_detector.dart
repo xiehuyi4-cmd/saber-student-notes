@@ -20,6 +20,8 @@ class CanvasGestureDetector extends StatefulWidget {
   new({
     super.key,
     required this.filePath,
+    this.penOnly = false,
+    this.onPenPosition,
     required this.isDrawGesture,
     this.onInteractionEnd,
     required this.onDrawStart,
@@ -42,6 +44,8 @@ class CanvasGestureDetector extends StatefulWidget {
            transformationController ?? TransformationController();
 
   final String filePath;
+  final bool penOnly;
+  final ValueChanged<Offset?>? onPenPosition;
 
   final bool Function(ScaleStartDetails scaleDetails) isDrawGesture;
   final ValueChanged<ScaleEndDetails>? onInteractionEnd;
@@ -147,6 +151,8 @@ class CanvasGestureDetector extends StatefulWidget {
 
 class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   final Set<int> _activeContacts = {};
+  int? _penPointer;
+  bool _drawingWithPen = false;
   final _touchDownPositions = <int, Offset>{};
   DateTime? _touchGestureStartedAt;
   var _maxTouchPointersInGesture = 0;
@@ -454,6 +460,10 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   }
 
   void _listenerPointerEvent(PointerEvent event) {
+    if (widget.penOnly && event.kind == .touch && _penPointer != null) {
+      _touchGestureCancelled = true;
+      return;
+    }
     if (event is PointerDownEvent && _activeContacts.add(event.pointer)) {
       widget.onContactCountChanged(_activeContacts.length);
     }
@@ -500,6 +510,30 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     } else {
       pressure = null;
     }
+    if (widget.penOnly) {
+      if (!isStylus) return;
+      if (event is PointerDownEvent && _penPointer == null) {
+        _penPointer = event.pointer;
+        widget.updatePointerData(event.kind, pressure);
+        final details = ScaleStartDetails(
+          focalPoint: event.position, localFocalPoint: event.localPosition,
+          pointerCount: 1, sourceTimeStamp: event.timeStamp, kind: event.kind,
+        );
+        _drawingWithPen = widget.isDrawGesture(details);
+        if (_drawingWithPen) widget.onDrawStart(details);
+      } else if (event is PointerMoveEvent && _penPointer == event.pointer &&
+          _drawingWithPen) {
+        widget.updatePointerData(event.kind, pressure);
+        widget.onDrawUpdate(ScaleUpdateDetails(
+          focalPoint: event.position, localFocalPoint: event.localPosition,
+          focalPointDelta: event.delta, pointerCount: 1, sourceTimeStamp: event.timeStamp,
+        ));
+      }
+      if (_drawingWithPen && _penPointer == event.pointer) {
+        widget.onPenPosition?.call(event.position);
+      }
+      return;
+    }
     widget.updatePointerData(event.kind, pressure);
 
     if (isStylus &&
@@ -536,6 +570,14 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   }
 
   void _listenerPointerUpEvent(PointerEvent event) {
+    if (_penPointer == event.pointer) {
+      _penPointer = null;
+      if (_drawingWithPen) {
+        _drawingWithPen = false;
+        widget.onPenPosition?.call(null);
+        widget.onDrawEnd(ScaleEndDetails());
+      }
+    }
     if (_activeContacts.remove(event.pointer)) {
       widget.onContactCountChanged(_activeContacts.length);
     }
@@ -562,6 +604,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         _touchGestureCancelled = false;
       }
     }
+    if (widget.penOnly && event.kind == .touch) return;
     widget.updatePointerData(event.kind, null);
     if (stylusButtonWasPressed) {
       stylusButtonWasPressed = false;
@@ -588,6 +631,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                 _resizeViewport(containerBounds);
 
                 return InteractiveCanvasViewer.builder(
+                  penOnly: widget.penOnly,
                   minScale: zoomLockedValue ?? CanvasGestureDetector.kMinScale,
                   maxScale: zoomLockedValue ?? CanvasGestureDetector.kMaxScale,
                   panEnabled: !singleFingerPanLock,
@@ -625,7 +669,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
             ),
           ),
         ),
-        Positioned.fill(
+        if (!widget.penOnly) Positioned.fill(
           child: CanvasHud(
             transformationController: widget._transformationController,
             zoomLock: zoomLockedValue != null,

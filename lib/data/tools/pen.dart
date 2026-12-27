@@ -11,6 +11,7 @@ import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/hold_to_shape.dart';
 import 'package:saber/data/tools/pencil.dart';
 import 'package:saber/data/tools/shape_pen.dart';
+import 'package:saber/data/tools/stylus_calibration.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:sbn/tool_id.dart';
 
@@ -71,6 +72,7 @@ class Pen extends Tool {
   static var lastStrokeWasRealtimeMapped = false;
   static final _holdToShapeTracker = HoldToShapeTracker();
   static final _realtimeStabilizer = RealtimeStrokeStabilizer();
+  static StylusCalibration? _calibration;
   static RecognizedUnistroke? _mirroredPreviewShape;
 
   Color color;
@@ -145,6 +147,9 @@ class Pen extends Tool {
       page: page,
       toolId: toolId,
     );
+    _calibration = toolId == .fountainPen
+        ? StylusCalibration.parse(stows.stylusCalibration.value)
+        : null;
     _realtimeStabilizer.reset(enabled: _supportsRealtimeStabilizer);
     if (this is! ShapePen) {
       _syncHoldDetectedShape(null);
@@ -166,7 +171,7 @@ class Pen extends Tool {
   void onDragUpdate(Offset position, double? pressure) {
     final (filteredPos, filteredPressure) = _realtimeStabilizer.filterSample(
       position,
-      pressure,
+      pressure == null ? null : _calibration?.apply(pressure) ?? pressure,
       level: stows.handwritingBeautifyLevel.value,
       pressureCurve: stows.stylusPressureCurve.value,
       nibProfile: stows.calligraphyNibProfile.value,

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
+import 'package:saber/components/toolbar/stylus_calibration_dialog.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/pen.dart';
@@ -358,6 +359,15 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
         ),
       ),
       actions: [
+        if (widget.pen.toolId == .fountainPen)
+          TextButton.icon(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => const StylusCalibrationDialog(),
+            ),
+            icon: const Icon(Icons.gesture_rounded, size: 18),
+            label: const Text('校准压感'),
+          ),
         TextButton(
           onPressed: () => _apply(
             smoothing: 0.50,

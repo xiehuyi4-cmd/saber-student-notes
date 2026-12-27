@@ -1,0 +1,313 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart' show MagnifierDecoration, RawMagnifier;
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/toolbar/pen_feel_dialog.dart';
+import 'package:saber/components/toolbar/stylus_calibration_dialog.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/_tool.dart';
+import 'package:saber/data/tools/eraser.dart';
+import 'package:saber/data/tools/highlighter.dart';
+import 'package:saber/data/tools/pen.dart';
+
+/// Overlay only. The paper must not move as the pen touches it.
+class FocusWriting extends StatefulWidget {
+  const new({
+    super.key,
+    required this.position,
+    required this.tool,
+    required this.choose,
+    required this.undo,
+    required this.redo,
+    required this.exit,
+    required this.scratchpad,
+    required this.scratchpadOpen,
+    required this.page,
+    required this.pages,
+  });
+
+  final ValueNotifier<Offset?> position;
+  final Tool tool;
+  final ValueChanged<Tool> choose;
+  final VoidCallback? undo;
+  final VoidCallback? redo;
+  final VoidCallback exit;
+  final VoidCallback scratchpad;
+  final bool scratchpadOpen;
+  final String page;
+  final VoidCallback pages;
+
+  @override
+  State<FocusWriting> createState() => _FocusWritingState();
+}
+
+class _FocusWritingState extends State<FocusWriting> {
+  var _writing = false;
+  var _tucked = false;
+  var _bottom = false;
+  Timer? _restore;
+  double? _dragX;
+  double? _dragY;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.position.addListener(_handlePen);
+  }
+
+  void _handlePen() {
+    if (widget.position.value != null) {
+      _restore?.cancel();
+      if (!_writing) setState(() => _writing = true);
+    } else {
+      _restore?.cancel();
+      _restore = Timer(const Duration(milliseconds: 550), () {
+        if (mounted) setState(() => _writing = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.position.removeListener(_handlePen);
+    _restore?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _configure(bool calibrate) async {
+    if (Pen.currentPen.toolId != .fountainPen && calibrate) {
+      widget.choose(Pen.fountainPen());
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (_) => calibrate
+          ? const StylusCalibrationDialog()
+          : PenFeelDialog(pen: Pen.currentPen),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _color(Color color) {
+    final pen = Pen.currentPen;
+    pen.color = color;
+    if (pen.toolId == .fountainPen) {
+      stows.lastFountainPenColor.value = color.toARGB32();
+    } else {
+      stows.lastBallpointPenColor.value = color.toARGB32();
+    }
+    widget.choose(pen);
+  }
+
+  Widget _panel(BuildContext context, bool compact) {
+    final cs = ColorScheme.of(context);
+    final pen = Pen.currentPen;
+    final active = widget.tool == pen;
+    final left = stows.focusLeftHanded.value;
+    Widget button(String label, IconData icon, VoidCallback? tap, {bool selected = false}) {
+      return IconButton(
+        tooltip: label,
+        onPressed: tap,
+        style: IconButton.styleFrom(
+          backgroundColor: selected ? cs.primaryContainer : null,
+          foregroundColor: selected ? cs.primary : cs.onSurface,
+          shape: const RoundedRectangleBorder(borderRadius: .all(.circular(12))),
+        ),
+        icon: Icon(icon, size: 20),
+      );
+    }
+    final divider = SizedBox(
+      height: 20, child: VerticalDivider(width: 12, color: cs.outlineVariant),
+    );
+    final palette = <Widget>[
+      button('书写笔', Icons.edit_rounded,
+        () {
+          if (active) {
+            _configure(false);
+          } else {
+            widget.choose(pen);
+          }
+        }, selected: active),
+      button('荧光笔', Icons.border_color_rounded,
+        () => widget.choose(Highlighter.currentHighlighter), selected: widget.tool is Highlighter),
+      button('橡皮', Icons.auto_fix_normal_rounded,
+        () => widget.choose(widget.tool is Eraser ? pen : Eraser()), selected: widget.tool is Eraser),
+      divider,
+      for (final (color, label) in const [
+        (Colors.black, '墨黑'), (Color(0xFF1967C9), '深蓝'), (Color(0xFFC8473D), '朱红'),
+      ])
+        IconButton(
+          tooltip: label,
+          onPressed: () => _color(color),
+          icon: Container(
+            width: 24, height: 24,
+            alignment: .center,
+            decoration: BoxDecoration(
+              color: color, shape: .circle,
+              border: Border.all(color: cs.onSurface.withValues(alpha: 0.18)),
+            ),
+            child: active && pen.color.toARGB32() == color.toARGB32()
+                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+          ),
+        ),
+      divider,
+      button('撤销', Icons.undo_rounded, widget.undo),
+      button('重做', Icons.redo_rounded, widget.redo),
+      if (!compact)
+        button('随笔放大镜', Icons.zoom_in_rounded, () => setState(() {
+          stows.focusMagnifier.value = !stows.focusMagnifier.value;
+        }), selected: stows.focusMagnifier.value),
+      if (!compact)
+        button('页边草稿', Icons.draw_outlined, widget.scratchpad, selected: widget.scratchpadOpen),
+      PopupMenuButton<String>(
+        tooltip: '书写选项',
+        icon: const Icon(Icons.tune_rounded, size: 20),
+        onSelected: (choice) {
+          switch (choice) {
+            case 'calibrate':
+              _configure(true);
+            case 'pen':
+              _configure(false);
+            case 'hand':
+              setState(() => stows.focusLeftHanded.value = !left);
+            case 'zoom':
+              setState(() => stows.focusMagnifier.value = !stows.focusMagnifier.value);
+            case 'draft':
+              widget.scratchpad();
+            case 'hide':
+              setState(() => _tucked = true);
+          }
+        },
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'calibrate', child: Text('校准钢笔压感')),
+          const PopupMenuItem(value: 'pen', child: Text('笔感与防抖')),
+          PopupMenuItem(value: 'hand', child: Text(left ? '改用右手布局' : '改用左手布局')),
+          if (compact) PopupMenuItem(value: 'zoom',
+            child: Text(stows.focusMagnifier.value ? '关闭放大镜' : '随笔放大镜')),
+          if (compact) const PopupMenuItem(value: 'draft', child: Text('页边草稿')),
+          const PopupMenuItem(value: 'hide', child: Text('收起笔具')),
+        ],
+      ),
+    ];
+    return Material(
+      key: const ValueKey('focus-tools'),
+      elevation: 5,
+      shadowColor: Colors.black.withValues(alpha: 0.23),
+      color: cs.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: const .all(.circular(18)),
+        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      clipBehavior: .antiAlias,
+      child: Padding(
+        padding: const .all(4),
+        child: SingleChildScrollView(
+          scrollDirection: .horizontal,
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              button('退出专注书写', Icons.close_rounded, widget.exit),
+              if (!compact)
+                TextButton(
+                  onPressed: widget.pages,
+                  child: Text(widget.page, maxLines: 1),
+                ),
+              divider,
+              if (left) ...palette.reversed else ...palette,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = stows.focusLeftHanded.value;
+    return Stack(
+      children: [
+        if (stows.focusMagnifier.value)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: LayoutBuilder(builder: (context, bounds) {
+                return ValueListenableBuilder(
+                  valueListenable: widget.position,
+                  builder: (innerContext, pen, _) {
+                    if (pen == null || bounds.maxHeight < 160 || bounds.maxWidth < 260) {
+                      return const SizedBox.shrink();
+                    }
+                    final box = context.findRenderObject()! as RenderBox;
+                    final tip = box.globalToLocal(pen);
+                    final center = Offset(
+                      (tip.dx + (left ? 54 : -54)).clamp(117.0, bounds.maxWidth - 117),
+                      (tip.dy < 145 ? tip.dy + 92 : tip.dy - 92)
+                          .clamp(54.0, bounds.maxHeight - 54),
+                    );
+                    return Stack(children: [
+                      Positioned(
+                        left: center.dx - 108, top: center.dy - 44,
+                        child: RawMagnifier(
+                          key: const ValueKey('focus-lens'),
+                          size: const Size(216, 88),
+                          focalPointOffset: tip - center,
+                          magnificationScale: 2,
+                          decoration: MagnifierDecoration(
+                            shape: RoundedRectangleBorder(
+                              side: BorderSide(color: ColorScheme.of(context).primary, width: 1.5),
+                              borderRadius: const .all(.circular(18)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ]);
+                  },
+                );
+              }),
+            ),
+          ),
+        SafeArea(
+          child: LayoutBuilder(builder: (context, bounds) {
+            final dock = Alignment(
+              _dragX ?? (left ? -0.75 : 0.75),
+              _dragY ?? (_bottom ? 1 : -1),
+            );
+            return Align(
+              alignment: dock,
+              child: Padding(
+                padding: const .all(10),
+                child: IgnorePointer(
+                  ignoring: _writing,
+                  child: AnimatedOpacity(
+                    opacity: _writing ? 0 : 1,
+                    duration: const Duration(milliseconds: 115),
+                    child: GestureDetector(
+                      onPanUpdate: (event) {
+                        final box = context.findRenderObject()! as RenderBox;
+                        final at = box.globalToLocal(event.globalPosition);
+                        setState(() {
+                          _dragX = (2 * at.dx / math.max(1, bounds.maxWidth) - 1).clamp(-1.0, 1.0);
+                          _dragY = (2 * at.dy / math.max(1, bounds.maxHeight) - 1).clamp(-1.0, 1.0);
+                        });
+                      },
+                      onPanEnd: (_) => setState(() {
+                        _bottom = (_dragY ?? dock.y) > 0;
+                        _dragY = null;
+                      }),
+                      child: _tucked
+                          ? FloatingActionButton.small(
+                              tooltip: '显示笔具',
+                              onPressed: () => setState(() => _tucked = false),
+                              child: const Icon(Icons.edit_outlined),
+                            )
+                          : _panel(context, bounds.maxWidth < 790),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+      ],
+    );
+  }
+}
