@@ -241,7 +241,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('editor-more')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('editor-note-mistakes-btn')));
-      await tester.pumpAndSettle();
+      // Allow the drawer transition while the async list is still loading.
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),

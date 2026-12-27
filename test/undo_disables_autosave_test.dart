@@ -51,7 +51,9 @@ void main() {
       );
 
       // undo the drawing
-      await tester.tap(find.byIcon(Icons.undo));
+      await tester.tap(find.byTooltip('展开笔具工具栏'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.undo).hitTestable());
       await tester.pumpAndSettle();
       expect(
         getSavingState(),
@@ -94,7 +96,9 @@ void main() {
         reason: 'Saving state should be "saved" after saving the file',
       );
 
-      await tester.tap(find.byIcon(Icons.undo));
+      await tester.tap(find.byTooltip('展开笔具工具栏'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.undo).hitTestable());
       await tester.pumpAndSettle();
       expect(
         getSavingState(),

@@ -479,14 +479,21 @@ void main() {
     addTearDown(state.cancelAutosaveAndMarkSaved);
     state.drawTestStroke();
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('editor-more')));
+    // The menu future starts on the first tap. Give the actual page
+    // rasterizer real time and pump the route animation separately.
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('editor-more')));
+    });
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('editor-compare')));
-      await Future<void>.delayed(const Duration(milliseconds: 350));
     });
-    await tester.pump();
     final pane = find.byKey(const ValueKey('reference-zoom'));
+    for (var i = 0; i < 30 && pane.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    }
+    await tester.pumpAndSettle();
     expect(pane, findsOneWidget);
     final original = tester.getRect(pane);
     expect(original.left, lessThan(100));
