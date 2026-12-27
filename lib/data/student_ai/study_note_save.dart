@@ -152,6 +152,12 @@ Future<String> saveStudyNote({
           naturalSize: ui.Size(width, height),
         ),
       );
+      if (i == 0 && allImages.length == 1 && StudyReviewStore.sourcePage(sourceReference) != null) {
+        page.studio
+          ..excerpt = sourceReference
+          ..region = sourceRegion
+          ..excerptImage = page.images.first.id;
+      }
       core.pages.add(page);
     }
 

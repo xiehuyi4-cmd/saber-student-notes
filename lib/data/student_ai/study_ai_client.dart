@@ -55,6 +55,7 @@ class StudyAiClient {
           '4. 无法辨认的字或符号标为 [?]。$extra';
     }
     final instructions = switch (task) {
+      StudyTask.checkDerivation => checkDerivationInstructions,
       StudyTask.mistakeReview =>
         '请仔细查看图片中的题目、手写过程和批改/叉号标记，用简体中文整理错题：'
             '1. 题目原文（看不清的字标为[待核对]）；'

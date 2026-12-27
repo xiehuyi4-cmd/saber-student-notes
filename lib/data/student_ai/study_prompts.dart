@@ -3,12 +3,18 @@ import 'package:saber/data/student_ai/study_latex.dart';
 /// Prompts for an on-device language model. These functions do not perform
 /// inference and never send notes to a remote service.
 enum StudyTask {
+  checkDerivation,
   mistakeReview,
   knowledgeSummary,
   handwritingRecognize,
   englishSentenceAnalysis,
   englishTranslationPolish,
 }
+
+const checkDerivationInstructions =
+    '逐行核对材料中的手写推导。先列已知量、符号约定和单位，再检查量纲、正负号、代入与边界条件。'
+    '只指出第一个可确认的错误并给一个下一步提示，保留学生自己重做的机会。'
+    '若没有发现明确错误，给一个独立验算办法。看不清或缺条件时标注待补充，不要编造数值或题意。';
 
 /// Extracts LaTeX expressions from a recognition response for 1-tap LaTeX copy.
 /// If explicit `$...$` / `$$...$$` / `\[...\]` / `\(...\)` blocks exist, joins
@@ -159,6 +165,7 @@ String makeStudyPrompt(StudyTask task, String source) {
   if (text.isEmpty) throw ArgumentError('Source text must not be empty');
   if (text.length > 8000) throw ArgumentError('Source text is too long');
   final instructions = switch (task) {
+    StudyTask.checkDerivation => checkDerivationInstructions,
     StudyTask.mistakeReview =>
       '根据材料整理错题：优先整理明确标注错误或有纠正痕迹的题目；错误标记不清或无法判断的题目标为待确认，不要擅自认定做错。列出题目、已知条件、错误原因、纠正思路和复练建议。材料缺失的信息标为待补充，不要编造题目或答案。',
     StudyTask.knowledgeSummary =>

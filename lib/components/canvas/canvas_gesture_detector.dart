@@ -22,6 +22,7 @@ class CanvasGestureDetector extends StatefulWidget {
     required this.filePath,
     this.penOnly = false,
     this.onPenPosition,
+    this.onDoubleTouch,
     required this.isDrawGesture,
     this.onInteractionEnd,
     required this.onDrawStart,
@@ -46,6 +47,7 @@ class CanvasGestureDetector extends StatefulWidget {
   final String filePath;
   final bool penOnly;
   final ValueChanged<Offset?>? onPenPosition;
+  final ValueChanged<Offset>? onDoubleTouch;
 
   final bool Function(ScaleStartDetails scaleDetails) isDrawGesture;
   final ValueChanged<ScaleEndDetails>? onInteractionEnd;
@@ -152,6 +154,7 @@ class CanvasGestureDetector extends StatefulWidget {
 class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   final Set<int> _activeContacts = {};
   int? _penPointer;
+  PointerUpEvent? _previousTap;
   var _drawingWithPen = false;
   final _touchDownPositions = <int, Offset>{};
   DateTime? _touchGestureStartedAt;
@@ -606,7 +609,18 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
             : DateTime.now().difference(startedAt);
         if (!_touchGestureCancelled &&
             elapsed <= const Duration(milliseconds: 350)) {
-          if (_maxTouchPointersInGesture == 2) {
+          if (_maxTouchPointersInGesture == 1 && event is PointerUpEvent &&
+              (widget.penOnly || !stows.editorFingerDrawing.value)) {
+            final earlier = _previousTap;
+            if (earlier != null &&
+                event.timeStamp - earlier.timeStamp < const Duration(milliseconds: 340) &&
+                (event.position - earlier.position).distance < 30) {
+              _previousTap = null;
+              widget.onDoubleTouch?.call(event.position);
+            } else {
+              _previousTap = event;
+            }
+          } else if (_maxTouchPointersInGesture == 2) {
             widget.undo();
           } else if (_maxTouchPointersInGesture == 3) {
             widget.redo();

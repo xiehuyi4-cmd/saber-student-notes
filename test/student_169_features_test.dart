@@ -150,6 +150,44 @@ void main() {
     page.dispose();
   });
 
+  test('binary round trip retains notes, region, hidden layer, margin and audio timing', () async {
+    final book = EditorCoreInfo(filePath: '/studio');
+    final page = EditorPage();
+    book.pages.add(page);
+    final id = PageStudio.id();
+    page.studio
+      ..excerpt = '/课程/力学 · 第 4 页'
+      ..region = '0.1,0.2,0.8,0.6'
+      ..excerptImage = 5
+      ..active = 1
+      ..margin = ScratchpadData(pages: [[], []], currentPage: 1);
+    page.studio.recordings[id] = '测试';
+    page.studio.layers.add(InkLayer('标注', visible: false));
+    final pen = Pen.fountainPen();
+    pen.onDragStart(const Offset(10, 10), page, 0, 0.3);
+    pen.onDragUpdate(const Offset(20, 40), 0.64);
+    page.insertStroke(pen.onDragEnd()!
+      ..layerIndex = 1
+      ..audioId = id
+      ..audioMs = 3800
+      ..predictedTip = const Offset(22, 42));
+    final restored = await EditorCoreInfo.loadFromFileContents(
+        bsonBytes: book.saveToBinary(currentPageIndex: 0).$1, path: '/studio', onlyFirstPage: false);
+    final loaded = restored.pages.first;
+    expect(loaded.strokes.single.audioMs, 3800);
+    expect(loaded.strokes.single.audioId, id);
+    expect(loaded.strokes.single.predictedTip, isNull);
+    expect(loaded.editableInk, isEmpty);
+    expect(loaded.studio.margin!.currentPage, 1);
+    expect(loaded.studio.region, page.studio.region);
+    expect(loaded.studio.excerptImage, 5);
+    expect(loaded.studio.recordings, page.studio.recordings);
+    loaded.studio.layers.last.visible = true;
+    expect(loaded.editableInk.single.layerIndex, 1);
+    book.dispose();
+    restored.dispose();
+  });
+
   test('prediction is bounded and disappears at a corner or a pause', () {
     final tip = InkPrediction()..start(Offset.zero, Duration.zero);
     tip.update(const Offset(10, 0), const Duration(milliseconds: 6));

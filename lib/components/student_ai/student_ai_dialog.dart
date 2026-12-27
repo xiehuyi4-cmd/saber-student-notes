@@ -163,7 +163,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
       generating = true;
       stopRequested = false;
       output.clear();
-      category = task == StudyTask.mistakeReview ? '错题本' : '知识点';
+      category = task == StudyTask.mistakeReview || task == StudyTask.checkDerivation
+          ? '错题本' : '知识点';
       _syncDefaultCollectionName();
       message = '正在准备请求…';
     });
@@ -783,6 +784,11 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
                   onPressed: busy ? null : () => runAi(StudyTask.mistakeReview),
                   icon: const Icon(Icons.psychology_outlined, size: 18),
                   label: const Text('AI 解析错题'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: busy ? null : () => runAi(StudyTask.checkDerivation),
+                  icon: const Icon(Icons.rule_rounded, size: 18),
+                  label: const Text('核对推导 · 只给提示'),
                 ),
                 FilledButton.tonalIcon(
                   onPressed: busy

@@ -31,6 +31,33 @@ class _Lecture {
 }
 
 extension _StudioActions on EditorState {
+  Future<void> _openExcerpt(Offset global) async {
+    if (!mounted || _switching || _penPosition.value != null) return;
+    final index = onWhichPageIsFocalPoint(global);
+    if (index == null) return;
+    final page = coreInfo.pages[index];
+    final local = page.renderBox!.globalToLocal(global);
+    final source = StudyReviewStore.sourcePage(page.studio.excerpt);
+    if (source == null || source.path == coreInfo.filePath ||
+        !page.images.any((image) => image.id == page.studio.excerptImage &&
+            image.dstRect.contains(local))) return;
+    if (FileManager.existingNoteFile(source.path) == null) {
+      _notice('原笔记可能已移动，摘录仍保留在本页');
+      return;
+    }
+    _switching = true;
+    try {
+      await _stopLecture();
+      await saveToFile();
+      if (!mounted || !history.isCurrentStateSaved) return;
+      final region = page.studio.region;
+      final suffix = region == null ? '' : '&region=${Uri.encodeQueryComponent(region)}';
+      await GoRouter.of(context).push('${RoutePaths.editFilePath(source.path)}&page=${source.index}$suffix');
+    } finally {
+      _switching = false;
+    }
+  }
+
   void _notice(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -368,7 +395,10 @@ extension _StudioActions on EditorState {
         try {
           final ms = await _Lecture.channel.invokeMethod<int>('position') ?? -1;
           if (!mounted || token != _sound.generation) return;
-          if (ms < 0) return _stopLecture();
+          if (ms < 0) {
+            await _stopLecture();
+            return;
+          }
           final start = idx;
           while (idx < timeline.length && timeline[idx].$2.audioMs <= ms) {
             idx++;

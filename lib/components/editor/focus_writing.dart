@@ -296,7 +296,7 @@ class _FocusWritingState extends State<FocusWriting> {
     final left = stows.focusLeftHanded.value;
     return Stack(
       children: [
-        if (!widget.scratchpadOpen && !_strip)
+        if (!widget.scratchpadOpen && !_strip && !_writing && !_pure)
           Positioned(
             right: left ? null : 6, left: left ? 6 : null, top: 100, bottom: 84,
             child: Center(child: GestureDetector(
@@ -306,7 +306,7 @@ class _FocusWritingState extends State<FocusWriting> {
               child: SizedBox(width: 22, height: 88,
                 child: Center(child: Container(width: 4, height: 42,
                   decoration: BoxDecoration(
-                    color: ColorScheme.of(context).outline.withValues(alpha: _writing || _pure ? 0 : 0.42),
+                    color: ColorScheme.of(context).onSurfaceVariant.withValues(alpha: 0.34),
                     borderRadius: const .all(.circular(4)),
                   )))),
             )),
@@ -372,9 +372,11 @@ class _FocusWritingState extends State<FocusWriting> {
         if (_pure && _tucked)
           Positioned(
             top: 0, left: 0, right: 0, height: 42,
-            child: GestureDetector(
-              behavior: .opaque,
-              onTap: () => setState(() => _tucked = false),
+            child: Listener(
+              behavior: .translucent,
+              onPointerUp: (event) {
+                if (event.kind == .touch && !_writing) setState(() => _tucked = false);
+              },
             ),
           )
         else SafeArea(

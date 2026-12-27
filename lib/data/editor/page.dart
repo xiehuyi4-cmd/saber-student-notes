@@ -56,7 +56,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
   FragmentShader? _pencilShader;
 
   final List<Stroke> strokes;
-  PageStudio studio = PageStudio();
+  var studio = PageStudio();
   final liveInk = ValueNotifier<int>(0);
   Stroke? playbackStroke;
   bool visible(Stroke stroke) => studio.layer(stroke.layerIndex).visible;

@@ -142,6 +142,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
           secondaryColor: secondaryColor,
         ),
         foregroundPainter: CanvasPainter(
+          inkRevision: Object.hash(page.strokes.length, page.liveInk.value),
           repaint: Listenable.merge([
             widget.redrawPageListenable,
             MemoryTape.revision,

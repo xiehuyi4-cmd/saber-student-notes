@@ -8,6 +8,10 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
 
+## Student build 1720001
+
+- Open a cropped source region from an archived notebook image, isolate duplicated page data and add an optional derivation check to study tools.
+
 ## Student build 1720000
 
 - Separate live ink painting from committed ink and support transient pen prediction, personal nib settings, partial erasure and a pure writing mode.

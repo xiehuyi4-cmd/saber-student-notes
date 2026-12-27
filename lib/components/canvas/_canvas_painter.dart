@@ -20,6 +20,7 @@ import 'package:saber/data/tools/shape_pen.dart';
 class CanvasPainter extends CustomPainter {
   const new({
     super.repaint,
+    this.inkRevision = 0,
     this.liveOnly = false,
     this.invert = false,
     required this.strokes,
@@ -77,7 +78,8 @@ class CanvasPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(CanvasPainter oldDelegate) {
-    return !liveOnly ||
+    return liveOnly != oldDelegate.liveOnly ||
+        inkRevision != oldDelegate.inkRevision ||
         // Current stroke is being drawn, so always repaint if present
         (currentStroke != null || oldDelegate.currentStroke != null) ||
         // Laser strokes are always fading out, so always repaint if present
@@ -93,6 +95,8 @@ class CanvasPainter extends CustomPainter {
         totalPages != oldDelegate.totalPages ||
         currentScale != oldDelegate.currentScale;
   }
+
+  final int inkRevision;
 
   void _drawHighlighterStrokes(Canvas canvas, Rect canvasRect) {
     final layerPaint = Paint()

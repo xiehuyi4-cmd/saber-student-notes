@@ -56,6 +56,7 @@ import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_page_capture.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/data/student_batch_import.dart';
 import 'package:saber/data/student_folder_style.dart';
 import 'package:saber/data/student_scratchpad_store.dart';
@@ -1174,6 +1175,7 @@ class EditorState extends State<Editor> {
 
         createPage(newStroke.pageIndex);
         page.insertStroke(newStroke);
+        page.redrawStrokes();
         final change = HistoricAdd(strokes: [newStroke], images: []);
         history.recordChange(change);
         if (_drawPointerKind == PointerDeviceKind.touch) {
@@ -1675,16 +1677,16 @@ class EditorState extends State<Editor> {
       assetCache: coreInfo.assetCache,
     );
     setState(() {
-      currentTool = Select.currentSelect;
+      currentTool = _focusWriting ? Pen.currentPen : Select.currentSelect;
       coreInfo.pages[targetPage].images.add(image);
       history.recordChange(HistoricAdd(strokes: const [], images: [image]));
     });
     autosaveAfterDelay();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          duration: Duration(seconds: 2),
-          content: Text('已将草稿贴入当前页，可拖动调整位置'),
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(_focusWriting ? '已贴入当前页，退出专注后可用套索调整位置' : '已将草稿贴入当前页，可拖动调整位置'),
         ),
       );
     }
@@ -2826,6 +2828,7 @@ class EditorState extends State<Editor> {
       key: _canvasGestureDetectorKey,
       penOnly: _focusWriting,
       onPenPosition: _focusWriting ? (tip) => _penPosition.value = tip : null,
+      onDoubleTouch: _openExcerpt,
       filePath: coreInfo.filePath,
       isDrawGesture: isDrawGesture,
       onInteractionEnd: onInteractionEnd,
@@ -3689,6 +3692,13 @@ class EditorState extends State<Editor> {
           ),
           backgroundImage: page.backgroundImage?.copy()?..pageIndex += 1,
         );
+        newPage.studio = PageStudio.decode(page.studio.encode())
+          ..anchor = null
+          ..links.clear()
+          ..recordings.clear();
+        for (final stroke in newPage.strokes) {
+          stroke.audioId = null;
+        }
         _beforePageChange();
         coreInfo.pages.insert(pageIndex + 1, newPage);
         _afterPageChange();

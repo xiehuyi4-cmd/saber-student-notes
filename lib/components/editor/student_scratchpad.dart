@@ -502,9 +502,9 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                 ),
                 if (!compactHeader) ...[
                   const SizedBox(width: 5),
-                  const Text(
-                    '草稿纸',
-                    style: TextStyle(fontWeight: .w600, fontSize: 13),
+                  Text(
+                    widget.onDraftChanged == null ? '草稿纸' : '本页草稿',
+                    style: const TextStyle(fontWeight: .w600, fontSize: 13),
                   ),
                 ],
                 const SizedBox(width: 4),
