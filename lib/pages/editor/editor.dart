@@ -1651,6 +1651,7 @@ class EditorState extends State<Editor> {
 
         Widget buildPanel({GestureDragUpdateCallback? onHeaderPanUpdate}) {
           return StudentScratchpadPanel(
+            penOnly: _focusWriting,
             dockMode: mode,
             onDockModeChanged: _setScratchpadDockMode,
             onMinimize: () => setState(() => _scratchpadMinimized = true),
@@ -2973,6 +2974,8 @@ class EditorState extends State<Editor> {
         children: [
           SafeArea(child: canvas),
           FocusWriting(
+            writeEnlarged: (event, target) =>
+                _canvasGestureDetectorKey.currentState?.writeEnlarged(event, target),
             position: _penPosition,
             tool: currentTool,
             choose: _chooseFocusTool,
@@ -3163,7 +3166,7 @@ class EditorState extends State<Editor> {
                     ),
                   if (width >= 640 && widget.customTitle == null && !coreInfo.readOnly)
                     if (width >= 940)
-                      TextButton.icon(
+                      FilledButton.tonalIcon(
                         key: const ValueKey('focus-enter'),
                         onPressed: _toggleFocusWriting,
                         icon: const Icon(Icons.gesture_rounded, size: 20),

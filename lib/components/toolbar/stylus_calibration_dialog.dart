@@ -31,7 +31,7 @@ class _StylusCalibrationDialogState extends State<StylusCalibrationDialog> {
     final p = span > 0
         ? ((event.pressure - event.pressureMin) / span).clamp(0.0, 1.0)
         : 0.0;
-    if (!p.isFinite || _lines.last.length >= 2048) return;
+    if (!event.pressure.isFinite || !span.isFinite || _lines.last.length >= 2048) return;
     _lines.last.add((event.localPosition, p));
     setState(() {});
   }
@@ -137,7 +137,7 @@ class _StylusCalibrationDialogState extends State<StylusCalibrationDialog> {
         FilledButton(
           onPressed: ready ? () {
             stows.stylusCalibration.value = _result!.encode();
-            Navigator.pop(context);
+            Navigator.pop(context, true);
           } : null,
           child: const Text('应用校准'),
         ),

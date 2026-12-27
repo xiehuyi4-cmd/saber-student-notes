@@ -177,6 +177,66 @@ void main() {
     stows.focusMagnifier.value = false;
   });
 
+  testWidgets('enlarged writing maps ink to paper, advances and survives pinch zoom', (tester) async {
+    tester.view.physicalSize = const Size(1080, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    stows.lastZoomLock.value = false;
+    await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: Editor(path: '/strip'))));
+    await tester.pumpAndSettle();
+    final state = tester.state<EditorState>(find.byType(Editor));
+    addTearDown(state.cancelAutosaveAndMarkSaved);
+    await tester.tap(find.byKey(const ValueKey('focus-enter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('放大书写'));
+    await tester.pumpAndSettle();
+    final pad = find.byKey(const ValueKey('writing-pad'));
+    final frame = find.byKey(const ValueKey('writing-target'));
+    await tester.tap(find.byTooltip('右侧抬笔自动续写'));
+    await tester.pumpAndSettle();
+    final start = tester.getCenter(frame);
+    await tester.drag(pad, const Offset(60, 0));
+    final page = state.coreInfo.pages.first;
+    expect(page.strokes, isEmpty);
+    final pen = await tester.startGesture(tester.getCenter(pad), kind: PointerDeviceKind.stylus);
+    await pen.moveBy(const Offset(160, 0));
+    await pen.moveBy(const Offset(310, 0));
+    await pen.up();
+    await tester.pump(const Duration(milliseconds: 760));
+    await tester.pumpAndSettle();
+    final pt = page.strokes.single.pointVectors.first;
+    final at = page.renderBox!.localToGlobal(Offset(pt.x, pt.y));
+    expect((at - start).distance, lessThan(6));
+    expect(tester.getCenter(frame).dx, greaterThan(start.dx));
+    await tester.tap(find.byTooltip('换行'));
+    await tester.pump();
+    expect(tester.getCenter(frame).dy, greaterThan(start.dy));
+    await tester.tap(find.byTooltip('关闭放大书写'));
+    await tester.pumpAndSettle();
+    double paperWidth() => (page.renderBox!.localToGlobal(const Offset(100, 0)) -
+        page.renderBox!.localToGlobal(Offset.zero)).distance;
+    final before = paperWidth();
+    final one = await tester.startGesture(const Offset(420, 320), pointer: 31);
+    final two = await tester.startGesture(const Offset(600, 320), pointer: 32);
+    for (var i = 0; i < 5; i++) {
+      await one.moveBy(const Offset(-12, 0));
+      await two.moveBy(const Offset(12, 0));
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    await one.up();
+    await two.up();
+    await tester.pump();
+    expect(paperWidth(), greaterThan(before));
+    final again = await tester.startGesture(const Offset(450, 350), kind: PointerDeviceKind.stylus);
+    await again.moveBy(const Offset(30, 0));
+    await again.up();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    expect(page.strokes, hasLength(2));
+    expect(tester.takeException(), isNull);
+  });
+
   test('overlapping save acknowledges only its own history snapshot', () {
     final history = EditorHistory();
     history.recordChange(const HistoricAdd(strokes: [], images: []));

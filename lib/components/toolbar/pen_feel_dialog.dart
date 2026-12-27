@@ -202,7 +202,20 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              Row(children: [
+                const Text('笔宽'),
+                Expanded(child: Slider(
+                  value: options.size.clamp(widget.pen.sizeMin, widget.pen.sizeMax),
+                  min: widget.pen.sizeMin,
+                  max: widget.pen.sizeMax,
+                  divisions: widget.pen.sizeStepsBetweenMinAndMax,
+                  onChanged: (value) {
+                    setState(() => options.size = value);
+                    _persist();
+                  },
+                )),
+                Text(options.size.toStringAsFixed(0)),
+              ]),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -361,7 +374,7 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
       actions: [
         if (widget.pen.toolId == .fountainPen)
           TextButton.icon(
-            onPressed: () => showDialog<void>(
+            onPressed: () => showDialog<bool>(
               context: context,
               builder: (_) => const StylusCalibrationDialog(),
             ),

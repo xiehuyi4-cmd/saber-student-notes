@@ -459,7 +459,18 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         transformation;
   }
 
-  void _listenerPointerEvent(PointerEvent event) {
+  // A stroke from the enlarged strip follows the same pressure, selection,
+  // page lookup, eraser and history path as one written directly on paper.
+  void writeEnlarged(PointerEvent event, Offset target) {
+    if (!widget.penOnly || (event.kind != .stylus && event.kind != .invertedStylus)) return;
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _listenerPointerUpEvent(event);
+    } else {
+      _listenerPointerEvent(event, target);
+    }
+  }
+
+  void _listenerPointerEvent(PointerEvent event, [Offset? target]) {
     if (widget.penOnly && event.kind == .touch && _penPointer != null) {
       _touchGestureCancelled = true;
       return;
@@ -497,9 +508,10 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
     final double? pressure;
     if (isStylus) {
-      if (event.pressureMin != event.pressureMax) {
+      if (event.pressure.isFinite && event.pressureMin.isFinite &&
+          event.pressureMax.isFinite && event.pressureMin < event.pressureMax) {
         pressure = _inverseLerp(
-          event.pressure,
+          event.pressure.clamp(event.pressureMin, event.pressureMax),
           min: event.pressureMin,
           max: event.pressureMax,
         );
@@ -512,11 +524,12 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     }
     if (widget.penOnly) {
       if (!isStylus) return;
+      final at = target ?? event.position;
       if (event is PointerDownEvent && _penPointer == null) {
         _penPointer = event.pointer;
         widget.updatePointerData(event.kind, pressure);
         final details = ScaleStartDetails(
-          focalPoint: event.position, localFocalPoint: event.localPosition,
+          focalPoint: at, localFocalPoint: event.localPosition,
           pointerCount: 1, sourceTimeStamp: event.timeStamp, kind: event.kind,
         );
         _drawingWithPen = widget.isDrawGesture(details);
@@ -525,12 +538,12 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
           _drawingWithPen) {
         widget.updatePointerData(event.kind, pressure);
         widget.onDrawUpdate(ScaleUpdateDetails(
-          focalPoint: event.position, localFocalPoint: event.localPosition,
+          focalPoint: at, localFocalPoint: event.localPosition,
           focalPointDelta: event.delta, pointerCount: 1, sourceTimeStamp: event.timeStamp,
         ));
       }
       if (_drawingWithPen && _penPointer == event.pointer) {
-        widget.onPenPosition?.call(event.position);
+        widget.onPenPosition?.call(at);
       }
       return;
     }
@@ -632,9 +645,10 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
                 return InteractiveCanvasViewer.builder(
                   penOnly: widget.penOnly,
+                  penInContact: () => _penPointer != null,
                   minScale: zoomLockedValue ?? CanvasGestureDetector.kMinScale,
                   maxScale: zoomLockedValue ?? CanvasGestureDetector.kMaxScale,
-                  panEnabled: !singleFingerPanLock,
+                  panEnabled: widget.penOnly || !singleFingerPanLock,
                   panAxis: axisAlignedPanLock ? .aligned : .free,
 
                   // Smoother scrolling fling gesture than the default

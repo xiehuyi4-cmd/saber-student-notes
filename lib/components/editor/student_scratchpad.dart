@@ -27,6 +27,7 @@ class StudentScratchpadPanel extends StatefulWidget {
     required this.onDockModeChanged,
     required this.onMinimize,
     required this.onClose,
+    this.penOnly = false,
     this.opacity = 0.94,
     this.onOpacityChanged,
     this.onHeaderPanUpdate,
@@ -37,6 +38,7 @@ class StudentScratchpadPanel extends StatefulWidget {
   final ValueChanged<ScratchpadDockMode> onDockModeChanged;
   final VoidCallback onMinimize;
   final VoidCallback onClose;
+  final bool penOnly;
   final double opacity;
   final ValueChanged<double>? onOpacityChanged;
   final GestureDragUpdateCallback? onHeaderPanUpdate;
@@ -116,7 +118,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
         kind == PointerDeviceKind.stylus ||
         kind == PointerDeviceKind.invertedStylus;
     if (isStylus || kind == PointerDeviceKind.mouse) return true;
-    return !stylusOnly;
+    return !widget.penOnly && !stylusOnly;
   }
 
   void _eraseNearWorld(Offset worldPos) {
@@ -162,6 +164,15 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
       });
     }
 
+    // A resting palm cannot cancel ink or take ownership of a pen stroke.
+    if (isStylus) {
+      _pointers.clear();
+      activeStroke = null;
+      _waitAllPointersUp = false;
+      _mode = .idle;
+    } else if (_pointers.values.any((p) => p.kind == .stylus || p.kind == .invertedStylus)) {
+      return;
+    }
     _pointers[event.pointer] = (kind: event.kind, position: event.localPosition);
 
     // 2+ pointers always transition cleanly into pinch-zoom + pan gesture,
@@ -755,7 +766,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                   }}）',
                 ),
               ),
-              PopupMenuItem(
+              if (!widget.penOnly) PopupMenuItem(
                 value: .toggleStylusOnly,
                 child: Text(
                   stylusOnly ? '关闭仅手写笔（允许手指写）' : '开启仅手写笔（双指仍可缩放）',

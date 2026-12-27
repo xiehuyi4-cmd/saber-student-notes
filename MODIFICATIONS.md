@@ -12,6 +12,7 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
 
 - Add a tablet writing workspace with a movable pen palette, handedness, optional live lens and quick access to the scratchpad.
 - Separate stylus input from two-finger navigation and calibrate pressure locally from pen samples.
+- Add a 2.5x writing strip with draggable target, optional advance on pen lift and line return. Protect scratchpad strokes from overlapping palm contacts.
 
 ## Student build 1700005
 

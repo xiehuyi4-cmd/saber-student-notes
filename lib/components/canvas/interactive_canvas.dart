@@ -39,6 +39,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.minScale = 0.8,
     this.isDrawGesture,
     this.penOnly = false,
+    this.penInContact,
     this.interactionEndFrictionCoefficient = kDrag,
     this.onInteractionEnd,
     this.onDrawEnd,
@@ -87,6 +88,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.minScale = 0.8,
     this.isDrawGesture,
     this.penOnly = false,
+    this.penInContact,
     this.interactionEndFrictionCoefficient = kDrag,
     this.onInteractionEnd,
     this.onDrawEnd,
@@ -339,6 +341,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
   /// A function to distinguish a draw gesture and a pan/zoom gesture.
   final bool Function(ScaleStartDetails scaleDetails)? isDrawGesture;
   final bool penOnly;
+  final bool Function()? penInContact;
 
   /// Called when any gesture ends.
   final GestureScaleEndCallback? onInteractionEnd;
@@ -744,7 +747,8 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // Handle the start of a gesture. All of pan, scale, and rotate are handled
   // with GestureDetector's scale gesture.
   void _onScaleStart(ScaleStartDetails details) {
-    _blockedPan = widget.penOnly && (_activePen != null || details.pointerCount < 2);
+    _blockedPan = widget.penOnly && (_activePen != null ||
+        widget.penInContact?.call() == true || details.pointerCount < 2);
     if (_controller.isAnimating) {
       _controller.stop();
       _controller.reset();
@@ -773,7 +777,8 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // Handle an update to an ongoing gesture. All of pan, scale, and rotate are
   // handled with GestureDetector's scale gesture.
   void _onScaleUpdate(ScaleUpdateDetails details) {
-    if (widget.penOnly && (_blockedPan || _activePen != null || details.pointerCount < 2)) {
+    if (widget.penOnly && (_blockedPan || _activePen != null ||
+        widget.penInContact?.call() == true || details.pointerCount < 2)) {
       return;
     }
     final double scale = _transformer.value.getMaxScaleOnAxis();

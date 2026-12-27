@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart' show MagnifierDecoration, RawMagnifier;
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/editor/writing_strip.dart';
 import 'package:saber/components/toolbar/pen_feel_dialog.dart';
 import 'package:saber/components/toolbar/stylus_calibration_dialog.dart';
 import 'package:saber/data/prefs.dart';
@@ -16,6 +17,7 @@ class FocusWriting extends StatefulWidget {
   const new({
     super.key,
     required this.position,
+    required this.writeEnlarged,
     required this.tool,
     required this.choose,
     required this.undo,
@@ -28,6 +30,7 @@ class FocusWriting extends StatefulWidget {
   });
 
   final ValueNotifier<Offset?> position;
+  final void Function(PointerEvent, Offset) writeEnlarged;
   final Tool tool;
   final ValueChanged<Tool> choose;
   final VoidCallback? undo;
@@ -46,6 +49,7 @@ class _FocusWritingState extends State<FocusWriting> {
   var _writing = false;
   var _tucked = false;
   var _bottom = false;
+  var _strip = false;
   Timer? _restore;
   double? _dragX;
   double? _dragY;
@@ -76,16 +80,15 @@ class _FocusWritingState extends State<FocusWriting> {
   }
 
   Future<void> _configure(bool calibrate) async {
-    if (Pen.currentPen.toolId != .fountainPen && calibrate) {
-      widget.choose(Pen.fountainPen());
-    }
-    await showDialog<void>(
+    final applied = await showDialog<bool>(
       context: context,
       builder: (_) => calibrate
           ? const StylusCalibrationDialog()
           : PenFeelDialog(pen: Pen.currentPen),
     );
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (calibrate && applied == true) widget.choose(Pen.fountainPen());
+    setState(() {});
   }
 
   void _color(Color color) {
@@ -153,8 +156,13 @@ class _FocusWritingState extends State<FocusWriting> {
       divider,
       button('撤销', Icons.undo_rounded, widget.undo),
       button('重做', Icons.redo_rounded, widget.redo),
+      button('放大书写', Icons.drive_file_rename_outline, () => setState(() {
+        _strip = !_strip;
+        _bottom = false;
+      }), selected: _strip),
       if (!compact)
         button('随笔放大镜', Icons.zoom_in_rounded, () => setState(() {
+          _strip = false;
           stows.focusMagnifier.value = !stows.focusMagnifier.value;
         }), selected: stows.focusMagnifier.value),
       if (!compact)
@@ -169,9 +177,17 @@ class _FocusWritingState extends State<FocusWriting> {
             case 'pen':
               _configure(false);
             case 'hand':
-              setState(() => stows.focusLeftHanded.value = !left);
+              setState(() {
+                _dragX = null;
+                stows.focusLeftHanded.value = !left;
+              });
             case 'zoom':
-              setState(() => stows.focusMagnifier.value = !stows.focusMagnifier.value);
+              setState(() {
+                _strip = false;
+                stows.focusMagnifier.value = !stows.focusMagnifier.value;
+              });
+            case 'pages':
+              widget.pages();
             case 'draft':
               widget.scratchpad();
             case 'hide':
@@ -181,6 +197,7 @@ class _FocusWritingState extends State<FocusWriting> {
         itemBuilder: (_) => [
           const PopupMenuItem(value: 'calibrate', child: Text('校准钢笔压感')),
           const PopupMenuItem(value: 'pen', child: Text('笔感与防抖')),
+          if (compact) PopupMenuItem(value: 'pages', child: Text('页面 · ${widget.page}')),
           PopupMenuItem(value: 'hand', child: Text(left ? '改用右手布局' : '改用左手布局')),
           if (compact) PopupMenuItem(value: 'zoom',
             child: Text(stows.focusMagnifier.value ? '关闭放大镜' : '随笔放大镜')),
@@ -206,6 +223,7 @@ class _FocusWritingState extends State<FocusWriting> {
           child: Row(
             mainAxisSize: .min,
             children: [
+              Icon(Icons.drag_indicator_rounded, color: cs.outline, size: 18),
               button('退出专注书写', Icons.close_rounded, widget.exit),
               if (!compact)
                 TextButton(
@@ -226,7 +244,15 @@ class _FocusWritingState extends State<FocusWriting> {
     final left = stows.focusLeftHanded.value;
     return Stack(
       children: [
-        if (stows.focusMagnifier.value)
+        if (_strip)
+          Positioned.fill(child: SafeArea(
+            child: WritingStrip(
+              write: widget.writeEnlarged,
+              position: widget.position,
+              close: () => setState(() => _strip = false),
+            ),
+          )),
+        if (!_strip && stows.focusMagnifier.value)
           Positioned.fill(
             child: IgnorePointer(
               child: LayoutBuilder(builder: (context, bounds) {
@@ -269,7 +295,7 @@ class _FocusWritingState extends State<FocusWriting> {
           child: LayoutBuilder(builder: (context, bounds) {
             final dock = Alignment(
               _dragX ?? (left ? -0.75 : 0.75),
-              _dragY ?? (_bottom ? 1 : -1),
+              _strip ? -1 : _dragY ?? (_bottom ? 1 : -1),
             );
             return Align(
               alignment: dock,
