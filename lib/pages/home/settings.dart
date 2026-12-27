@@ -680,6 +680,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 SettingsButton(
+                  title: '跨设备同步',
+                  subtitle: '可选，用 Nextcloud 同步笔记。错题记录可通过 ZIP 迁移',
+                  icon: Icons.cloud_sync_outlined,
+                  onPressed: () => context.push(RoutePaths.login),
+                ),
+                SettingsButton(
                   title: '一键备份全部笔记与错题 (.zip)',
                   subtitle: '导出所有手写笔记、PDF 资源与错题复习记录到本地或云盘',
                   icon: Icons.archive_outlined,

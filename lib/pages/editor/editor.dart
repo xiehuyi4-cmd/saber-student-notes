@@ -223,7 +223,7 @@ class EditorState extends State<Editor> {
   var _focusWriting = false;
   late bool _partial = stows.segmentCut.value;
   final _desk = _Desk();
-  bool _directDuringContact = false;
+  var _directDuringContact = false;
   bool get _directPen {
     if (_activeContactCount == 0) {
       _directDuringContact = _focusWriting || ((stows.alwaysPen.value ||
