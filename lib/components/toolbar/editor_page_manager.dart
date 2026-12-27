@@ -35,6 +35,8 @@ class EditorPageManager extends StatefulWidget {
     required this.deletePage,
     required this.transformationController,
     this.onNavigateDone,
+    this.onMovePage,
+    this.canvasWidth,
   });
 
   final EditorCoreInfo coreInfo;
@@ -48,6 +50,8 @@ class EditorPageManager extends StatefulWidget {
 
   final TransformationController transformationController;
   final VoidCallback? onNavigateDone;
+  final void Function(int, int)? onMovePage;
+  final double? canvasWidth;
 
   @override
   State<EditorPageManager> createState() => _EditorPageManagerState();
@@ -75,7 +79,7 @@ class _EditorPageManagerState extends State<EditorPageManager> {
     CanvasGestureDetector.scrollToPage(
       pageIndex: clamped,
       pages: widget.coreInfo.pages,
-      screenWidth: MediaQuery.sizeOf(context).width,
+      screenWidth: widget.canvasWidth ?? MediaQuery.sizeOf(context).width,
       transformationController: widget.transformationController,
     );
     if (closeAfter) {
@@ -250,8 +254,8 @@ class _EditorPageManagerState extends State<EditorPageManager> {
                         ),
                       ],
                     ),
-                    Row(
-                      mainAxisAlignment: .center,
+                    Wrap(
+                      alignment: .center,
                       children: [
                         IconButton(
                           tooltip: t.editor.menu.insertPage,
@@ -309,7 +313,11 @@ class _EditorPageManagerState extends State<EditorPageManager> {
             );
           },
           onReorderItem: (oldIndex, newIndex) {
-            if (oldIndex == newIndex) return;
+            if (oldIndex == newIndex || widget.coreInfo.readOnly) return;
+            if (widget.onMovePage != null) {
+              setState(() => widget.onMovePage!(oldIndex, newIndex));
+              return;
+            }
             widget.coreInfo.pages.insert(
               newIndex,
               widget.coreInfo.pages.removeAt(oldIndex),

@@ -1,0 +1,137 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/canvas/canvas_gesture_detector.dart';
+import 'package:saber/components/canvas/save_indicator.dart';
+import 'package:saber/data/editor/editor_core_info.dart';
+import 'package:saber/data/editor/editor_history.dart';
+import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/note_progress_store.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/i18n/strings.g.dart';
+import 'package:saber/pages/editor/editor.dart';
+
+import 'utils/test_editor.dart';
+import 'utils/test_mock_channel_handlers.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setupMockPathProvider();
+  setupMockPrinting();
+  setupMockWindowManager();
+  FlavorConfig.setup();
+  late Directory root;
+  late String previous;
+  setUpAll(() async {
+    await FileManager.init(shouldWatchRootDirectory: false);
+    previous = FileManager.documentsDirectory;
+    root = Directory.systemTemp.createTempSync('saber169_');
+    FileManager.documentsDirectory = root.path;
+  });
+  tearDownAll(() {
+    FileManager.documentsDirectory = previous;
+    root.deleteSync(recursive: true);
+  });
+
+  setUp(() {
+    stows.noteProgressJson.value = '{}';
+    stows.openDocumentTabs.value = [];
+    stows.recentFiles.value = [];
+    stows.pinnedNotes.value = [];
+    stows.noteBookmarks.value = [];
+  });
+
+  test('overlapping save acknowledges only its own history snapshot', () {
+    final history = EditorHistory();
+    history.recordChange(HistoricAdd(strokes: [], images: []));
+    final finish = history.captureSavePoint();
+    history.recordChange(HistoricAdd(strokes: [], images: []));
+    finish();
+    expect(history.isCurrentStateSaved, isFalse);
+    history.undo();
+    expect(history.isCurrentStateSaved, isTrue);
+    final finishBeforeUndo = history.captureSavePoint();
+    history.undo();
+    finishBeforeUndo();
+    expect(history.isCurrentStateSaved, isFalse);
+  });
+
+  test('open, migrate format, move folder and delete preserve the right metadata', () async {
+    const path = '/math/a';
+    const next = '/calculus/a';
+    await FileManager.writeFile('$path.sbn', [1], awaitWrite: true);
+    await FileManager.writeFile('/other.sbn2', [2], awaitWrite: true);
+    FileManager.markNoteOpened(path);
+    expect((await FileManager.getRecentlyAccessed()).first, path);
+    NoteProgressStore.registerOpenTab(path);
+    NoteProgressStore.record(filePath: path, pageIndex: 5, totalPages: 9);
+    stows.pinnedNotes.value = [path];
+    stows.noteBookmarks.value = ['$path|5', '$path-b|1'];
+    await FileManager.writeFile('$path.sbn2', [1], awaitWrite: true);
+    await FileManager.writeFile('$path.sbn2.p', [2], awaitWrite: true);
+    await FileManager.renameDirectory('/math', 'calculus');
+    expect(stows.pinnedNotes.value, [next]);
+    expect(stows.openDocumentTabs.value, [next]);
+    expect(stows.noteBookmarks.value, ['$next|5', '$path-b|1']);
+    expect(NoteProgressStore.of(next)?.displayPage, 6);
+    await FileManager.deleteFile('$next.sbn2.p');
+    expect(stows.pinnedNotes.value, [next]);
+    await FileManager.deleteFile('$next.sbn2');
+    expect(stows.noteBookmarks.value, ['$path-b|1']);
+    expect(stows.openDocumentTabs.value, isEmpty);
+    expect(stows.pinnedNotes.value, isEmpty);
+    expect(NoteProgressStore.of(next), isNull);
+  });
+
+  test('a page jump and page lookup agree at phone and tablet widths', () {
+    final pages = List.generate(80, (_) => EditorPage());
+    final transform = TransformationController();
+    for (final width in [320.0, 1100.0]) {
+      CanvasGestureDetector.scrollToPage(
+        pageIndex: 63, pages: pages, screenWidth: width,
+        transformationController: transform,
+      );
+      expect(EditorState.getPageIndexFromScrollPosition(
+        scrollY: -transform.value.getTranslation().y,
+        screenWidth: width, pages: pages,
+      ), 63);
+    }
+    transform.dispose();
+    for (final page in pages) {
+      page.dispose();
+    }
+  });
+
+  testWidgets('bookmarks follow page insertion, undo and persisted drag order', (tester) async {
+    const path = '/new';
+    await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: Editor(path: path))));
+    await tester.pumpAndSettle();
+    final state = tester.state<EditorState>(find.byType(Editor));
+    addTearDown(state.cancelAutosaveAndMarkSaved);
+    state.drawTestStroke();
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('editor-page-bookmark')));
+    expect(stows.noteBookmarks.value, ['$path|0']);
+    state.insertPageAfter(0);
+    state.movePage(0, 1);
+    expect(stows.noteBookmarks.value, ['$path|1']);
+    expect(state.coreInfo.pages[1].strokes.first.pageIndex, 1);
+    state.undo();
+    expect(stows.noteBookmarks.value, ['$path|0']);
+    state.redo();
+    expect(stows.noteBookmarks.value, ['$path|1']);
+    await tester.pump();
+    await tester.runAsync(() async {
+      await state.saveToFile();
+      expect(state.savingState.value, SavingState.saved);
+      final loaded = await EditorCoreInfo.loadFromFilePath(path);
+      expect(loaded.pages[1].strokes, hasLength(1));
+      loaded.dispose();
+    });
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+}

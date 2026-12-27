@@ -208,6 +208,14 @@ class const HistoricMove({
   );
 }
 
+class const HistoricPageMove({
+  required final int from,
+  required final int to,
+}) extends Historic {
+  @override
+  HistoricPageMove reverse() => .new(from: to, to: from);
+}
+
 /// A [page] was inserted at [pageIndex].
 class const HistoricPageInsert({
   required final int pageIndex,

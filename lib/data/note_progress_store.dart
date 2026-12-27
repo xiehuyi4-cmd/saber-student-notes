@@ -129,8 +129,8 @@ abstract final class NoteProgressStore {
       for (final path in paths)
         if (_canonicalKey(path) != key)
           path
-        else if (replacement != null)
-          replacement,
+        else
+          ?replacement,
     }.toList();
 
     final tabs = stows.openDocumentTabs;

@@ -940,7 +940,7 @@ class FileManager {
     final recent = stows.recentFiles.value;
     if (!recent.contains(fromPath)) return;
     stows.recentFiles.value = {
-      for (final item in recent) item == fromPath ? toPath : item,
+      for (final item in recent) if (item == fromPath) toPath else item,
     }.toList();
   }
 

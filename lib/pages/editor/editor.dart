@@ -183,8 +183,8 @@ class EditorState extends State<Editor> {
   ValueNotifier<SavingState> savingState = ValueNotifier(SavingState.saved);
   Future<void>? _inFlightSave;
   Timer? _positionTimer;
-  bool _hasDocument = false;
-  bool _switching = false;
+  var _hasDocument = false;
+  var _switching = false;
   late final AppLifecycleListener _lifecycle;
 
   void _onViewportChanged() {
@@ -277,7 +277,7 @@ class EditorState extends State<Editor> {
     }
 
     for (int pageIndex = 0; pageIndex < coreInfo.pages.length; pageIndex++) {
-      listenToQuillChanges(coreInfo.pages[pageIndex].quill, pageIndex);
+      listenToQuillChanges(coreInfo.pages[pageIndex].quill);
     }
 
     if (coreInfo.isEmpty) {
@@ -428,7 +428,7 @@ class EditorState extends State<Editor> {
     while (pageIndex >= coreInfo.pages.length - 1) {
       final page = EditorPage();
       coreInfo.pages.add(page);
-      listenToQuillChanges(page.quill, coreInfo.pages.length - 1);
+      listenToQuillChanges(page.quill);
     }
   }
 
@@ -474,6 +474,43 @@ class EditorState extends State<Editor> {
     }
   }
 
+  // Keep page identity across edits, including pages held by undo history.
+  final _bookmarked = Expando<bool>();
+
+  void _beforePageChange() {
+    final bookmarks = stows.noteBookmarks.value.toSet();
+    for (var i = 0; i < coreInfo.pages.length; i++) {
+      _bookmarked[coreInfo.pages[i]] = bookmarks.contains('${coreInfo.filePath}|$i');
+    }
+  }
+
+  void _afterPageChange() {
+    final prefix = '${coreInfo.filePath}|';
+    final bookmarks = <String>[
+      for (final key in stows.noteBookmarks.value)
+        if (!key.startsWith(prefix) || int.tryParse(key.substring(prefix.length)) == null)
+          key,
+    ];
+    for (var i = 0; i < coreInfo.pages.length; i++) {
+      final page = coreInfo.pages[i];
+      page.updatePageIndex(i);
+      if (_bookmarked[page] == true) bookmarks.add('$prefix$i');
+    }
+    stows.noteBookmarks.value = bookmarks;
+  }
+
+  void movePage(int from, int to) {
+    final pages = coreInfo.pages;
+    if (coreInfo.readOnly || from == to || from < 0 || to < 0 ||
+        from >= pages.length || to >= pages.length) return;
+    _beforePageChange();
+    pages.insert(to, pages.removeAt(from));
+    _afterPageChange();
+    history.recordChange(HistoricPageMove(from: from, to: to));
+    setState(() {});
+    autosaveAfterDelay();
+  }
+
   void undo([Historic? historic]) {
     if (historic == null) {
       if (!history.canUndo) return;
@@ -489,7 +526,15 @@ class EditorState extends State<Editor> {
       historic = history.undo();
     }
 
+    final changesPages = historic is HistoricPageMove ||
+        historic is HistoricPageInsert || historic is HistoricPageDelete ||
+        historic is HistoricMultiplePageInsert || historic is HistoricMultiplePageDelete;
+    if (changesPages) _beforePageChange();
+
     switch (historic) {
+      case (final HistoricPageMove historic):
+        coreInfo.pages.insert(historic.from, coreInfo.pages.removeAt(historic.to));
+
       case (final HistoricAdd historic):
         for (final stroke in historic.strokes) {
           coreInfo.pages[stroke.pageIndex].strokes.remove(stroke);
@@ -517,12 +562,6 @@ class EditorState extends State<Editor> {
         // insert the page at the correct index
         coreInfo.pages.insert(historic.pageIndex, historic.page);
 
-        // fix the page indices of all following pages
-        for (int i = historic.pageIndex + 1; i < coreInfo.pages.length; ++i) {
-          final page = coreInfo.pages[i];
-          page.updatePageIndex(i);
-        }
-
       case (final HistoricMultiplePageDelete historic):
         // make sure we already have a (blank/otherwise) page at this index
         createPage(historic.pageIndex - 1);
@@ -530,25 +569,9 @@ class EditorState extends State<Editor> {
         // insert the pages at the correct index
         coreInfo.pages.insertAll(historic.pageIndex, historic.pages);
 
-        // fix the page indices of all following pages
-        for (
-          var i = historic.pageIndex + historic.pages.length;
-          i < coreInfo.pages.length;
-          ++i
-        ) {
-          final page = coreInfo.pages[i];
-          page.updatePageIndex(i);
-        }
-
       case (final HistoricPageInsert historic):
         // remove the page at the given index
         coreInfo.pages.removeAt(historic.pageIndex);
-
-        // fix the page indices of all following pages
-        for (int i = historic.pageIndex; i < coreInfo.pages.length; ++i) {
-          final page = coreInfo.pages[i];
-          page.updatePageIndex(i);
-        }
 
       case (final HistoricMultiplePageInsert historic):
         // remove the page at the given index
@@ -556,12 +579,6 @@ class EditorState extends State<Editor> {
           historic.pageIndex,
           historic.pageIndex + historic.pages.length,
         );
-
-        // fix the page indices of all following pages
-        for (var i = historic.pageIndex; i < coreInfo.pages.length; ++i) {
-          final page = coreInfo.pages[i];
-          page.updatePageIndex(i);
-        }
 
       case (final HistoricMove historic):
         for (final stroke in historic.strokes) {
@@ -622,6 +639,7 @@ class EditorState extends State<Editor> {
         );
     }
 
+    if (changesPages) _afterPageChange();
     if (historic is! HistoricMove &&
         historic is! HistoricScale &&
         historic is! HistoricColorChange) {
@@ -1206,9 +1224,11 @@ class EditorState extends State<Editor> {
     autosaveAfterDelay();
   }
 
-  void listenToQuillChanges(QuillStruct quill, int pageIndex) {
+  void listenToQuillChanges(QuillStruct quill) {
     quill.changeSubscription?.cancel();
     quill.changeSubscription = quill.controller.changes.listen((event) {
+      final pageIndex = coreInfo.pages.indexWhere((page) => identical(page.quill, quill));
+      if (pageIndex < 0) return;
       final undoRedoButtonsNeedUpdating = !history.canUndo || history.canRedo;
       _addQuillChangeToHistory(
         quill: quill,
@@ -2311,6 +2331,7 @@ class EditorState extends State<Editor> {
     }
 
     // insert before the empty page
+    _beforePageChange();
     final startPageIndex = coreInfo.pages.length - 1;
     final newPages = <EditorPage>[];
 
@@ -2342,10 +2363,11 @@ class EditorState extends State<Editor> {
         ),
       );
       coreInfo.pages.insert(pageIndex, page);
-      listenToQuillChanges(page.quill, pageIndex);
+      listenToQuillChanges(page.quill);
       newPages.add(page);
     }
 
+    _afterPageChange();
     history.recordChange(
       HistoricMultiplePageInsert(pageIndex: startPageIndex, pages: newPages),
     );
@@ -2624,6 +2646,7 @@ class EditorState extends State<Editor> {
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     final platform = Theme.of(context).platform;
+    final narrow = MediaQuery.sizeOf(context).width < 580;
     final isToolbarVertical =
         stows.editorToolbarAlignment.value == .left ||
         stows.editorToolbarAlignment.value == .right;
@@ -3036,14 +3059,15 @@ class EditorState extends State<Editor> {
                       setState(() => _toolbarCollapsed = !_toolbarCollapsed);
                     },
                   ),
-                  if (widget.customTitle == null &&
+                  if (!narrow && widget.customTitle == null &&
                       stows.openDocumentTabs.value.length < 2)
                     IconButton(
                       icon: const Icon(Icons.swap_horiz_outlined, size: 20),
                       tooltip: '快速切换最近笔记',
                       onPressed: _openQuickNoteSwitcher,
                     ),
-                  IconButton(
+                  if (!narrow)
+                    IconButton(
                     style: IconButton.styleFrom(
                       backgroundColor: _scratchpadOpen
                           ? colorScheme.primaryContainer.withValues(alpha: 0.85)
@@ -3060,13 +3084,59 @@ class EditorState extends State<Editor> {
                     tooltip: _scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸（分屏/浮窗）',
                     onPressed: _toggleScratchpad,
                   ),
-                  if (widget.customTitle == null)
+                  if (narrow)
+                    PopupMenuButton<String>(
+                      tooltip: '笔记工具',
+                      icon: const Icon(Icons.more_horiz_rounded),
+                      onSelected: (action) {
+                        switch (action) {
+                          case 'switch':
+                            _openQuickNoteSwitcher();
+                          case 'scratch':
+                            _toggleScratchpad();
+                          case 'study':
+                            _openNoteMistakesSheet();
+                          case 'bookmark':
+                            _toggleCurrentBookmark();
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        if (widget.customTitle == null) ...[
+                          PopupMenuItem(
+                            value: 'bookmark',
+                            child: Text(_bookmarkLabel),
+                          ),
+                          const PopupMenuItem(value: 'switch', child: Text('切换笔记')),
+                          const PopupMenuItem(value: 'study', child: Text('错题、生词与 AI 整理')),
+                        ],
+                        PopupMenuItem(
+                          value: 'scratch',
+                          child: Text(_scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸'),
+                        ),
+                      ],
+                    )
+                  else if (widget.customTitle == null) ...[
+                    ValueListenableBuilder(
+                      valueListenable: stows.noteBookmarks,
+                      builder: (context, bookmarks, _) => IconButton(
+                        key: const ValueKey('editor-page-bookmark'),
+                        tooltip: _bookmarkLabel,
+                        onPressed: coreInfo.filePath.isEmpty ? null : _toggleCurrentBookmark,
+                        icon: Icon(
+                          bookmarks.contains(_bookmarkKey)
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          size: 21,
+                        ),
+                      ),
+                    ),
                     IconButton(
                       key: const ValueKey('editor-note-mistakes-btn'),
                       icon: const Icon(Icons.auto_stories_outlined, size: 20),
                       tooltip: '学习侧栏（错题 · 生词 · AI 整理）',
                       onPressed: _openNoteMistakesSheet,
                     ),
+                  ],
                   const SizedBox(width: 2),
                   IconButton(
                     icon: const AdaptiveIcon(
@@ -3309,6 +3379,20 @@ class EditorState extends State<Editor> {
     );
   }
 
+  String get _bookmarkKey => '${coreInfo.filePath}|$currentPageIndex';
+  String get _bookmarkLabel => stows.noteBookmarks.value.contains(_bookmarkKey)
+      ? '取消第 ${currentPageIndex + 1} 页书签'
+      : '收藏第 ${currentPageIndex + 1} 页';
+
+  void _toggleCurrentBookmark() {
+    if (coreInfo.filePath.isEmpty || coreInfo.pages.isEmpty) return;
+    final key = _bookmarkKey;
+    final bookmarks = stows.noteBookmarks.value.toSet();
+    if (!bookmarks.remove(key)) bookmarks.add(key);
+    stows.noteBookmarks.value = bookmarks.toList();
+    HapticFeedback.selectionClick();
+  }
+
   Widget pageManager(
     BuildContext context, {
     VoidCallback? onNavigateDone,
@@ -3321,6 +3405,8 @@ class EditorState extends State<Editor> {
         if (coreInfo.readOnly) return;
         autosaveAfterDelay();
       }),
+      canvasWidth: _canvasGestureDetectorKey.currentState?.containerBounds.maxWidth,
+      onMovePage: movePage,
       insertPageAfter: insertPageAfter,
       duplicatePage: (int pageIndex) => setState(() {
         if (coreInfo.readOnly) return;
@@ -3343,8 +3429,10 @@ class EditorState extends State<Editor> {
           ),
           backgroundImage: page.backgroundImage?.copy()?..pageIndex += 1,
         );
+        _beforePageChange();
         coreInfo.pages.insert(pageIndex + 1, newPage);
-        listenToQuillChanges(newPage.quill, pageIndex + 1);
+        _afterPageChange();
+        listenToQuillChanges(newPage.quill);
         history.recordChange(
           HistoricPageInsert(pageIndex: pageIndex + 1, page: newPage),
         );
@@ -3353,7 +3441,9 @@ class EditorState extends State<Editor> {
       clearPage: clearPage,
       deletePage: (int pageIndex) => setState(() {
         if (coreInfo.readOnly) return;
+        _beforePageChange();
         final page = coreInfo.pages.removeAt(pageIndex);
+        _afterPageChange();
         createPage(pageIndex - 1);
         history.recordChange(
           HistoricPageDelete(pageIndex: pageIndex, page: page),
@@ -3367,8 +3457,10 @@ class EditorState extends State<Editor> {
   void insertPageAfter(int pageIndex) => setState(() {
     if (coreInfo.readOnly) return;
     final page = EditorPage();
+    _beforePageChange();
     coreInfo.pages.insert(pageIndex + 1, page);
-    listenToQuillChanges(page.quill, pageIndex + 1);
+    _afterPageChange();
+    listenToQuillChanges(page.quill);
     history.recordChange(
       HistoricPageInsert(pageIndex: pageIndex + 1, page: page),
     );
