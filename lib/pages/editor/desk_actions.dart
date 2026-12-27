@@ -136,6 +136,11 @@ extension _DeskActions on EditorState {
         -(top + y * scale) * z,
         0,
       )..scaleByDouble(z, z, z, 1);
+      // Layout established the viewport after the first toolbar build. The
+      // stored page can already match even when the label was built at page 1.
+      if (_focusWriting && _renderedFocusPage != currentPageIndex) {
+        _refreshStudio();
+      }
       final pin = data['pin'];
       if (_reference == null &&
           !_scratchpadOpen &&

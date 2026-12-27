@@ -201,6 +201,7 @@ class EditorState extends State<Editor> {
   Future<void>? _inFlightSave;
   Timer? _positionTimer;
   var _hasDocument = false;
+  int? _renderedFocusPage;
   var _switching = false;
   late final AppLifecycleListener _lifecycle;
 
@@ -215,9 +216,11 @@ class EditorState extends State<Editor> {
     _positionTimer?.cancel();
     final page = currentPageIndex;
     _storeDesk(page);
-    if (NoteProgressStore.of(coreInfo.filePath)?.lastPageIndex == page) return;
-    _syncNoteProgressAndTabs(page: page);
-    setState(() {});
+    final changed = NoteProgressStore.of(coreInfo.filePath)?.lastPageIndex != page;
+    if (changed) _syncNoteProgressAndTabs(page: page);
+    if (changed || (_focusWriting && page != _renderedFocusPage)) {
+      setState(() {});
+    }
   }
   var _exitingAfterSave = false;
   late var _toolbarCollapsed = !needsNaming && widget.pdfPath == null;
@@ -2945,6 +2948,7 @@ class EditorState extends State<Editor> {
         stows.editorToolbarAlignment.value == .left ||
         stows.editorToolbarAlignment.value == .right;
 
+    _renderedFocusPage = _focusWriting ? currentPageIndex : null;
     final Widget canvas = CanvasGestureDetector(
       key: _canvasGestureDetectorKey,
       penOnly: _directPen,
@@ -3201,8 +3205,8 @@ class EditorState extends State<Editor> {
             exit: _toggleFocusWriting,
             scratchpad: _toggleScratchpad,
             scratchpadOpen: _scratchpadOpen,
-            page: currentPageIndex >= coreInfo.readablePageCount
-                ? '续写页' : '${currentPageIndex + 1} / ${coreInfo.readablePageCount}',
+            page: _renderedFocusPage! >= coreInfo.readablePageCount
+                ? '续写页' : '${_renderedFocusPage! + 1} / ${coreInfo.readablePageCount}',
             pages: _showPages,
           ),
         ],
