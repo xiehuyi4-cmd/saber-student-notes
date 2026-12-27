@@ -7,6 +7,7 @@ import 'package:pdfrx/pdfrx.dart' as pdf;
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
+import 'package:saber/components/editor/student_scratchpad.dart';
 import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/components/toolbar/stylus_calibration_dialog.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
@@ -184,6 +185,29 @@ void main() {
     expect(focus, findsOneWidget);
     expect(tester.takeException(), isNull);
     stows.focusMagnifier.value = false;
+  });
+
+  testWidgets('focus keeps scratch controls outside the Android system bars', (tester) async {
+    tester.view.physicalSize = const Size(1080, 720);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 26, bottom: 20);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: Editor(path: '/insets'))));
+    await tester.pumpAndSettle();
+    final state = tester.state<EditorState>(find.byType(Editor));
+    addTearDown(state.cancelAutosaveAndMarkSaved);
+    await tester.tap(find.byKey(const ValueKey('focus-enter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('页边草稿'));
+    await tester.pumpAndSettle();
+    final pad = find.byType(StudentScratchpadPanel);
+    final bounds = tester.getRect(pad);
+    expect(bounds.top, greaterThanOrEqualTo(26));
+    expect(bounds.bottom, lessThanOrEqualTo(700));
+    expect(tester.widget<StudentScratchpadPanel>(pad).penOnly, isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('enlarged writing maps ink to paper, advances and survives pinch zoom', (tester) async {

@@ -3349,11 +3349,18 @@ class EditorState extends State<Editor> {
                   const SizedBox(width: 6),
                 ],
               ),
-        body: ReferenceWorkspace(
-          reference: comparing ? _reference : null,
-          onChange: _setReference,
-          onReplace: _capturing ? null : _pinReference,
-          editor: _wrapBodyWithScratchpad(body),
+        body: SafeArea(
+          // With the app bar gone, both panes need the system bar insets.
+          top: _focusWriting,
+          bottom: _focusWriting,
+          left: _focusWriting,
+          right: _focusWriting,
+          child: ReferenceWorkspace(
+            reference: comparing ? _reference : null,
+            onChange: _setReference,
+            onReplace: _capturing ? null : _pinReference,
+            editor: _wrapBodyWithScratchpad(body),
+          ),
         ),
         floatingActionButton: _focusWriting ? null :
             (DynamicMaterialApp.isFullscreen &&
