@@ -113,7 +113,13 @@ void main() {
         expect(find.byKey(const ValueKey('home-open-study')), findsOneWidget);
         if (populated) {
           expect(find.text('上次看到第 12 / 24 页'), findsOneWidget);
-          expect(find.text('一阶电路的暂态响应'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('home-hero-card')),
+              matching: find.text('一阶电路的暂态响应'),
+            ),
+            findsOneWidget,
+          );
         } else {
           expect(find.text('你的笔记，从这里开始'), findsOneWidget);
         }
