@@ -11,6 +11,41 @@ import 'package:saber/data/student_ai/study_review_store.dart';
 /// supporting both "Questions only (with blank answer space)" and
 /// "Questions + solutions" modes with guaranteed Chinese glyph rendering.
 abstract class StudyExamPdf {
+  // Flatten the cover into the pixels, so copying the PDF image cannot reveal
+  // an answer underneath a decorative rectangle.
+  static Future<Uint8List> _conceal(Uint8List bytes, List<Rect> masks) async {
+    final codec = await ui.instantiateImageCodec(bytes);
+    try {
+      final original = (await codec.getNextFrame()).image;
+      try {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder)..drawImage(original, Offset.zero, Paint());
+        final w = original.width;
+        final h = original.height;
+        final fill = Paint()..color = const Color(0xFFE1EBE6);
+        for (final r in masks) {
+          canvas.drawRect(Rect.fromLTRB(r.left * w, r.top * h, r.right * w, r.bottom * h), fill);
+        }
+        final picture = recorder.endRecording();
+        try {
+          final masked = await picture.toImage(w, h);
+          try {
+            final png = await masked.toByteData(format: ui.ImageByteFormat.png);
+            return png!.buffer.asUint8List();
+          } finally {
+            masked.dispose();
+          }
+        } finally {
+          picture.dispose();
+        }
+      } finally {
+        original.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
+  }
+
   static const _ttfCjkCandidates = <String>[
     '/system/fonts/MiSans-Regular.ttf',
     '/system/fonts/DroidSansFallbackFull.ttf',
@@ -192,7 +227,9 @@ abstract class StudyExamPdf {
 
       if (item.imagePath != null && File(item.imagePath!).existsSync()) {
         try {
-          final imgBytes = await File(item.imagePath!).readAsBytes();
+          final raw = await File(item.imagePath!).readAsBytes();
+          final imgBytes = includeSolutions || item.masks.isEmpty
+              ? raw : await _conceal(raw, item.masks);
           if (imgBytes.isNotEmpty) {
             widgets.add(
               pw.Container(
@@ -216,6 +253,7 @@ abstract class StudyExamPdf {
             widgets.add(pw.SizedBox(height: 8));
           }
         } catch (_) {
+          if (!includeSolutions && item.masks.isNotEmpty) rethrow;
           // Skip unreadable image file without aborting exam export.
         }
       }

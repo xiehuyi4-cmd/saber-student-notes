@@ -27,6 +27,8 @@ class StudentScratchpadPanel extends StatefulWidget {
     required this.onDockModeChanged,
     required this.onMinimize,
     required this.onClose,
+    this.embedded = false,
+    this.title,
     this.penOnly = false,
     this.draft,
     this.onDraftChanged,
@@ -40,6 +42,8 @@ class StudentScratchpadPanel extends StatefulWidget {
   final ValueChanged<ScratchpadDockMode> onDockModeChanged;
   final VoidCallback onMinimize;
   final VoidCallback onClose;
+  final bool embedded;
+  final String? title;
   final bool penOnly;
   final ScratchpadData? draft;
   final ValueChanged<ScratchpadData>? onDraftChanged;
@@ -503,7 +507,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                 if (!compactHeader) ...[
                   const SizedBox(width: 5),
                   Text(
-                    widget.onDraftChanged == null ? '草稿纸' : '本页草稿',
+                    widget.title ?? (widget.onDraftChanged == null ? '草稿纸' : '本页草稿'),
                     style: const TextStyle(fontWeight: .w600, fontSize: 13),
                   ),
                 ],
@@ -557,6 +561,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                       ),
                     ),
                   ),
+                if (!widget.embedded) ...[
                 PopupMenuButton<ScratchpadDockMode>(
                   tooltip: '切换显示模式（侧边/底部/浮窗）',
                   padding: .zero,
@@ -603,6 +608,7 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
                   icon: const Icon(Icons.close, size: 17),
                   onPressed: widget.onClose,
                 ),
+                ],
               ],
             ),
           ),

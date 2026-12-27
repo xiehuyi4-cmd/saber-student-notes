@@ -38,11 +38,16 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  Timer? _dueClock;
+  AppLifecycleListener? _lifecycle;
+
   @override
   void initState() {
     DynamicMaterialApp.addFullscreenListener(_setState);
     super.initState();
     unawaited(StudyReviewStore.loadAll());
+    _dueClock = Timer.periodic(const Duration(minutes: 1), (_) => StudyReviewStore.refreshDue());
+    _lifecycle = AppLifecycleListener(onResume: StudyReviewStore.refreshDue);
     unawaited(VocabStore.loadAll());
     _showDialogs();
   }
@@ -91,6 +96,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _dueClock?.cancel();
+    _lifecycle?.dispose();
     DynamicMaterialApp.removeFullscreenListener(_setState);
 
     super.dispose();

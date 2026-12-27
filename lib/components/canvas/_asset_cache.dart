@@ -153,6 +153,11 @@ class OrderedAssetCache {
   bool get isEmpty => _cache.isEmpty;
   bool get isNotEmpty => _cache.isNotEmpty;
 
+  bool usesFile(int index, File target) {
+    final source = _cache[index];
+    return source is File && source.path == target.path && target.existsSync();
+  }
+
   /// Converts the item at position [index]
   /// to bytes and returns them.
   Future<List<int>> getBytes(int index) async {

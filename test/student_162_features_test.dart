@@ -69,12 +69,12 @@ void main() {
           ),
         );
 
-        // Immediately blue on frame 1 (zero muddy yellow flash).
+        // Immediately ink green on frame 1 (zero muddy yellow flash).
         final app = tester.widget<ExplicitlyThemedApp>(
           find.byType(ExplicitlyThemedApp),
         );
         final primaryHue = HSVColor.fromColor(app.theme.colorScheme.primary).hue;
-        expect(primaryHue, inInclusiveRange(200, 240));
+        expect(primaryHue, inInclusiveRange(167, 177));
 
         await tester.pump();
         expect(stows.accentColor.value, isNull);

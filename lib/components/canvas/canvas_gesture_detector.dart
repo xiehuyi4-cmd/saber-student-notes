@@ -21,6 +21,10 @@ class CanvasGestureDetector extends StatefulWidget {
     super.key,
     required this.filePath,
     this.penOnly = false,
+    this.showHud,
+    this.onPressInk,
+    this.onWheelMove,
+    this.onWheelEnd,
     this.onPenPosition,
     this.onDoubleTouch,
     required this.isDrawGesture,
@@ -46,6 +50,10 @@ class CanvasGestureDetector extends StatefulWidget {
 
   final String filePath;
   final bool penOnly;
+  final bool? showHud;
+  final bool Function(Offset)? onPressInk;
+  final ValueChanged<Offset>? onWheelMove;
+  final ValueChanged<bool>? onWheelEnd;
   final ValueChanged<Offset?>? onPenPosition;
   final ValueChanged<Offset>? onDoubleTouch;
 
@@ -153,6 +161,9 @@ class CanvasGestureDetector extends StatefulWidget {
 
 class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   final Set<int> _activeContacts = {};
+  final _hoverTip = ValueNotifier<Offset?>(null);
+  Timer? _longPress;
+  Offset? _penDown;
   int? _penPointer;
   PointerUpEvent? _previousTap;
   var _drawingWithPen = false;
@@ -506,6 +517,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus;
     if (isStylus && event is PointerDownEvent) {
+      _hoverTip.value = null;
       _detectStylusButton(event);
     }
 
@@ -536,14 +548,33 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
           pointerCount: 1, sourceTimeStamp: event.timeStamp, kind: event.kind,
         );
         _drawingWithPen = widget.isDrawGesture(details);
-        if (_drawingWithPen) widget.onDrawStart(details);
+        if (_drawingWithPen) {
+          widget.onDrawStart(details);
+          if (target == null && widget.onPressInk != null &&
+              (stows.quickWheel.value || stows.pressInk.value)) {
+            _penDown = at;
+            _longPress?.cancel();
+            _longPress = Timer(const Duration(milliseconds: 530), () {
+              if (!mounted || !_drawingWithPen || _penPointer != event.pointer) return;
+              if (widget.onPressInk?.call(at) ?? false) {
+                _drawingWithPen = false;
+                widget.onPenPosition?.call(null);
+                unawaited(HapticFeedback.selectionClick());
+              }
+            });
+          }
+        }
       } else if (event is PointerMoveEvent && _penPointer == event.pointer &&
           _drawingWithPen) {
+        if (_penDown != null && (at - _penDown!).distance > 5) _longPress?.cancel();
         widget.updatePointerData(event.kind, pressure);
         widget.onDrawUpdate(ScaleUpdateDetails(
           focalPoint: at, localFocalPoint: event.localPosition,
           focalPointDelta: event.delta, pointerCount: 1, sourceTimeStamp: event.timeStamp,
         ));
+      }
+      if (!_drawingWithPen && _penPointer == event.pointer && event is PointerMoveEvent) {
+        widget.onWheelMove?.call(at);
       }
       if (_drawingWithPen && _penPointer == event.pointer) {
         widget.onPenPosition?.call(at);
@@ -567,6 +598,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
     // Apparently flutter synthesizes a hover event on pointer down,
     // so these are used to detect when hovering ends
+    _hoverTip.value = event.synthesized || !stows.hoverTip.value || _penPointer != null ? null : event.localPosition;
     if (event.synthesized) {
       widget.onHoveringEnd();
     } else {
@@ -578,7 +610,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
   void _detectStylusButton(PointerEvent event) {
     final pressed =
-        event.buttons == kSecondaryButton || event.kind == .invertedStylus;
+        (event.buttons & (kSecondaryButton | kPrimaryStylusButton)) != 0 || event.kind == .invertedStylus;
     if (stylusButtonWasPressed != pressed) {
       stylusButtonWasPressed = pressed;
       widget.onStylusButtonChanged(pressed);
@@ -587,6 +619,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
   void _listenerPointerUpEvent(PointerEvent event) {
     if (_penPointer == event.pointer) {
+      _longPress?.cancel();
+      if (!_drawingWithPen) widget.onWheelEnd?.call(event is PointerCancelEvent);
+      _penDown = null;
       _penPointer = null;
       if (_drawingWithPen) {
         _drawingWithPen = false;
@@ -620,9 +655,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
             } else {
               _previousTap = event;
             }
-          } else if (_maxTouchPointersInGesture == 2) {
+          } else if (_maxTouchPointersInGesture == 2 && stows.reviewGestures.value) {
             widget.undo();
-          } else if (_maxTouchPointersInGesture == 3) {
+          } else if (_maxTouchPointersInGesture == 3 && stows.reviewGestures.value) {
             widget.redo();
           }
         }
@@ -697,7 +732,19 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
             ),
           ),
         ),
-        if (!widget.penOnly) Positioned.fill(
+        if (stows.hoverTip.value) Positioned.fill(child: IgnorePointer(child:
+          ValueListenableBuilder<Offset?>(
+            valueListenable: _hoverTip,
+            builder: (context, point, _) {
+              if (point == null) return const SizedBox.shrink();
+              return Stack(children:[Positioned(left:point.dx-6,top:point.dy-6,
+                child:DecoratedBox(decoration:BoxDecoration(shape:BoxShape.circle,
+                  border:Border.all(color:ColorScheme.of(context).primary,width:1.5)),
+                  child:const SizedBox.square(dimension:12)))]);
+            },
+          ),
+        )),
+        if (widget.showHud ?? !widget.penOnly) Positioned.fill(
           child: CanvasHud(
             transformationController: widget._transformationController,
             zoomLock: zoomLockedValue != null,
@@ -726,6 +773,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
   @override
   void dispose() {
+    _longPress?.cancel();
+    _hoverTip.dispose();
     CanvasTransformCache.add(
       widget.filePath,
       widget._transformationController.value,

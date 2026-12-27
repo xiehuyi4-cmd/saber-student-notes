@@ -216,14 +216,21 @@ class EditorPage extends ChangeNotifier implements HasSize {
   /// Inserts a stroke, while keeping the strokes sorted by
   /// [compareStrokes].
   void insertStroke(Stroke newStroke) {
-    int index = 0;
-    for (final stroke in strokes) {
-      if (compareStrokes(stroke, newStroke) > 0) {
-        break; // this stroke comes after the new stroke
-      }
-      index++;
+    if (strokes.isEmpty || compareStrokes(strokes.last, newStroke) <= 0) {
+      strokes.add(newStroke);
+      return;
     }
-    strokes.insert(index, newStroke);
+    var lo = 0;
+    var hi = strokes.length;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (compareStrokes(strokes[mid], newStroke) <= 0) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    strokes.insert(lo, newStroke);
   }
 
   /// Sorts the strokes by [compareStrokes].

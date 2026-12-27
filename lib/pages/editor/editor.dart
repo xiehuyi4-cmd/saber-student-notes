@@ -25,7 +25,9 @@ import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
+import 'package:saber/components/editor/engineering_tools.dart';
 import 'package:saber/components/editor/focus_writing.dart';
+import 'package:saber/components/editor/ink_search.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/editor/reference_pane.dart';
 import 'package:saber/components/editor/student_scratchpad.dart';
@@ -46,6 +48,7 @@ import 'package:saber/data/constants.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
+import 'package:saber/data/editor/folio_archive.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/editor/studio.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
@@ -64,6 +67,7 @@ import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/highlighter.dart';
+import 'package:saber/data/tools/ink_profiles.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:saber/data/tools/memory_tape.dart';
 import 'package:saber/data/tools/pen.dart';
@@ -77,6 +81,8 @@ import 'package:saber/pages/home/whiteboard.dart';
 import 'package:sbn/change.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 
+part 'desk_actions.dart';
+part 'desk_tools.dart';
 part 'studio_actions.dart';
 
 class const _PhotoInfo(final Uint8List bytes, final String extension);
@@ -207,6 +213,7 @@ class EditorState extends State<Editor> {
     if (!mounted || !_hasDocument) return;
     _positionTimer?.cancel();
     final page = currentPageIndex;
+    _storeDesk(page);
     if (NoteProgressStore.of(coreInfo.filePath)?.lastPageIndex == page) return;
     _syncNoteProgressAndTabs(page: page);
     setState(() {});
@@ -214,7 +221,10 @@ class EditorState extends State<Editor> {
   var _exitingAfterSave = false;
   late var _toolbarCollapsed = !needsNaming && widget.pdfPath == null;
   var _focusWriting = false;
-  var _partial = false;
+  late bool _partial = stows.segmentCut.value;
+  final _desk = _Desk();
+  bool get _directPen => _focusWriting || ((stows.alwaysPen.value || (!stows.editorFingerDrawing.value && Platform.isAndroid)) &&
+      currentTool != Tool.textEditing && !coreInfo.readOnly);
   List<Stroke>? _beforeCut;
   Offset? _lastCut;
   final _prediction = InkPrediction();
@@ -228,7 +238,11 @@ class EditorState extends State<Editor> {
     if (_penPosition.value != null) return;
     Pen.cancelHoldToShape();
     setState(() {
-      if (tool is Pen && tool is! Highlighter) Pen.currentPen = tool;
+      if (tool is Pencil) {
+        Pencil.currentPencil = tool;
+      } else if (tool is Pen && tool is! Highlighter) {
+        Pen.currentPen = tool;
+      }
       currentTool = tool;
     });
   }
@@ -236,16 +250,18 @@ class EditorState extends State<Editor> {
   void _toggleFocusWriting() {
     if (_penPosition.value != null) return;
     if (_focusWriting) {
-      _partial = false;
       unawaited(_stopLecture());
       if (_scratchpadOpen) _scratchpadOpen = false;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     if (!_focusWriting) {
       Select.currentSelect.unselect();
-      _chooseFocusTool(Pen.currentPen is ShapePen ? Pen.fountainPen() : Pen.currentPen);
+      if (currentTool is! Pen && currentTool is! Eraser || currentTool is ShapePen) {
+        _chooseFocusTool(Pen.currentPen is ShapePen ? Pen.fountainPen() : Pen.currentPen);
+      }
     }
     setState(() => _focusWriting = !_focusWriting);
+    _onViewportChanged();
   }
 
   void _showPages() {
@@ -284,7 +300,8 @@ class EditorState extends State<Editor> {
     DynamicMaterialApp.addFullscreenListener(_setState);
     Pen.onHoldShapeChanged = _onHoldShapeChanged;
 
-    _lifecycle = AppLifecycleListener(onInactive: _rememberPage,
+    _nativePen(stows.nativeInk.value);
+    _lifecycle = AppLifecycleListener(onInactive: _checkpointOnPause,
         onHide: () => unawaited(_stopLecture()));
     _transformationController.addListener(_onViewportChanged);
     _initAsync();
@@ -365,6 +382,9 @@ class EditorState extends State<Editor> {
       final resume = widget.startPage ?? cached?.lastPageIndex ?? coreInfo.initialPageIndex;
       final count = widget.startPage == null ? coreInfo.readablePageCount : coreInfo.pages.length;
       coreInfo.initialPageIndex = resume?.clamp(0, count - 1);
+      if (!coreInfo.readOnly && widget.startPage == null && widget.pdfPath == null) {
+        _resumeDesk();
+      }
     }
 
     if (currentTool == Tool.textEditing) {
@@ -809,7 +829,7 @@ class EditorState extends State<Editor> {
         .notifyListenersPlease(); // un-select active image
 
     _lastSeenPointerCountTimer?.cancel();
-    if (_focusWriting && (currentPointerKind == .stylus || currentPointerKind == .invertedStylus)) {
+    if (currentPointerKind == .stylus || currentPointerKind == .invertedStylus) {
       lastSeenPointerCount = 0;
     }
     if (lastSeenPointerCount >= 2) {
@@ -860,6 +880,12 @@ class EditorState extends State<Editor> {
     final page = coreInfo.pages[dragPageIndex!];
     final position = page.renderBox!.globalToLocal(details.focalPoint);
     _drawPointerKind = currentPointerKind;
+    if (_desk.gap) {
+      _desk.gapStart = position;
+      _desk.gapEnd = position;
+      _desk.gapPage = dragPageIndex;
+      return;
+    }
     _lastTouchGestureChange = null;
     _lastTouchErasureIndices.clear();
     _redoWasPossibleBeforeTouch = history.canRedo;
@@ -874,7 +900,7 @@ class EditorState extends State<Editor> {
         dragPageIndex!,
         currentPressure,
       );
-    } else if (currentTool is Eraser && _focusWriting && _partial) {
+    } else if (currentTool is Eraser && _partial && (_drawPointerKind == .stylus || _drawPointerKind == .invertedStylus || _drawPointerKind == .mouse)) {
       _beforeCut = List.of(page.strokes);
       _lastCut = null;
       _cutInk(page, position);
@@ -918,11 +944,12 @@ class EditorState extends State<Editor> {
     }
     final page = coreInfo.pages[dragPageIndex!];
     Offset position = page.renderBox!.globalToLocal(details.focalPoint);
+    if (_desk.gap) { _desk.gapEnd = position; return; }
     Offset offset = position - previousPosition;
 
     if (currentTool is Pen) {
       (currentTool as Pen).onDragUpdate(position, currentPressure);
-      if (_focusWriting && stows.focusPrediction.value && currentTool is! Highlighter) {
+      if (stows.focusPrediction.value && currentTool is! Highlighter && _drawPointerKind != .touch) {
         _prediction.update(position, details.sourceTimeStamp);
         Pen.currentStroke?.predictedTip = _prediction.tip;
       }
@@ -1081,6 +1108,7 @@ class EditorState extends State<Editor> {
       return;
     }
     final page = coreInfo.pages[dragPageIndex!];
+    if (_desk.gap) { _finishSpace(page); return; }
     bool shouldSave = true;
     setState(() {
       if (currentTool is Pen) {
@@ -1186,6 +1214,10 @@ class EditorState extends State<Editor> {
         final after = List<Stroke>.of(page.strokes);
         _beforeCut = null;
         _lastCut = null;
+        if (stylusButtonWasPressed || stows.disableEraserAfterUse.value) {
+          stylusButtonWasPressed = false;
+          currentTool = _lastNonEraserTool;
+        }
         void restore(List<Stroke> ink) {
           page.strokes..clear()..addAll(ink);
           page.redrawStrokes();
@@ -1289,6 +1321,18 @@ class EditorState extends State<Editor> {
   }
 
   void onStylusButtonChanged(bool buttonIsPressed) {
+    if (stows.sideDouble.value) {
+      if (buttonIsPressed && Pen.currentStroke == null) {
+        final now = DateTime.now();
+        if (_desk.sideTime != null && now.difference(_desk.sideTime!).inMilliseconds < 380) {
+          _desk.sideTime = null;
+          _chooseFocusTool(currentTool is Eraser ? _lastNonEraserTool : Eraser());
+        } else {
+          _desk.sideTime = now;
+        }
+      }
+      return;
+    }
     stylusButtonWasPressed |= buttonIsPressed;
 
     if (!isHovering) return;
@@ -1495,14 +1539,22 @@ class EditorState extends State<Editor> {
     } finally {
       coreInfo.assetCache.allowRemovingAssets = true;
     }
-    await Future.wait([
-      for (int i = 0; i < assets.length; ++i)
-        assets.getBytes(i).then(
-          (bytes) => FileManager.writeFile('$filePath.$i', bytes, awaitWrite: true),
-        ),
-    ]);
+    // Read any reordered sources before atomically replacing their destinations.
+    final changed = <int,List<int>>{};
+    for (var i = 0; i < assets.length; i++) {
+      if (!assets.usesFile(i, FileManager.getFile('$filePath.$i'))) {
+        changed[i] = await assets.getBytes(i);
+      }
+    }
+    for (final item in changed.entries) {
+      await FileManager.writeFile('$filePath.${item.key}', item.value, awaitWrite: true);
+    }
     await FileManager.writeFile(filePath, bson, awaitWrite: true);
     markWritten();
+    if (stows.keepVersions.value && widget.customTitle == null &&
+        !Editor.isReservedPath(coreInfo.filePath)) {
+      await _archive(assets.length, false);
+    }
     final firstSave = !_hasDocument;
     _hasDocument = widget.customTitle == null &&
         !Editor.isReservedPath(coreInfo.filePath);
@@ -1545,6 +1597,7 @@ class EditorState extends State<Editor> {
   Future<void> saveAndExit() async {
     if (_exitingAfterSave || _switching) return;
     _exitingAfterSave = true;
+    _rememberPage();
     try {
       await saveToFile();
       if (!mounted) return;
@@ -2723,6 +2776,7 @@ class EditorState extends State<Editor> {
     if (_switching || _exitingAfterSave) return;
     _switching = true;
     try {
+      _rememberPage();
       _syncNoteProgressAndTabs();
       await saveToFile();
       if (!mounted) return;
@@ -2826,8 +2880,12 @@ class EditorState extends State<Editor> {
 
     final Widget canvas = CanvasGestureDetector(
       key: _canvasGestureDetectorKey,
-      penOnly: _focusWriting,
-      onPenPosition: _focusWriting ? (tip) => _penPosition.value = tip : null,
+      penOnly: _directPen,
+      showHud: !_focusWriting,
+      onPressInk: _holdInk,
+      onWheelMove: _wheelMove,
+      onWheelEnd: _wheelEnd,
+      onPenPosition: (tip) => _penPosition.value = tip,
       onDoubleTouch: _openExcerpt,
       filePath: coreInfo.filePath,
       isDrawGesture: isDrawGesture,
@@ -2982,8 +3040,10 @@ class EditorState extends State<Editor> {
                       ? MemoryTape.tapeAlpha
                       : Highlighter.alpha,
                 );
+                InkProfiles.remember(currentTool as Highlighter);
               } else if (currentTool is Pen) {
                 (currentTool as Pen).color = color;
+                InkProfiles.remember(currentTool as Pen);
               } else if (currentTool is Select) {
                 // Changes color of selected strokes
                 final select = currentTool as Select;
@@ -3054,6 +3114,7 @@ class EditorState extends State<Editor> {
           SafeArea(child: canvas),
           FocusWriting(
             studio: _studioAction,
+            onPractice: _scratchpadOpen ? _practice : null,
             partial: _partial,
             recording: _sound.recording != null,
             playing: _sound.playing != null,
@@ -3122,7 +3183,12 @@ class EditorState extends State<Editor> {
           canPop: !_focusWriting && savingState == .saved,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) {
+              _rememberPage();
               _syncNoteProgressAndTabs();
+              return;
+            }
+            if (_desk.gap) {
+              setState(() => _desk.gap = false);
               return;
             }
             if (_focusWriting) {
@@ -3247,7 +3313,10 @@ class EditorState extends State<Editor> {
                         );
                       },
                     ),
-                  if (width >= 640 && widget.customTitle == null && !coreInfo.readOnly)
+                  if (width >= 960 && widget.customTitle == null && !coreInfo.readOnly)
+                    IconButton(tooltip: '学习与纸张工具', onPressed: _workshop,
+                      icon: const Icon(Icons.architecture_rounded, size: 21)),
+                  if (width >= 580 && widget.customTitle == null && !coreInfo.readOnly)
                     if (width >= 940)
                       FilledButton.tonalIcon(
                         key: const ValueKey('focus-enter'),
@@ -3354,6 +3423,10 @@ class EditorState extends State<Editor> {
                       icon: const Icon(Icons.more_horiz_rounded),
                       onSelected: (action) {
                         switch (action) {
+                          case 'focus':
+                            _toggleFocusWriting();
+                          case 'workshop':
+                            _workshop();
                           case 'switch':
                             _openQuickNoteSwitcher();
                           case 'scratch':
@@ -3370,6 +3443,10 @@ class EditorState extends State<Editor> {
                             value: 'bookmark',
                             child: Text(_bookmarkLabel),
                           ),
+                          if (!coreInfo.readOnly)
+                            const PopupMenuItem(value: 'focus', child: Text('专注书写')),
+                          if (!coreInfo.readOnly)
+                            const PopupMenuItem(value: 'workshop', child: Text('学习与纸张工具')),
                           const PopupMenuItem(value: 'switch', child: Text('切换笔记')),
                           const PopupMenuItem(value: 'study', child: Text('错题、生词与 AI 整理')),
                         ],
@@ -3418,6 +3495,7 @@ class EditorState extends State<Editor> {
                       size: 20,
                     ),
                     tooltip: '页面与导出设置',
+                    onLongPress: _workshop,
                     onPressed: () {
                       showModalBottomSheet(
                         context: context,
@@ -3442,7 +3520,13 @@ class EditorState extends State<Editor> {
             reference: comparing ? _reference : null,
             onChange: _setReference,
             onReplace: _capturing ? null : _pinReference,
-            editor: _wrapBodyWithScratchpad(body),
+            editor: Stack(fit: StackFit.expand, children:[
+              _wrapBodyWithScratchpad(body),
+              if (_desk.gap) Positioned(bottom:20,left:0,right:0,child:Center(
+                child:FilledButton.tonalIcon(onPressed:()=>setState(()=>_desk.gap=false),
+                  icon:const Icon(Icons.close),
+                  label:const Text('从行间向下划开，点此取消')))),
+            ]),
           ),
         ),
         floatingActionButton: _focusWriting ? null :
@@ -3545,12 +3629,14 @@ class EditorState extends State<Editor> {
       setLineHeight: (lineHeight) => setState(() {
         if (coreInfo.readOnly) return;
         coreInfo.lineHeight = lineHeight;
+        history.metadataChanged();
         stows.lastLineHeight.value = lineHeight;
         autosaveAfterDelay();
       }),
       setLineThickness: (lineThickness) => setState(() {
         if (coreInfo.readOnly) return;
         coreInfo.lineThickness = lineThickness;
+        history.metadataChanged();
         stows.lastLineThickness.value = lineThickness;
         autosaveAfterDelay();
       }),
@@ -3561,7 +3647,7 @@ class EditorState extends State<Editor> {
         if (page.backgroundImage == null) return;
         page.images.add(page.backgroundImage!);
         page.backgroundImage = null;
-
+        history.metadataChanged();
         autosaveAfterDelay();
       }),
       redrawImage: () => setState(() {}),
@@ -3571,6 +3657,7 @@ class EditorState extends State<Editor> {
       clearAllPages: clearAllPages,
       redrawAndSave: () => setState(() {
         if (coreInfo.readOnly) return;
+        history.metadataChanged();
         autosaveAfterDelay();
       }),
       pickPhotos: _pickPhotos,
@@ -3837,6 +3924,8 @@ class EditorState extends State<Editor> {
   @override
   void dispose() {
     _positionTimer?.cancel();
+    _wheelEnd(true);
+    _nativePen(false);
     _sound.dispose();
     _penPosition.dispose();
     _lifecycle.dispose();

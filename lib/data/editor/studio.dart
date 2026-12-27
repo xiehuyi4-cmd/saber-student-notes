@@ -24,9 +24,10 @@ class PageStudio {
   final layers = [InkLayer('正文')];
   var active = 0;
   ScratchpadData? margin;
+  ScratchpadData? practice;
   final recordings = <String, String>{};
 
-  bool get empty => anchor == null && excerpt == null && links.isEmpty && margin == null &&
+  bool get empty => anchor == null && excerpt == null && links.isEmpty && margin == null && practice == null &&
       recordings.isEmpty && layers.length == 1 && layers.first.name == '正文' &&
       layers.first.visible && !layers.first.locked;
   InkLayer get writing => layers[active];
@@ -35,7 +36,7 @@ class PageStudio {
     'id': anchor, 'links': links.toList(), 'active': active,
     'excerpt': excerpt, 'region': region, 'image': excerptImage,
     'layers': [for (final layer in layers) [layer.name, layer.visible, layer.locked]],
-    'draft': margin?.toJson(), 'audio': recordings,
+    'draft': margin?.toJson(), if (practice != null) 'practice': practice!.toJson(), 'audio': recordings,
   });
 
   static PageStudio decode(Object? raw) {
@@ -55,6 +56,7 @@ class PageStudio {
         data.active = (map['active'] as int).clamp(0, layers.length - 1);
       }
       if (map['draft'] != null) data.margin = ScratchpadData.fromJson(map['draft']);
+      if (map['practice'] != null) data.practice = ScratchpadData.fromJson(map['practice']);
       data.recordings.addAll(Map<String, String>.from(map['audio']));
     } on Object {
       // Keep legacy ink readable even if optional metadata is malformed.

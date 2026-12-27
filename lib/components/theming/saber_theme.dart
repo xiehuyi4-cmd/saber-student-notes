@@ -102,6 +102,17 @@ abstract class SaberTheme {
   ) {
     final isDark = scheme.brightness == .dark;
     final argb = seedColor.toARGB32();
+    if (argb == 0xFF14675C) {
+      return scheme.brightness == Brightness.dark
+          ? scheme.copyWith(primary: const Color(0xFF92D9C9),
+              onPrimary: const Color(0xFF092F2A),
+              primaryContainer: const Color(0xFF193F39),
+              onPrimaryContainer: const Color(0xFFC0F5E8))
+          : scheme.copyWith(primary: const Color(0xFF14675C),
+              onPrimary: Colors.white,
+              primaryContainer: const Color(0xFFDCEDE7),
+              onPrimaryContainer: const Color(0xFF114F47));
+    }
     if (argb == 0xFF2563EB) {
       return isDark
           ? scheme.copyWith(

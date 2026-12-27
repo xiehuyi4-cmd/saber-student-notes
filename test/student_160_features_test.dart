@@ -44,7 +44,7 @@ void main() {
   });
 
   testWidgets(
-    'DynamicMaterialApp defaults to calm ink-blue palette on Android and respects explicit user accent',
+    'DynamicMaterialApp defaults to calm ink-green palette on Android and respects explicit user accent',
     (tester) async {
       final router = GoRouter(
         routes: [GoRoute(path: '/', builder: (_, _) => const SizedBox())],
@@ -65,7 +65,7 @@ void main() {
         find.byType(ExplicitlyThemedApp),
       );
       final primaryHue = HSVColor.fromColor(app.theme.colorScheme.primary).hue;
-      expect(primaryHue, inInclusiveRange(190, 240));
+      expect(primaryHue, inInclusiveRange(167, 177));
       expect(app.theme.scaffoldBackgroundColor, SaberTheme.lightCanvas);
       expect(app.theme.colorScheme.surface, SaberTheme.lightSurface);
       expect(app.darkTheme!.scaffoldBackgroundColor, SaberTheme.darkCanvas);

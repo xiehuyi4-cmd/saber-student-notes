@@ -70,6 +70,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     testImplementation("junit:junit:4.13.2")
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10")
     implementation("com.google.android.material:material:1.14.0")

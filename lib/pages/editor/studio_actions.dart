@@ -98,10 +98,10 @@ extension _StudioActions on EditorState {
     page.redrawStrokes();
   }
 
-  void _revealRegion() {
+  void _revealRegion({int? pageIndex, String? region}) {
     if (!mounted) return;
-    final index = widget.startPage!;
-    final coords = widget.startRegion!.split(',').map(double.tryParse).whereType<double>().toList();
+    final index = pageIndex ?? widget.startPage!;
+    final coords = (region ?? widget.startRegion!).split(',').map(double.tryParse).whereType<double>().toList();
     if (index < 0 || index >= coreInfo.pages.length || coords.length != 4 ||
         coords.any((v) => !v.isFinite || v < 0 || v > 1)) return;
     final rect = Rect.fromLTRB(coords[0], coords[1], coords[2], coords[3]);
@@ -136,8 +136,11 @@ extension _StudioActions on EditorState {
     if (_penPosition.value != null || coreInfo.pages.isEmpty) return;
     final page = coreInfo.pages[currentPageIndex];
     switch (action) {
+      case 'workshop':
+        await _workshop();
       case 'erase':
         _partial = !_partial;
+        stows.segmentCut.value = _partial;
         _chooseFocusTool(Eraser());
         _notice(_partial ? '局部擦除 · 适用于手写笔迹' : '整笔擦除');
       case 'clip':

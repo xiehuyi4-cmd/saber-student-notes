@@ -3,10 +3,16 @@
 This repository contains a modified version of **Saber** (upstream v1.38.0, originally created by [Adil Hanney](https://github.com/adil192) and contributors at <https://github.com/saber-notes/saber>, licensed under GNU General Public License v3.0 — see [LICENSE.md](LICENSE.md)).
 
 - **Upstream repository**: <https://github.com/saber-notes/saber> (based on tag `v1.38.0`)
-- **Date of modifications**: 2026-12-03 to 2026-12-27
+- **Date of modifications**: 2026-12-03 to 2026-12-28
 - **Modified by**: `xiehuyi4-cmd` (personal fork)
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
+
+## Student build 1730000
+
+- Ink-green editor and study desk, six remembered tools, local Chinese/Latin text search using bundled ML Kit, press shortcuts and responsive stylus dispatch.
+- Added independent page practice, engineering diagrams, recoverable local revisions, persistent reading position, scheduled review with masks and course organization.
+- Added new ink, archive, study, mechanics and long note regression tests. Existing colors selected by the user remain supported.
 
 ## Student build 1720001
 

@@ -1,106 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/toolbar/stylus_calibration_dialog.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/handwriting_beautifier.dart';
+import 'package:saber/data/tools/ink_profiles.dart';
 import 'package:saber/data/tools/pen.dart';
-
-class _PenFeelPreset {
-  const new({
-    required this.name,
-    required this.smoothing,
-    required this.streamline,
-    required this.thinning,
-    required this.taper,
-    required this.beautifyLevel,
-    this.nibProfile = .roundPen,
-    this.pressureCurve = .balanced,
-  });
-
-  final String name;
-  final double smoothing;
-  final double streamline;
-  final double thinning;
-  final double taper;
-  final HandwritingBeautifyLevel beautifyLevel;
-  final CalligraphyNibProfile nibProfile;
-  final StylusPressureCurve pressureCurve;
-}
-
-const _penFeelPresets = <_PenFeelPreset>[
-  _PenFeelPreset(
-    name: '子弹中性笔',
-    smoothing: 0.48,
-    streamline: 0.42,
-    thinning: 0.22,
-    taper: 0.34,
-    beautifyLevel: .crisp,
-    nibProfile: .gelBullet,
-    pressureCurve: .lightEffortless,
-  ),
-  _PenFeelPreset(
-    name: '35° 扁尖硬笔',
-    smoothing: 0.56,
-    streamline: 0.46,
-    thinning: 0.68,
-    taper: 0.58,
-    beautifyLevel: .crisp,
-    nibProfile: .chisel35,
-    pressureCurve: .balanced,
-  ),
-  _PenFeelPreset(
-    name: '秀丽钢笔',
-    smoothing: 0.62,
-    streamline: 0.60,
-    thinning: 0.64,
-    taper: 0.55,
-    beautifyLevel: .natural,
-    nibProfile: .roundPen,
-    pressureCurve: .balanced,
-  ),
-  _PenFeelPreset(
-    name: '稳重防抖',
-    smoothing: 0.65,
-    streamline: 0.72,
-    thinning: 0.45,
-    taper: 0.35,
-    beautifyLevel: .crisp,
-    nibProfile: .roundPen,
-    pressureCurve: .balanced,
-  ),
-  _PenFeelPreset(
-    name: '锐利速记',
-    smoothing: 0.30,
-    streamline: 0.25,
-    thinning: 0.35,
-    taper: 0.20,
-    beautifyLevel: .natural,
-    nibProfile: .gelBullet,
-    pressureCurve: .lightEffortless,
-  ),
-  _PenFeelPreset(
-    name: '钢笔强笔锋',
-    smoothing: 0.60,
-    streamline: 0.58,
-    thinning: 0.75,
-    taper: 0.75,
-    beautifyLevel: .natural,
-    nibProfile: .chisel35,
-    pressureCurve: .firmControl,
-  ),
-  _PenFeelPreset(
-    name: '默认原版',
-    smoothing: 0.50,
-    streamline: 0.50,
-    thinning: 0.50,
-    taper: 0.0,
-    beautifyLevel: .off,
-    nibProfile: .roundPen,
-    pressureCurve: .balanced,
-  ),
-];
 
 /// Modal dialog for tuning handwriting beautification, calligraphic nib shape,
 /// glass pressure curve, taper, smoothing, streamline, and pressure thinning.
@@ -114,13 +21,7 @@ class PenFeelDialog extends StatefulWidget {
 }
 
 class _PenFeelDialogState extends State<PenFeelDialog> {
-  void _persist() {
-    if (widget.pen.toolId == .fountainPen) {
-      stows.lastFountainPenOptions.notifyListeners();
-    } else if (widget.pen.toolId == .ballpointPen) {
-      stows.lastBallpointPenOptions.notifyListeners();
-    }
-  }
+  void _persist() => InkProfiles.remember(widget.pen);
 
   void _apply({
     double? smoothing,
@@ -160,48 +61,29 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
     final beautifyLevel = stows.handwritingBeautifyLevel.value;
     final nibProfile = stows.calligraphyNibProfile.value;
     final pressureCurve = stows.stylusPressureCurve.value;
+    final active = InkProfiles.active(widget.pen);
 
     return AlertDialog(
-      title: Row(
+      title: const Row(
         children: [
-          const Icon(Icons.auto_fix_high_outlined, size: 22),
-          const SizedBox(width: 8),
+          Icon(Icons.auto_fix_high_outlined, size: 22),
+          SizedBox(width: 8),
           Flexible(
             child: Text(
-              '手写美化与笔锋 · ${widget.pen.name}',
+              '笔感与防抖',
               overflow: .ellipsis,
             ),
           ),
         ],
       ),
       content: SizedBox(
-        width: 460,
+        width: 500,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                height: 88,
-                width: double.infinity,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerLow,
-                    borderRadius: const .all(.circular(12)),
-                    border: Border.all(color: colorScheme.outlineVariant),
-                  ),
-                  child: CustomPaint(
-                    painter: _StrokePreviewPainter(
-                      options: options,
-                      color: widget.pen.color,
-                      pressureEnabled: supportsPressure,
-                      beautifyLevel: beautifyLevel,
-                      nibProfile: nibProfile,
-                      pressureCurve: pressureCurve,
-                    ),
-                  ),
-                ),
-              ),
+              _InkComparison(pen: widget.pen),
               Row(children: [
                 const Text('笔宽'),
                 Expanded(child: Slider(
@@ -217,38 +99,23 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                 Text(options.size.toStringAsFixed(0)),
               ]),
               Wrap(
-                spacing: 8,
-                runSpacing: 6,
+                spacing: 6,
+                runSpacing: 4,
                 children: [
-                  for (final preset in _penFeelPresets)
-                    ActionChip(
-                      label: Text(preset.name),
-                      onPressed: () => _apply(
-                        smoothing: preset.smoothing,
-                        streamline: preset.streamline,
-                        thinning: preset.thinning,
-                        taper: preset.taper,
-                        beautifyLevel: preset.beautifyLevel,
-                        nibProfile: preset.nibProfile,
-                        pressureCurve: preset.pressureCurve,
-                      ),
+                  for (final preset in InkProfiles.presets)
+                    ChoiceChip(
+                      selected: active == preset.id,
+                      showCheckmark: false,
+                      visualDensity: .compact,
+                      labelPadding: const .symmetric(horizontal: 4),
+                      label: Text(preset.name, style: const TextStyle(fontSize: 13)),
+                      onSelected: (_) => setState(() {
+                        InkProfiles.select(widget.pen, preset.id);
+                      }),
                     ),
                 ],
               ),
               const SizedBox(height: 10),
-              const Text(
-                '手写字体美化（去毛刺与保折角防抖）',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                beautifyLevel.description,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 6),
               SizedBox(
                 width: double.infinity,
                 child: SegmentedButton<HandwritingBeautifyLevel>(
@@ -268,9 +135,14 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
                   },
                 ),
               ),
+              const SizedBox(height: 4),
+              Text(
+                beautifyLevel.description,
+                style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+              ),
               const SizedBox(height: 10),
               const Text(
-                '笔尖形态（汉字结构与公式清晰度）',
+                '笔尖',
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
@@ -304,7 +176,7 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
               if (supportsPressure) ...[
                 const SizedBox(height: 10),
                 const Text(
-                  '平板玻璃屏压感曲线',
+                  '压感曲线',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
@@ -330,23 +202,23 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
               ],
               const SizedBox(height: 14),
               _FeelSlider(
-                label: '自适应起收笔锋 (Taper)',
-                subtitle: '长撇长捺舒展出锋，短点与公式角标自动收敛不牙签化',
+                label: '起笔与收笔',
+                subtitle: '长撇长捺自然出锋，保留短点和公式角标的粗细',
                 value: taperFactor,
                 min: 0.0,
                 max: 1.0,
                 onChanged: (v) => _apply(taper: v),
               ),
               _FeelSlider(
-                label: '流线防抖 (Streamline)',
-                subtitle: '数值越高长线条越稳；汉字 90° 折角会自动保留棱角',
+                label: '防抖',
+                subtitle: '调高后长线更稳，调低后更跟手',
                 value: options.streamline.clamp(0.0, 0.95).toDouble(),
                 min: 0.0,
                 max: 0.95,
                 onChanged: (v) => _apply(streamline: v),
               ),
               _FeelSlider(
-                label: '笔迹平滑 (Smoothing)',
+                label: '笔迹平滑',
                 subtitle: '让弧线与压感过渡更细腻圆润',
                 value: options.smoothing.clamp(0.0, 0.95).toDouble(),
                 min: 0.0,
@@ -355,8 +227,8 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
               ),
               _FeelSlider(
                 label: supportsPressure
-                    ? '压感粗细变化 (Thinning)'
-                    : '笔锋粗细变化 (Thinning)',
+                    ? '压感粗细变化'
+                    : '笔锋粗细变化',
                 subtitle: supportsPressure
                     ? '数值越高，按压轻重带来的粗细差异越明显'
                     : '圆珠笔无压感，切换 35° 扁尖硬笔可获得方向粗细感',
@@ -374,10 +246,14 @@ class _PenFeelDialogState extends State<PenFeelDialog> {
       actions: [
         if (widget.pen.toolId == .fountainPen)
           TextButton.icon(
-            onPressed: () => showDialog<bool>(
-              context: context,
-              builder: (_) => const StylusCalibrationDialog(),
-            ),
+            onPressed: () async {
+              final applied = await showDialog<bool>(
+                context: context,
+                builder: (_) => const StylusCalibrationDialog(),
+              );
+              if (!mounted || applied != true) return;
+              setState(_persist);
+            },
             icon: const Icon(Icons.gesture_rounded, size: 18),
             label: const Text('校准压感'),
           ),
@@ -461,78 +337,199 @@ class _FeelSlider extends StatelessWidget {
   }
 }
 
-class _StrokePreviewPainter extends CustomPainter {
-  const new({
-    required this.options,
-    required this.color,
-    required this.pressureEnabled,
-    required this.beautifyLevel,
-    required this.nibProfile,
-    required this.pressureCurve,
-  });
+/// One normalized sample is shown on both sheets. Trial ink stays entirely
+/// inside the dialog and is never added to the document.
+class _InkComparison extends StatefulWidget {
+  const new({required this.pen});
+  final Pen pen;
 
-  final StrokeOptions options;
-  final Color color;
-  final bool pressureEnabled;
-  final HandwritingBeautifyLevel beautifyLevel;
-  final CalligraphyNibProfile nibProfile;
-  final StylusPressureCurve pressureCurve;
+  @override
+  State<_InkComparison> createState() => _InkComparisonState();
+}
+
+class _InkComparisonState extends State<_InkComparison> {
+  final _lines = <List<PointVector>>[];
+  int? _pointer;
+  double _offset = 0;
+
+  void _sample(PointerEvent event, double width) {
+    if (event is PointerDownEvent) {
+      if (_pointer != null || event.kind == .touch) return;
+      _pointer = event.pointer;
+      _offset = event.localPosition.dx >= width ? width : 0;
+      if (_lines.length >= 18) _lines.removeAt(0);
+      _lines.add([]);
+    }
+    if (_pointer != event.pointer) return;
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _pointer = null;
+      if (event is PointerCancelEvent) setState(_lines.removeLast);
+      return;
+    }
+    if (_lines.last.length >= 512) return;
+    final span = event.pressureMax - event.pressureMin;
+    final pressure = event.pressure.isFinite && span.isFinite && span > 0
+        ? ((event.pressure - event.pressureMin) / span).clamp(0.0, 1.0)
+        : 0.5;
+    final x = ((event.localPosition.dx - _offset) / width).clamp(0.0, 1.0);
+    final y = (event.localPosition.dy / 78).clamp(0.0, 1.0);
+    setState(() => _lines.last.add(PointVector(x, y, pressure)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = ColorScheme.of(context);
+    final color = widget.pen.color;
+    final paper = color.computeLuminance() > 0.6
+        ? const Color(0xFF262C2C) : const Color(0xFFFFFDF7);
+    final ink = paper.computeLuminance() < 0.5
+        ? const Color(0xFFB3CEC5) : const Color(0xFF416055);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: paper,
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: const .all(.circular(12)),
+      ),
+      child: Stack(
+        children: [
+          Column(
+            children: [
+              DefaultTextStyle(
+                style: TextStyle(color: ink, fontSize: 12, fontWeight: .w500),
+                child: const Padding(
+                  padding: .only(top: 8, left: 12, right: 12),
+                  child: Row(children: [
+                    Expanded(child: Text('原始笔迹', maxLines: 1)),
+                    Expanded(child: Text('美化预览', maxLines: 1)),
+                  ]),
+                ),
+              ),
+              SizedBox(
+                height: 78,
+                child: LayoutBuilder(builder: (context, constraints) {
+                  final width = math.max(1.0, constraints.maxWidth / 2);
+                  void sample(PointerEvent event) => _sample(event, width);
+                  return GestureDetector(
+                    // Stylus trials must not drag the surrounding dialog.
+                    // A finger can still scroll the settings as usual.
+                    supportedDevices: const {
+                      PointerDeviceKind.stylus,
+                      PointerDeviceKind.invertedStylus,
+                      PointerDeviceKind.mouse,
+                    },
+                    onPanUpdate: (_) {},
+                    child: Listener(
+                      key: const ValueKey('ink-comparison'),
+                      behavior: .opaque,
+                      onPointerDown: sample,
+                      onPointerMove: sample,
+                      onPointerUp: sample,
+                      onPointerCancel: sample,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _StrokePreviewPainter(pen: widget.pen, lines: _lines),
+                          child: Center(child: VerticalDivider(
+                            width: 1, color: ink.withValues(alpha: 0.16),
+                            indent: 4, endIndent: 10,
+                          )),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ],
+          ),
+          Positioned(
+            top: 0, right: 4,
+            child: _lines.isEmpty
+                ? Padding(
+                    padding: const .only(top: 8, right: 6),
+                    child: Text('可试写', style: TextStyle(fontSize: 11, color: ink)),
+                  )
+                : IconButton(
+                    iconSize: 17,
+                    tooltip: '清空试写',
+                    color: ink,
+                    onPressed: () => setState(() {
+                      _pointer = null;
+                      _lines.clear();
+                    }),
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StrokePreviewPainter extends CustomPainter {
+  const new({required this.pen, required this.lines});
+
+  final Pen pen;
+  final List<List<PointVector>> lines;
+
+  static final _demo = List<PointVector>.generate(48, (i) {
+    final t = i / 47;
+    final jitter = (i.isEven ? 1.0 : -1.0) * 0.026 * math.sin(t * math.pi);
+    return PointVector(
+      0.09 + 0.82 * t,
+      0.48 + math.sin(t * math.pi * 2.4) * 0.215 + jitter,
+      0.24 + 0.68 * math.sin(t * math.pi),
+    );
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Draw a Chinese-inspired corner stroke (横折) + smooth wave + exit flick
-    final rawPoints = <PointVector>[];
-    const count = 48;
-    for (var i = 0; i < count; i++) {
-      final t = i / (count - 1);
-      final x = 24 + (size.width - 48) * t;
-      final jitter = (i.isEven ? 1.0 : -1.0) * 1.5 * math.sin(t * math.pi);
-      final y = size.height / 2 + math.sin(t * math.pi * 2.4) * 18 + jitter;
-      final pressure = pressureEnabled
-          ? (0.24 + 0.68 * math.sin(t * math.pi)).clamp(0.1, 1.0).toDouble()
-          : 0.54;
-      rawPoints.add(PointVector(x, y, pressure));
+    final width = size.width / 2;
+    if (width <= 0) return;
+    final previewSize = pen.options.size.clamp(1.0, 25.0);
+    final paint = Paint()..color = pen.color;
+    for (final line in lines.isEmpty ? [_demo] : lines) {
+      if (line.isEmpty) continue;
+      final raw = [
+        for (final p in line) PointVector(p.x * width, p.y * size.height, p.pressure),
+      ];
+      final polished = pen.previewSamples(raw);
+      for (final after in const [false, true]) {
+        final points = after ? polished : raw;
+        if (points.isEmpty) continue;
+        canvas.save();
+        if (after) canvas.translate(width, 0);
+        canvas.clipRect(Rect.fromLTWH(0, 0, width, size.height));
+        if (points.length == 1) {
+          canvas.drawCircle(Offset(points.first.x, points.first.y), previewSize / 2, paint);
+        } else {
+          final (samples, corners) = after
+              ? HandwritingBeautifier.anchorSharpCorners(points)
+              : (points, false);
+          final options = after
+              ? HandwritingBeautifier.adaptOptionsForStroke(
+                  pen.options.copyWith(
+                    size: previewSize,
+                    simulatePressure: false,
+                    isComplete: true,
+                    thinning: !pen.pressureEnabled && stows.calligraphyNibProfile.value == .chisel35
+                        ? math.max(0.58, pen.options.thinning) : pen.options.thinning,
+                  ),
+                  samples,
+                  toolId: pen.toolId,
+                  hasCorners: corners,
+                )
+              : StrokeOptions(
+                  size: previewSize, smoothing: 0, streamline: 0,
+                  thinning: pen.pressureEnabled ? pen.options.thinning : 0,
+                  simulatePressure: false, isComplete: true,
+                );
+          final polygon = getStroke(samples, options: options);
+          if (polygon.isNotEmpty) {
+            canvas.drawPath(Path()..addPolygon(polygon, true), paint);
+          }
+        }
+        canvas.restore();
+      }
     }
-
-    final previewSize = options.size.clamp(4.0, 14.0).toDouble();
-    final points = HandwritingBeautifier.polishPoints(
-      rawPoints,
-      strokeSize: previewSize,
-      pressureEnabled: pressureEnabled,
-      level: beautifyLevel,
-      pressureCurve: pressureCurve,
-      nibProfile: nibProfile,
-      applyCurveMapping: true,
-    );
-
-    final previewOptions = HandwritingBeautifier.adaptOptionsForStroke(
-      options.copyWith(
-        size: previewSize,
-        simulatePressure: false,
-        isComplete: true,
-        thinning: (!pressureEnabled && nibProfile == .chisel35)
-            ? 0.58
-            : options.thinning,
-      ),
-      points,
-      toolId: .fountainPen,
-    );
-    final polygon = getStroke(points, options: previewOptions);
-    if (polygon.isEmpty) return;
-
-    final path = Path()..moveTo(polygon.first.dx, polygon.first.dy);
-    for (var i = 1; i < polygon.length; i++) {
-      path.lineTo(polygon[i].dx, polygon[i].dy);
-    }
-    path.close();
-
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill
-        ..isAntiAlias = true,
-    );
   }
 
   @override

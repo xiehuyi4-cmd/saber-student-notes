@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/home/review_practice.dart';
 import 'package:saber/components/student_ai/study_clipper.dart';
 import 'package:saber/components/student_ai/study_result_view.dart';
 import 'package:saber/components/student_ai/vocab_notebook_view.dart';
@@ -13,6 +14,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
+import 'package:saber/data/student_ai/study_exam_pdf.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -29,6 +31,7 @@ class StudyHubPage extends StatefulWidget {
   /// One-shot hint set by Home's review strip when mistakes are clear (`0`)
   /// while English vocabulary cards are due (`> 0`).
   static var preferVocabOnNextOpen = false;
+  static var dueOnNextOpen = false;
 
   /// Optional note path passed when jumping directly from a note card.
   final String? initialNotePath;
@@ -48,6 +51,8 @@ class _StudyHubPageState extends State<StudyHubPage> {
   String? error;
 
   StudyMastery? masteryFilter;
+  var dueOnly = false;
+  String? causeFilter;
   String? subjectFilter;
   String? selectedId;
   var _activeTab = _StudyHubTab.mistakes;
@@ -58,6 +63,9 @@ class _StudyHubPageState extends State<StudyHubPage> {
   @override
   void initState() {
     super.initState();
+    dueOnly = StudyHubPage.dueOnNextOpen;
+    StudyHubPage.dueOnNextOpen = false;
+    StudyReviewStore.pendingCount.addListener(_refreshDue);
     if (StudyHubPage.preferVocabOnNextOpen) {
       _activeTab = _StudyHubTab.vocab;
       StudyHubPage.preferVocabOnNextOpen = false;
@@ -75,6 +83,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
 
   @override
   void dispose() {
+    StudyReviewStore.pendingCount.removeListener(_refreshDue);
     StudyReviewStore.revision.removeListener(_onStoreChanged);
     searchController.dispose();
     noteEditController.dispose();
@@ -83,6 +92,100 @@ class _StudyHubPageState extends State<StudyHubPage> {
 
   void _onStoreChanged() {
     if (mounted) unawaited(_loadData(silent: true));
+  }
+
+  void _refreshDue() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _practice(StudyReviewItem item, {ReviewAttempt? previous}) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => ReviewPractice(item: item, history: previous)),
+    );
+    if (!mounted || saved != true) return;
+    await _loadData(silent: true);
+    if (!mounted) return;
+    final updated = items.where((i) => i.id == item.id).firstOrNull;
+    final due = updated?.dueAt;
+    if (due == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('重做已保存 · 下次复习 ${_when(due)}'),
+    ));
+  }
+
+  String _when(DateTime at) {
+    String pad(int n) => n.toString().padLeft(2, '0');
+    return '${at.month}月${at.day}日${at.hour == 0 && at.minute == 0 ? '' : ' ${pad(at.hour)}:${pad(at.minute)}'}';
+  }
+
+  Future<void> _exam(List<StudyReviewItem> filtered) async {
+    final candidates = filtered.where((i) =>
+        i.imagePath != null && File(i.imagePath!).existsSync()).toList();
+    final limit = await showDialog<int>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('考前练习卷'),
+      scrollable: true,
+      content: Text(candidates.isEmpty ? '当前筛选中没有可读取的题图。请先摘录原题。'
+        : '当前筛选有 ${candidates.length} 道可用题图。优先到期题，兼顾不同错因。自动保留答题空白，隐藏解析及你标出的答案。\n\n仅在本机生成 A4 PDF。'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+        for (final n in {5, 10, 20, candidates.length})
+          if (n > 0 && n <= candidates.length && n <= 20)
+            FilledButton.tonal(onPressed: () => Navigator.pop(ctx, n), child: Text('$n 题')),
+      ],
+    ));
+    if (!mounted || limit == null) return;
+    setState(() => busy = true);
+    try {
+      final now = DateTime.now();
+      final bytes = await StudyExamPdf.generatePdf(
+        items: StudyReviewStore.practiceExam(candidates, now, limit: limit),
+        title: '${subjectFilter ?? ''}考前练习卷',
+        includeSolutions: false, answerSpaceHeight: 185,
+      );
+      if (!mounted) return;
+      await FileManager.exportFile('考前练习卷-${now.year}-${now.month}-${now.day}.pdf', bytes, context: context);
+    } catch (e) {
+      if (mounted) setState(() => error = '生成考前练习卷失败：$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _history(StudyReviewItem item) async {
+    final picked = await showModalBottomSheet<ReviewAttempt>(
+      context: context, showDragHandle: true, useSafeArea: true,
+      builder: (ctx) => ListView(shrinkWrap: true, children: [
+        const ListTile(title: Text('重做记录'), subtitle: Text('带笔迹的记录可打开副本，原记录保持不变。')),
+        for (final a in item.attempts.reversed)
+          ListTile(
+            leading: Icon(a.sheet == null ? Icons.history : Icons.draw_outlined),
+            title: Text([a.grade.label, if (a.cause.isNotEmpty) a.cause].join(' · ')),
+            subtitle: Text('${a.at.year}年${_when(a.at)}'),
+            onTap: a.sheet == null ? null : () => Navigator.pop(ctx, a),
+          ),
+      ]),
+    );
+    if (picked != null && mounted) await _practice(item, previous: picked);
+  }
+
+  Future<void> _similar(List<StudyReviewItem> related) async {
+    final picked = await showModalBottomSheet<StudyReviewItem>(
+      context: context, showDragHandle: true, useSafeArea: true,
+      builder: (ctx) => ListView.builder(
+        shrinkWrap: true, itemCount: related.length,
+        itemBuilder: (_, i) {
+          final item = related[i];
+          return ListTile(
+            leading: const Icon(Icons.link),
+            title: Text(item.sourceReference ?? item.notePath, maxLines: 2, overflow: .ellipsis),
+            subtitle: Text([if (item.cause.isNotEmpty) item.cause, ...item.tags].join(' · ')),
+            trailing: const Icon(Icons.draw_outlined),
+            onTap: () => Navigator.pop(ctx, item),
+          );
+        },
+      ),
+    );
+    if (picked != null && mounted) await _practice(picked);
   }
 
   Future<void> _loadData({bool silent = false}) async {
@@ -267,7 +370,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
     }
   }
 
-  void _openImageLightbox(String imagePath) {
+  void _openImageLightbox(String imagePath, List<Rect> masks) {
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog.fullscreen(
@@ -278,7 +381,9 @@ class _StudyHubPageState extends State<StudyHubPage> {
               child: InteractiveViewer(
                 minScale: 0.8,
                 maxScale: 5.0,
-                child: Image.file(File(imagePath), fit: .contain),
+                child: masks.isEmpty
+                    ? Image.file(File(imagePath), fit: .contain)
+                    : SingleChildScrollView(child: ReviewImage(path: imagePath, masks: masks)),
               ),
             ),
             Positioned(
@@ -311,7 +416,10 @@ class _StudyHubPageState extends State<StudyHubPage> {
 
   List<StudyReviewItem> _filteredItems() {
     final q = searchController.text.trim().toLowerCase();
+    final now = DateTime.now();
     return items.where((item) {
+      if (dueOnly && !item.due(now)) return false;
+      if (causeFilter != null && item.cause != causeFilter) return false;
       if (masteryFilter != null && item.mastery != masteryFilter) return false;
       if (subjectFilter != null && item.subject != subjectFilter) return false;
       if (q.isNotEmpty) {
@@ -322,6 +430,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
           item.sourceReference ?? '',
           item.userNote,
           item.aiResult,
+          item.cause,
           ...item.tags,
         ].join(' ').toLowerCase();
         if (!haystack.contains(q)) return false;
@@ -858,6 +967,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                   padding: const .fromLTRB(14, 14, 14, 10),
                   child: _buildMasteryStrip(context),
                 ),
+                _reviewFilters(filtered),
                 if (subjects.isNotEmpty)
                   SizedBox(
                     height: 36,
@@ -962,6 +1072,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
             ],
           ),
         ),
+        _reviewFilters(filtered),
         if (subjects.isNotEmpty)
           SizedBox(
             height: 36,
@@ -1121,6 +1232,43 @@ class _StudyHubPageState extends State<StudyHubPage> {
     );
   }
 
+  Widget _reviewFilters(List<StudyReviewItem> filtered) {
+    final causes = items.map((i) => i.cause).where((c) => c.isNotEmpty).toSet();
+    final due = StudyReviewStore.pendingCount.value;
+    return SizedBox(
+      height: 46,
+      child: ListView(
+        scrollDirection: .horizontal,
+        padding: const .symmetric(horizontal: 14),
+        children: [
+          FilterChip(
+            key: const ValueKey('review-due'),
+            label: Text('到期 $due'),
+            selected: dueOnly,
+            onSelected: (v) => setState(() => dueOnly = v),
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
+            key: const ValueKey('review-exam'),
+            onPressed: busy || filtered.isEmpty ? null : () => _exam(filtered),
+            icon: const Icon(Icons.description_outlined, size: 17),
+            label: const Text('考前组卷'),
+          ),
+          if (causes.isNotEmpty || causeFilter != null)
+            PopupMenuButton<String>(
+              tooltip: '按错因筛选',
+              onSelected: (v) => setState(() => causeFilter = v.isEmpty ? null : v),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: '', child: Text('全部错因')),
+                for (final c in causes) PopupMenuItem(value: c, child: Text(c)),
+              ],
+              child: Center(child: Text('${causeFilter ?? '错因'} ▾')),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMasterTile(
     BuildContext context,
     StudyReviewItem item,
@@ -1168,7 +1316,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                 border: Border.all(color: colorScheme.outlineVariant),
               ),
               clipBehavior: .antiAlias,
-              child: hasImage
+              child: hasImage && item.masks.isEmpty
                   ? Image.file(File(item.imagePath!), fit: .cover)
                   : Icon(
                       Icons.description_outlined,
@@ -1202,7 +1350,8 @@ class _StudyHubPageState extends State<StudyHubPage> {
                         ),
                       ),
                       Text(
-                        _formatShortDate(item.createdAt),
+                        item.due(DateTime.now()) ? '已到期' :
+                            item.dueAt == null ? _formatShortDate(item.createdAt) : '${_formatShortDate(item.dueAt!)} 复习',
                         style: TextStyle(
                           fontSize: 11,
                           color: colorScheme.onSurfaceVariant,
@@ -1268,6 +1417,9 @@ class _StudyHubPageState extends State<StudyHubPage> {
     final hasImage =
         item.imagePath != null && File(item.imagePath!).existsSync();
     final revealed = revealedIds.contains(item.id);
+    final related = item.related(items);
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final covers = revealed ? const <Rect>[] : item.masks;
     final isEditingNote = editingNoteId == item.id;
     final hasAnswer = item.userNote.isNotEmpty || item.aiResult.isNotEmpty;
     final cleanNote = StudyReviewStore.cleanDisplayPath(item.notePath);
@@ -1282,7 +1434,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
     }
 
     return SingleChildScrollView(
-      padding: const .symmetric(horizontal: 28, vertical: 22),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 24, vertical: 18),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 780),
@@ -1328,16 +1480,17 @@ class _StudyHubPageState extends State<StudyHubPage> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
+                                  Flexible(child: Text(
                                     item.subject.isNotEmpty
                                         ? '${item.subject} · ${item.category}'
                                         : item.category,
+                                    maxLines: 2, overflow: .ellipsis,
                                     style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: .w700,
                                       color: colorScheme.onSurface,
                                     ),
-                                  ),
+                                  )),
                                 ],
                               ),
                               if (cleanNote.isNotEmpty ||
@@ -1358,11 +1511,17 @@ class _StudyHubPageState extends State<StudyHubPage> {
                             ],
                           ),
                         ),
-                        if (item.notePath.isNotEmpty)
+                        if (item.notePath.isNotEmpty && !compact)
                           FilledButton.icon(
                             onPressed: () => _openInEditor(item),
                             icon: const Icon(Icons.edit_outlined, size: 17),
                             label: const Text('打开错题本手写'),
+                          ),
+                        if (item.notePath.isNotEmpty && compact)
+                          IconButton(
+                            tooltip: '打开错题本手写',
+                            onPressed: () => _openInEditor(item),
+                            icon: const Icon(Icons.edit_outlined),
                           ),
                         const SizedBox(width: 6),
                         IconButton(
@@ -1413,6 +1572,36 @@ class _StudyHubPageState extends State<StudyHubPage> {
                       ),
                     ],
                     const SizedBox(height: 14),
+                    Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: .center, children: [
+                      FilledButton.icon(
+                        key: const ValueKey('review-practice'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF14675C), foregroundColor: Colors.white,
+                        ),
+                        onPressed: () async {
+                          await _practice(item);
+                          if (context.mounted) refresh();
+                        },
+                        icon: const Icon(Icons.draw_outlined, size: 17),
+                        label: const Text('在原题旁重做'),
+                      ),
+                      if (item.attempts.isNotEmpty)
+                        TextButton(onPressed: () => _history(item), child: Text('记录 ${item.attempts.length}')),
+                      if (related.isNotEmpty)
+                        TextButton(onPressed: () => _similar(related), child: Text('同类题 ${related.length}')),
+                    ]),
+                    if (item.dueAt != null)
+                      Padding(
+                        padding: const .symmetric(vertical: 6),
+                        child: Text([
+                          if (item.cause.isNotEmpty) '错因 · ${item.cause}',
+                          if (item.due(DateTime.now())) '已到期' else '下次复习 ${_when(item.dueAt!)}',
+                        ].join('    '), style: Theme.of(context).textTheme.bodySmall),
+                      ),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                    scrollDirection: .horizontal,
+                    child:
                     SegmentedButton<StudyMastery>(
                       showSelectedIcon: false,
                       segments: [
@@ -1422,8 +1611,9 @@ class _StudyHubPageState extends State<StudyHubPage> {
                       selected: {item.mastery},
                       onSelectionChanged: (s) async {
                         await _updateMastery(item, s.first);
-                        refresh();
+                        if (context.mounted) refresh();
                       },
+                    ),
                     ),
                   ],
                 ),
@@ -1441,9 +1631,11 @@ class _StudyHubPageState extends State<StudyHubPage> {
                   child: Stack(
                     children: [
                       GestureDetector(
-                        onTap: () => _openImageLightbox(item.imagePath!),
+                        onTap: () => _openImageLightbox(item.imagePath!, covers),
                         onDoubleTap: source == null ? null : () => _openSourcePage(source, item.sourceRegion),
-                        child: ConstrainedBox(
+                        child: covers.isNotEmpty
+                            ? ReviewImage(path: item.imagePath!, masks: covers)
+                            : ConstrainedBox(
                           constraints: const BoxConstraints(
                             minHeight: 160,
                             maxHeight: 380,
@@ -1464,7 +1656,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                           borderRadius: const .all(.circular(18)),
                           child: InkWell(
                             borderRadius: const .all(.circular(18)),
-                            onTap: () => _openImageLightbox(item.imagePath!),
+                            onTap: () => _openImageLightbox(item.imagePath!, covers),
                             child: const Padding(
                               padding: .symmetric(horizontal: 10, vertical: 5),
                               child: Row(
@@ -1516,15 +1708,16 @@ class _StudyHubPageState extends State<StudyHubPage> {
                           color: colorScheme.primary,
                         ),
                         const SizedBox(width: 8),
-                        Text(
+                        Expanded(child: Text(
                           '解析与错因反思',
+                          maxLines: 2,
+                          overflow: .ellipsis,
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: .w600,
                             color: colorScheme.onSurface,
                           ),
-                        ),
-                        const Spacer(),
+                        )),
                         if (!isEditingNote)
                           TextButton.icon(
                             onPressed: () {
@@ -1536,7 +1729,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                             icon: const Icon(Icons.edit_note, size: 17),
                             label: const Text('编辑自注'),
                           ),
-                        if (hasAnswer)
+                        if (hasAnswer || item.masks.isNotEmpty)
                           TextButton(
                             onPressed: () {
                               if (revealed) {

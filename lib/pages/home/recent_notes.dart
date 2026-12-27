@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/invert_widget.dart';
+import 'package:saber/components/home/course_folder_dialog.dart';
 import 'package:saber/components/home/home_layout_button.dart';
 import 'package:saber/components/home/masonry_files.dart';
 import 'package:saber/components/home/move_note_button.dart';
@@ -14,7 +14,6 @@ import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/note_selection_bar.dart';
 import 'package:saber/components/home/preview_card.dart';
 import 'package:saber/components/home/welcome.dart';
-import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/data/constants.dart';
@@ -213,115 +212,28 @@ class _RecentPageState extends State<RecentPage> {
   }
 
   Future<void> _promptCreateSubjectFolder() async {
-    final controller = TextEditingController();
-    var selectedColor = StudentFolderStyle.palette.first.color;
-    String? errorText;
-
-    final createdName = await showDialog<String>(
+    final chosen = await showDialog<({String path, Color color})>(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final cs = ColorScheme.of(ctx);
-          return AdaptiveAlertDialog(
-            title: const Text('新建学科文件夹'),
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .start,
-                children: [
-                  TextField(
-                    controller: controller,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: '学科名称（如：大学物理、电子电工）',
-                      errorText: errorText,
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    onSubmitted: (val) {
-                      final trimmed = val.trim();
-                      if (trimmed.isEmpty || trimmed.contains('/')) {
-                        setDialogState(() => errorText = '请输入有效的学科名称');
-                        return;
-                      }
-                      Navigator.of(dialogCtx).pop(trimmed);
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    '学科标签色',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: .w600,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      for (final preset in StudentFolderStyle.palette)
-                        InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => setDialogState(
-                            () => selectedColor = preset.color,
-                          ),
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: preset.color,
-                              shape: .circle,
-                              border: Border.all(
-                                color: selectedColor == preset.color
-                                    ? cs.onSurface
-                                    : Colors.transparent,
-                                width: 2.2,
-                              ),
-                            ),
-                            child: selectedColor == preset.color
-                                ? const Icon(
-                                    Icons.check,
-                                    size: 15,
-                                    color: Colors.white,
-                                  )
-                                : null,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              CupertinoDialogAction(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
-              ),
-              CupertinoDialogAction(
-                isDefaultAction: true,
-                onPressed: () {
-                  final trimmed = controller.text.trim();
-                  if (trimmed.isEmpty || trimmed.contains('/')) {
-                    setDialogState(() => errorText = '请输入有效的学科名称');
-                    return;
-                  }
-                  Navigator.of(dialogCtx).pop(trimmed);
-                },
-                child: const Text('创建'),
-              ),
-            ],
-          );
-        },
-      ),
+      builder: (_) => CourseFolderDialog(terms: topFolders),
     );
-    controller.dispose();
-    if (createdName == null || createdName.isEmpty || !mounted) return;
-    await FileManager.createFolder('/$createdName');
-    StudentFolderStyle.setColor('/$createdName', selectedColor);
-    await _refreshSubjectFolders();
+    if (!mounted || chosen == null) return;
+    try {
+      await FileManager.createFolder(chosen.path);
+      final top = '/${chosen.path.substring(1).split('/').first}';
+      if (!topFolders.contains(top.substring(1))) {
+        StudentFolderStyle.setColor(top, chosen.color);
+      }
+      StudentFolderStyle.setColor(chosen.path, chosen.color);
+      await _refreshSubjectFolders();
+      if (!mounted) return;
+      GoRouter.maybeOf(context)?.go(HomeRoutes.browseFilePath(chosen.path));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('未能创建课程目录，请检查名称和存储空间。'),
+        ));
+      }
+    }
   }
 
   void _openNote(String filePath) {
@@ -344,6 +256,7 @@ class _RecentPageState extends State<RecentPage> {
 
   void _openStudyReview({required bool preferVocab}) {
     StudyHubPage.preferVocabOnNextOpen = preferVocab;
+    StudyHubPage.dueOnNextOpen = StudyReviewStore.pendingCount.value > 0;
     GoRouter.maybeOf(context)?.go(HomeRoutes.studyPath());
   }
 
@@ -556,7 +469,7 @@ class _RecentPageState extends State<RecentPage> {
                                       minWidth: 34,
                                       minHeight: 38,
                                     ),
-                                    hintText: '搜索笔记或学科',
+                                    hintText: '搜索课程、章节或笔记',
                                     hintStyle: TextStyle(
                                       fontSize: 13.5,
                                       height: 1.2,
@@ -758,7 +671,7 @@ class _RecentPageState extends State<RecentPage> {
                         children: [
                           const Icon(Icons.bookmark_rounded, size: 18),
                           const SizedBox(width: 6),
-                          const Text('书签', style: TextStyle(fontWeight: .w600)),
+                          const Text('最近书签', style: TextStyle(fontWeight: .w600)),
                           const SizedBox(width: 16),
                           Expanded(
                             child: SizedBox(
@@ -803,8 +716,7 @@ class _RecentPageState extends State<RecentPage> {
                       ),
                     ),
                   ),
-                if (topFolders.isNotEmpty || library.isNotEmpty)
-                  SliverToBoxAdapter(
+                SliverToBoxAdapter(
                     child: _SubjectCardGrid(
                       key: const ValueKey('home-subject-shelf'),
                       folders: topFolders,
@@ -941,7 +853,7 @@ class _HeaderActionCapsule extends StatelessWidget {
     final cs = ColorScheme.of(context);
     final isDark = Theme.brightnessOf(context) == .dark;
     final bg = filled
-        ? (isDark ? const Color(0xFF2D313A) : const Color(0xFF2B2926))
+        ? (isDark ? const Color(0xFF235B53) : const Color(0xFF14675C))
         : cs.surface;
     final fg = filled
         ? (isDark ? SaberTheme.darkInk : const Color(0xFFFBF9F4))
@@ -1103,9 +1015,9 @@ class _ContinueStudyHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.brightnessOf(context) == .dark;
-    const paper = Color(0xFFF2FBF7);
-    const mint = Color(0xFFAAE6D0);
-    const muted = Color(0xFFBCD6D3);
+    const paper = Color(0xFFFFFEFA);
+    const mint = Color(0xFFBCE6DB);
+    const muted = Color(0xFFD0E4DE);
     final title = _titleOf(filePath);
     final subject = _subjectOf(filePath);
     final progress = NoteProgressStore.of(filePath);
@@ -1117,7 +1029,7 @@ class _ContinueStudyHeroCard extends StatelessWidget {
       child: Material(
         clipBehavior: .antiAlias,
         borderRadius: const .all(.circular(18)),
-        color: dark ? const Color(0xFF193337) : const Color(0xFF153F43),
+        color: dark ? const Color(0xFF193A35) : const Color(0xFF18584F),
         child: InkWell(
           onTap: onTap,
           onLongPress: onSelect,
@@ -1251,7 +1163,7 @@ class _TiltedNotePreviewSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cover = _resolveCoverImage();
-    const sheetAmberBorder = Color(0xFFD4843E);
+    const sheetAmberBorder = Color(0xFFD5DDD7);
 
     return Stack(
       fit: .expand,
@@ -1262,7 +1174,7 @@ class _TiltedNotePreviewSheet extends StatelessWidget {
           left: 8,
           top: 6,
           child: Transform.rotate(
-            angle: -0.04,
+            angle: -0.02,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: const Color(0xFFEAE5DA).withValues(alpha: 0.55),
@@ -1273,7 +1185,7 @@ class _TiltedNotePreviewSheet extends StatelessWidget {
         ),
         // Front tilted note page
         Transform.rotate(
-          angle: -0.095,
+          angle: -0.045,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: const Color(0xFFFBF9F3),
@@ -1647,7 +1559,7 @@ class _TodayReviewStrip extends StatelessWidget {
           final hasDue = pendingMistakes > 0 || dueVocab > 0;
           final preferVocab = pendingMistakes == 0 && dueVocab > 0;
           final summary = _buildSummary(pendingMistakes, dueVocab);
-          const indicatorAmber = Color(0xFFD97706);
+          final indicatorAmber = isDark ? const Color(0xFF89CFC1) : const Color(0xFF14675C);
 
           return TactilePress(
             pressedScale: 0.992,
@@ -1706,7 +1618,7 @@ class _TodayReviewStrip extends StatelessWidget {
                             color: hasDue
                                 ? (isDark
                                       ? cs.surfaceContainerHighest
-                                      : const Color(0xFF2B2926))
+                                      : const Color(0xFF14675C))
                                 : cs.surfaceContainerHigh,
                             borderRadius: const .all(.circular(18)),
                           ),
@@ -1742,9 +1654,7 @@ class _TodayReviewStrip extends StatelessWidget {
   }
 }
 
-/// Scalable Tinted-Paper Subject Cards: 3–4 columns in landscape, 2 columns in
-/// portrait (avoiding 3-column text squeeze), with low-glare stationery colors,
-/// subtle subject line-art watermark, and an inline `+ 新建学科` card.
+/// Paper course shelf, using only the folder icon as its color cue.
 class _SubjectCardGrid extends StatelessWidget {
   const new({
     super.key,
@@ -1780,7 +1690,7 @@ class _SubjectCardGrid extends StatelessWidget {
         ? folders.take(maxCollapsedFolders).toList(growable: false)
         : folders;
 
-    final totalTiles = visibleFolders.length + 1; // +1 for "+ 新建学科"
+    final totalTiles = visibleFolders.length + 1;
     const spacing = 10.0;
     final availWidth = math.max(
       240.0,
@@ -1802,7 +1712,7 @@ class _SubjectCardGrid extends StatelessWidget {
           Row(
             children: [
               Text(
-                '我的学科',
+                '课程与学期',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: .w600,
@@ -1838,7 +1748,7 @@ class _SubjectCardGrid extends StatelessWidget {
                 SizedBox(
                   width: tileWidth,
                   child: i < visibleFolders.length
-                      ? _TintedPaperSubjectCard(
+                      ? _CourseCard(
                           name: visibleFolders[i],
                           accent: _subjectColor(visibleFolders[i]),
                           count: folderCounts[visibleFolders[i]] ?? 0,
@@ -1858,7 +1768,7 @@ class _SubjectCardGrid extends StatelessWidget {
   }
 }
 
-class _TintedPaperSubjectCard extends StatelessWidget {
+class _CourseCard extends StatelessWidget {
   const new({
     required this.name,
     required this.accent,
@@ -1876,135 +1786,36 @@ class _TintedPaperSubjectCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = ColorScheme.of(context);
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final cardSurface = Color.alphaBlend(
-      accent.withValues(alpha: isDark ? 0.19 : 0.11),
-      cs.surface,
-    );
-    final borderTint = accent.withValues(alpha: isDark ? 0.34 : 0.24);
-    final titleColor = isDark
-        ? cs.onSurface
-        : Color.lerp(const Color(0xFF1C1B19), accent, 0.28)!;
-
+    final ink = isDark ? cs.onSurface : const Color(0xFF213737);
     return TactilePress(
-      pressedScale: 0.98,
-      child: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .start,
-        children: [
-          Padding(
-            padding: const .only(left: 12),
-            child: SizedBox(
-              width: 30,
-              height: 5,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: isDark ? 0.55 : 0.40),
-                  borderRadius: const .vertical(top: .circular(4)),
-                ),
-              ),
+      pressedScale: 0.985,
+      child: Material(
+        color: isDark ? cs.surface : const Color(0xFFFFFEFA),
+        borderRadius: const .all(.circular(13)),
+        child: InkWell(
+          borderRadius: const .all(.circular(13)),
+          onTap: onTap,
+          child: Padding(
+            padding: const .fromLTRB(14, 14, 10, 14),
+            child: Column(
+              crossAxisAlignment: .start,
+              children: [
+                Row(children: [
+                  Icon(Icons.folder_outlined, size: 20, color: accent),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(name, maxLines: 1, overflow: .ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: .w600, color: ink))),
+                ]),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: Text('$count 份笔记', maxLines: 1, overflow: .ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
+                  Icon(Icons.chevron_right, size: 16, color: cs.onSurfaceVariant),
+                ]),
+              ],
             ),
           ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: cardSurface,
-              borderRadius: const .all(.circular(14)),
-              border: Border.all(color: borderTint, width: 0.85),
-            ),
-            child: ClipRRect(
-              borderRadius: const .all(.circular(14)),
-              child: Stack(
-                children: [
-                  Positioned(
-                    right: -4,
-                    bottom: -6,
-                    width: 84,
-                    height: 68,
-                    child: RepaintBoundary(
-                      child: IgnorePointer(
-                        child: disableAnimations
-                            ? CustomPaint(
-                                painter: _SubjectMotifPainter(
-                                  subjectName: name,
-                                  lineColor: accent.withValues(
-                                    alpha: isDark ? 0.22 : 0.16,
-                                  ),
-                                  progress: 1.0,
-                                ),
-                              )
-                            : TweenAnimationBuilder<double>(
-                                tween: Tween(begin: 0.0, end: 1.0),
-                                duration: const Duration(milliseconds: 520),
-                                curve: Curves.easeOutCubic,
-                                builder: (_, value, _) => CustomPaint(
-                                  painter: _SubjectMotifPainter(
-                                    subjectName: name,
-                                    lineColor: accent.withValues(
-                                      alpha: isDark ? 0.22 : 0.16,
-                                    ),
-                                    progress: value,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                  Material(
-                    type: .transparency,
-                    child: InkWell(
-                      onTap: onTap,
-                      child: Padding(
-                        padding: const .fromLTRB(14, 12, 12, 12),
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: math.max(62.0, MediaQuery.textScalerOf(context).scale(46)),
-                          child: Column(
-                            crossAxisAlignment: .start,
-                            mainAxisAlignment: .spaceBetween,
-                            children: [
-                              Text(
-                                name,
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: .w700,
-                                  letterSpacing: -0.2,
-                                  color: titleColor,
-                                ),
-                              ),
-                              Row(
-                                mainAxisSize: .min,
-                                children: [
-                                  Text(
-                                    '$count 份笔记',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: .w600,
-                                      color: isDark ? cs.onSurfaceVariant : titleColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 12,
-                                    color: accent.withValues(
-                                      alpha: isDark ? 0.92 : 0.88,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -2022,7 +1833,7 @@ class _CreateSubjectCard extends StatelessWidget {
     return TactilePress(
       pressedScale: 0.98,
       child: Padding(
-        padding: const .only(top: 5),
+        padding: .zero,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: cs.surface.withValues(alpha: isDark ? 0.55 : 0.68),
@@ -2042,7 +1853,7 @@ class _CreateSubjectCard extends StatelessWidget {
                 padding: const .fromLTRB(14, 12, 12, 12),
                 child: SizedBox(
                   width: double.infinity,
-                  height: math.max(62.0, MediaQuery.textScalerOf(context).scale(46)),
+                  height: math.max(54.0, MediaQuery.textScalerOf(context).scale(46)),
                   child: Column(
                     crossAxisAlignment: .start,
                     mainAxisAlignment: .spaceBetween,
@@ -2053,7 +1864,7 @@ class _CreateSubjectCard extends StatelessWidget {
                         color: cs.onSurfaceVariant,
                       ),
                       Text(
-                        '+ 新建学科',
+                        '+ 新建课程',
                         maxLines: 1,
                         overflow: .ellipsis,
                         style: TextStyle(

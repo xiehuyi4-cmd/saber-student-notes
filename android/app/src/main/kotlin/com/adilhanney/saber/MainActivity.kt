@@ -19,9 +19,22 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val tablet by lazy { TabletInk(this) }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        tablet.onContact(event)
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onDestroy() {
+        tablet.close()
+        super.onDestroy()
+    }
+
     private val lecture by lazy { LectureAudio(this) }
 
     override fun onStop() {
+        tablet.releaseRate()
         lecture.finish()
         super.onStop()
     }
@@ -41,6 +54,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/tablet")
+            .setMethodCallHandler(tablet)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/lecture")
             .setMethodCallHandler(lecture)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/import")

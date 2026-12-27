@@ -166,6 +166,18 @@ class Stows {
     true,
     volatile: !_isOnMainIsolate,
   );
+  final inkProfiles = PlainStow('inkProfiles', '', volatile: !_isOnMainIsolate);
+  final inkDock = PlainStow('inkDock', '', volatile: !_isOnMainIsolate);
+  final deskSessions = PlainStow('deskSessions', '', volatile: !_isOnMainIsolate);
+  final quickWheel = PlainStow('quickWheel', true, volatile: !_isOnMainIsolate);
+  final pressInk = PlainStow('pressInk', true, volatile: !_isOnMainIsolate);
+  final sideDouble = PlainStow('sideDouble', false, volatile: !_isOnMainIsolate);
+  final hoverTip = PlainStow('hoverTip', true, volatile: !_isOnMainIsolate);
+  final nativeInk = PlainStow('nativeInk', true, volatile: !_isOnMainIsolate);
+  final reviewGestures = PlainStow('reviewGestures', true, volatile: !_isOnMainIsolate);
+  final keepVersions = PlainStow('keepVersions', true, volatile: !_isOnMainIsolate);
+  final alwaysPen = PlainStow('alwaysPen', false, volatile: !_isOnMainIsolate);
+  final segmentCut = PlainStow('segmentCut', false, volatile: !_isOnMainIsolate);
   final stylusCalibration = PlainStow(
     'stylusCalibration', '', volatile: !_isOnMainIsolate,
   );

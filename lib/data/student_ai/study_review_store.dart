@@ -1,8 +1,84 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/student_scratchpad_store.dart';
+
+enum ReviewGrade {
+  blank('完全不会', '稍后', StudyMastery.needsReview),
+  approach('思路错误', '1 天', StudyMastery.practiceAgain),
+  arithmetic('计算错误', '3 天', StudyMastery.practiceAgain),
+  understood('基本掌握', '7 天', StudyMastery.practiceAgain),
+  fluent('熟练掌握', '15～30 天', StudyMastery.mastered);
+
+  const ReviewGrade(this.label, this.interval, this.mastery);
+  final String label;
+  final String interval;
+  final StudyMastery mastery;
+
+  DateTime nextDue(DateTime at, {bool repeated = false}) {
+    if (this == blank) {
+      final later = at.add(const Duration(minutes: 30));
+      final end = DateTime(at.year, at.month, at.day, 23, 59, 59);
+      return later.isAfter(end) && at.isBefore(end) ? end : later;
+    }
+    final days = switch (this) {
+      blank => 0,
+      approach => 1,
+      arithmetic => 3,
+      understood => 7,
+      fluent => repeated ? 30 : 15,
+    };
+    return DateTime(at.year, at.month, at.day + days);
+  }
+}
+
+class ReviewAttempt {
+  const new(this.at, this.grade, this.cause, {this.sheet});
+
+  final DateTime at;
+  final ReviewGrade grade;
+  final String cause;
+  final String? sheet;
+
+  Map<String, dynamic> toJson() => {
+    'at': at.toIso8601String(),
+    'grade': grade.name,
+    'cause': cause,
+    if (sheet != null) 'sheet': sheet,
+  };
+
+  static ReviewAttempt? decode(dynamic raw) {
+    if (raw is! Map || raw['at'] is! String) return null;
+    final at = DateTime.tryParse(raw['at']);
+    if (at == null) return null;
+    for (final grade in ReviewGrade.values) {
+      if (grade.name == raw['grade']) {
+        final sheet = raw['sheet'];
+        return ReviewAttempt(at.toLocal(), grade, raw['cause'] is String ? raw['cause'] : '',
+          sheet: sheet is String && RegExp(r'^ink-[0-9]+\.json$').hasMatch(sheet)
+              ? sheet : null,
+        );
+      }
+    }
+    return null;
+  }
+}
+
+List<Rect> _decodeMasks(dynamic raw) {
+  final masks = <Rect>[];
+  if (raw is! List) return masks;
+  for (final row in raw) {
+    if (row is! List || row.length != 4 ||
+        !row.every((v) => v is num && v >= 0 && v <= 1)) continue;
+    final p = row.cast<num>();
+    final box = Rect.fromLTRB(p[0].toDouble(), p[1].toDouble(), p[2].toDouble(), p[3].toDouble());
+    if (!box.isEmpty) masks.add(box);
+  }
+  return masks;
+}
 
 /// Mastery state for mistake review flashcards.
 enum StudyMastery(final String label) {
@@ -30,6 +106,9 @@ class StudyReviewItem {
     this.userNote = '',
     this.aiResult = '',
     this.imagePath,
+    this.dueAt,
+    this.attempts = const [],
+    this.masks = const [],
   });
 
   final String id;
@@ -44,12 +123,48 @@ class StudyReviewItem {
   final String userNote;
   final String aiResult;
   final String? imagePath;
+  final DateTime? dueAt;
+  final List<ReviewAttempt> attempts;
+  final List<Rect> masks;
+
+  bool due(DateTime now) => dueAt == null
+      ? mastery != StudyMastery.mastered
+      : !now.isBefore(dueAt!);
+
+  String get cause {
+    for (final attempt in attempts.reversed) {
+      if (attempt.cause.isNotEmpty) return attempt.cause;
+    }
+    return '';
+  }
+
+  StudyReviewItem withAttempt(ReviewAttempt attempt, {List<Rect>? masks}) {
+    final repeated = attempts.isNotEmpty && attempts.last.grade == ReviewGrade.fluent;
+    return copyWith(
+      mastery: attempt.grade.mastery,
+      dueAt: attempt.grade.nextDue(attempt.at, repeated: repeated),
+      attempts: [...attempts, attempt],
+      masks: masks,
+    );
+  }
+
+  List<StudyReviewItem> related(Iterable<StudyReviewItem> items) {
+    final keywords = tags.toSet();
+    return items.where((other) {
+      if (id == other.id || subject != other.subject) return false;
+      return (cause.isNotEmpty && cause == other.cause) ||
+          other.tags.any((tag) => tag.isNotEmpty && keywords.contains(tag));
+    }).toList();
+  }
 
   StudyReviewItem copyWith({
     StudyMastery? mastery,
     String? userNote,
     List<String>? tags,
     String? subject,
+    DateTime? dueAt,
+    List<ReviewAttempt>? attempts,
+    List<Rect>? masks,
   }) => StudyReviewItem(
     id: id,
     createdAt: createdAt,
@@ -63,6 +178,9 @@ class StudyReviewItem {
     userNote: userNote ?? this.userNote,
     aiResult: aiResult,
     imagePath: imagePath,
+    dueAt: dueAt ?? (mastery == null ? this.dueAt : null),
+    attempts: attempts ?? this.attempts,
+    masks: masks ?? this.masks,
   );
 
   Map<String, dynamic> toJson() => {
@@ -78,6 +196,10 @@ class StudyReviewItem {
     'userNote': userNote,
     'aiResult': aiResult,
     'imagePath': imagePath,
+    if (dueAt != null) 'due': dueAt!.toIso8601String(),
+    if (attempts.isNotEmpty) 'attempts': [for (final a in attempts) a.toJson()],
+    if (masks.isNotEmpty)
+      'masks': [for (final r in masks) [r.left, r.top, r.right, r.bottom]],
   };
 
   factory fromJson(Map<String, dynamic> json) => StudyReviewItem(
@@ -93,6 +215,12 @@ class StudyReviewItem {
     userNote: (json['userNote'] as String?) ?? '',
     aiResult: (json['aiResult'] as String?) ?? '',
     imagePath: json['imagePath'] as String?,
+    dueAt: DateTime.tryParse('${json['due']}')?.toLocal(),
+    attempts: [
+      if (json['attempts'] is List)
+        for (final raw in json['attempts']) ?ReviewAttempt.decode(raw),
+    ],
+    masks: _decodeMasks(json['masks']),
   );
 }
 
@@ -115,8 +243,36 @@ class StudyReviewStore {
   /// Increments whenever review items are added, modified, or deleted.
   static final revision = ValueNotifier<int>(0);
 
-  /// Live count of unmastered mistakes (`needsReview` + `practiceAgain`) for badges.
+  /// A scheduled card is counted only when due, even after a fluent attempt.
   static final pendingCount = ValueNotifier<int>(0);
+  static List<StudyReviewItem> _latest = const [];
+
+  static void refreshDue() => _syncBadge(_latest);
+
+  /// Order by urgency, then alternate causes within each bucket.
+  static List<StudyReviewItem> practiceExam(
+    Iterable<StudyReviewItem> items, DateTime now, {int limit = 10},
+  ) {
+    final result = <StudyReviewItem>[];
+    final remaining = {for (final item in items) item.id: item}.values.toList();
+    final counts = <String, int>{};
+    int rank(StudyReviewItem item) {
+      final bucket = item.due(now) ? 0 : item.mastery == StudyMastery.mastered ? 2 : 1;
+      return bucket * 10000 + (counts[item.cause] ?? 0) * 5 + item.mastery.index;
+    }
+    while (remaining.isNotEmpty && result.length < limit) {
+      remaining.sort((a, b) {
+        final order = rank(a).compareTo(rank(b));
+        if (order != 0) return order;
+        final time = (a.dueAt ?? a.createdAt).compareTo(b.dueAt ?? b.createdAt);
+        return time == 0 ? a.id.compareTo(b.id) : time;
+      });
+      final next = remaining.removeAt(0);
+      counts[next.cause] = (counts[next.cause] ?? 0) + 1;
+      result.add(next);
+    }
+    return result;
+  }
 
   /// Formats a raw internal Saber path (`/数学/高数卷A`) into a clean display label.
   static String cleanDisplayPath(String rawPath) {
@@ -128,7 +284,9 @@ class StudyReviewStore {
   }
 
   static void _syncBadge(List<StudyReviewItem> items) {
-    final pending = items.where((e) => e.mastery != StudyMastery.mastered).length;
+    _latest = items;
+    final now = DateTime.now();
+    final pending = items.where((e) => e.due(now)).length;
     if (pendingCount.value != pending) {
       pendingCount.value = pending;
     }
@@ -151,12 +309,22 @@ class StudyReviewStore {
     return File('${dir.path}/index.json');
   }
 
-  static Future<List<StudyReviewItem>> loadAll() async {
+  static Future<void> _writes = Future<void>.value();
+  static Future<T> _write<T>(Future<T> Function() action) {
+    final task = _writes.then((_) => action());
+    _writes = task.then<void>((_) {}, onError: (Object _) {});
+    return task;
+  }
+
+  static Future<List<StudyReviewItem>> loadAll({bool forWrite = false}) async {
     try {
       final file = await _indexFile();
-      if (!file.existsSync()) return const [];
+      if (!file.existsSync()) {
+        _syncBadge(const []);
+        return const [];
+      }
       final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! List) return const [];
+      if (decoded is! List) throw const FormatException('错题索引格式错误');
       final items = decoded
           .whereType<Map<String, dynamic>>()
           .map(StudyReviewItem.fromJson)
@@ -166,13 +334,16 @@ class StudyReviewStore {
       _syncBadge(items);
       return items;
     } catch (_) {
+      if (forWrite) rethrow;
       return const [];
     }
   }
 
   static Future<void> _saveAll(List<StudyReviewItem> items) async {
     final file = await _indexFile();
-    await file.writeAsString(jsonEncode(items.map((e) => e.toJson()).toList()));
+    final temporary = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.pending');
+    await temporary.writeAsString(jsonEncode(items.map((e) => e.toJson()).toList()), flush: true);
+    await temporary.rename(file.path);
     _syncBadge(items);
     revision.value++;
   }
@@ -212,40 +383,81 @@ class StudyReviewStore {
       aiResult: aiResult.trim(),
       imagePath: imagePath,
     );
-    final all = (await loadAll()).toList()..insert(0, item);
-    await _saveAll(all);
+    await _write(() async {
+      final all = (await loadAll(forWrite: true)).toList()..insert(0, item);
+      await _saveAll(all);
+    });
     return item;
   }
 
-  static Future<void> updateMastery(String id, StudyMastery mastery) async {
-    final all = (await loadAll()).toList();
+  static Future<void> recordAttempt(
+    String id, ReviewGrade grade, {
+    String cause = '',
+    ScratchpadData? draft,
+    List<Rect>? masks,
+    DateTime? at,
+  }) => _write(() async {
+    final all = await loadAll(forWrite: true);
+    final idx = all.indexWhere((e) => e.id == id);
+    if (idx < 0) throw StateError('找不到这道题');
+    final now = (at ?? DateTime.now()).toLocal();
+    String? sheet;
+    if (draft != null && draft.pages.any((p) => p.isNotEmpty)) {
+      final folder = await reviewDirectory();
+      sheet = 'ink-${DateTime.now().microsecondsSinceEpoch}.json';
+      await File('${folder.path}/$sheet').writeAsString(jsonEncode(draft.toJson()), flush: true);
+    }
+    all[idx] = all[idx].withAttempt(
+      ReviewAttempt(now, grade, cause.trim(), sheet: sheet),
+      masks: masks,
+    );
+    await _saveAll(all);
+  });
+
+  static Future<ScratchpadData?> readSheet(ReviewAttempt attempt) async {
+    final name = attempt.sheet;
+    if (name == null || !RegExp(r'^ink-[0-9]+\.json$').hasMatch(name)) return null;
+    final file = File('${(await reviewDirectory()).path}/$name');
+    if (!file.existsSync()) return null;
+    return ScratchpadData.fromJson(jsonDecode(await file.readAsString()));
+  }
+
+  static Future<void> updateMastery(String id, StudyMastery mastery) => _write(() async {
+    final all = (await loadAll(forWrite: true)).toList();
     final idx = all.indexWhere((e) => e.id == id);
     if (idx < 0) return;
     all[idx] = all[idx].copyWith(mastery: mastery);
     await _saveAll(all);
-  }
+  });
 
-  static Future<void> updateUserNote(String id, String userNote) async {
-    final all = (await loadAll()).toList();
+  static Future<void> updateUserNote(String id, String userNote) => _write(() async {
+    final all = (await loadAll(forWrite: true)).toList();
     final idx = all.indexWhere((e) => e.id == id);
     if (idx < 0) return;
     all[idx] = all[idx].copyWith(userNote: userNote.trim());
     await _saveAll(all);
-  }
+  });
 
-  static Future<void> deleteItem(String id) async {
-    final all = (await loadAll()).toList();
+  static Future<void> deleteItem(String id) => _write(() async {
+    final all = (await loadAll(forWrite: true)).toList();
     final idx = all.indexWhere((e) => e.id == id);
     if (idx < 0) return;
     final removed = all.removeAt(idx);
     await _saveAll(all);
-    if (removed.imagePath != null) {
+    final folder = await reviewDirectory();
+    for (final path in [
+      ?removed.imagePath,
+      for (final a in removed.attempts)
+        if (a.sheet != null) '${folder.path}/${a.sheet}',
+    ]) {
       try {
-        final f = File(removed.imagePath!);
+        final f = File(path);
+        if (f.parent.absolute.path != folder.absolute.path ||
+            !RegExp(r'^(?:ink-[0-9]+\.json|[0-9]+\.png)$').hasMatch(f.uri.pathSegments.last)) continue;
         if (f.existsSync()) await f.delete();
       } catch (_) {
         // Ignore cleanup failures.
       }
     }
-  }
+  });
 }

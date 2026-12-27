@@ -277,8 +277,12 @@ class FileManager {
         }
         _removeReferences(legacy);
       } else {
-        await file.writeAsBytes(toWrite);
-        if (lastModified != null) await file.setLastModified(lastModified);
+        if (RegExp(r'\.sbn2\.\d+$').hasMatch(filePath)) {
+          await _replaceNote(file, toWrite, lastModified);
+        } else {
+          await file.writeAsBytes(toWrite);
+          if (lastModified != null) await file.setLastModified(lastModified);
+        }
       }
       _saveFileAsRecentlyAccessed(filePath);
       broadcastFileWrite(FileOperationType.write, filePath);

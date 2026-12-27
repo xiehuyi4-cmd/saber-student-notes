@@ -122,6 +122,40 @@ class Pen extends Tool {
     _currentPen = currentPen;
   }
 
+  /// Replay a sample through the pen's input filter without changing the
+  /// editor's active stroke, hold timer or undo stack.
+  List<PointVector> previewSamples(List<PointVector> source) {
+    final filter = RealtimeStrokeStabilizer()
+      ..reset(enabled: _supportsRealtimeStabilizer);
+    final level = stows.handwritingBeautifyLevel.value;
+    final curve = stows.stylusPressureCurve.value;
+    final nib = stows.calligraphyNibProfile.value;
+    final calibration = toolId == .fountainPen
+        ? StylusCalibration.parse(stows.stylusCalibration.value) : null;
+    final samples = <PointVector>[];
+    for (final pt in source) {
+      final raw = pressureEnabled ? pt.pressure : null;
+      final (pos, pressure) = filter.filterSample(
+        Offset(pt.x, pt.y),
+        raw == null ? null : calibration?.apply(raw) ?? raw,
+        level: level,
+        pressureCurve: curve,
+        nibProfile: nib,
+        pressureEnabled: pressureEnabled,
+      );
+      samples.add(PointVector(pos.dx, pos.dy, pressure));
+    }
+    return HandwritingBeautifier.polishPoints(
+      samples,
+      strokeSize: options.size,
+      pressureEnabled: pressureEnabled || nib == .chisel35,
+      level: level,
+      pressureCurve: curve,
+      nibProfile: nib,
+      applyCurveMapping: !filter.isActive,
+    );
+  }
+
   void onDragStart(
     Offset position,
     EditorPage page,

@@ -23,7 +23,7 @@ class DynamicMaterialApp extends StatefulHookWidget {
     super.key,
     required this.title,
     required this.router,
-    this.defaultSwatch = const Color(0xFF2563EB),
+    this.defaultSwatch = const Color(0xFF14675C),
   });
 
   /// Returns true when [color] falls in upstream Saber's legacy muddy yellow /
