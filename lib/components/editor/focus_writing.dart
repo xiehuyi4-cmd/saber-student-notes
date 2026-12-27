@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart' show MagnifierDecoration, RawMagnifier;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/editor/writing_strip.dart';
 import 'package:saber/components/toolbar/pen_feel_dialog.dart';

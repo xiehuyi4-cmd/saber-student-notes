@@ -152,7 +152,7 @@ class CanvasGestureDetector extends StatefulWidget {
 class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   final Set<int> _activeContacts = {};
   int? _penPointer;
-  bool _drawingWithPen = false;
+  var _drawingWithPen = false;
   final _touchDownPositions = <int, Offset>{};
   DateTime? _touchGestureStartedAt;
   var _maxTouchPointersInGesture = 0;

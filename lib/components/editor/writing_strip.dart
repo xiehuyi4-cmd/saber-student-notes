@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart' show MagnifierDecoration, RawMagnifier;
 import 'package:material_ui/material_ui.dart';
 
 /// The magnified page and the input transform use the very same two rects.
@@ -26,8 +25,8 @@ class _WritingStripState extends State<WritingStrip> {
   Offset? _origin;
   double? _margin;
   int? _pointer;
-  bool _auto = false;
-  bool _advance = false;
+  var _auto = false;
+  var _advance = false;
 
   @override
   Widget build(BuildContext context) {
