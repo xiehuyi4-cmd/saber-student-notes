@@ -44,16 +44,16 @@ class CanvasBackgroundPainter extends CustomPainter {
       canvas.clipRect(canvasRect);
     }
 
+    final line = primaryColor.withValues(
+      alpha: preview ? 0.5 : backgroundPattern == .dots ? 0.34 : 0.2,
+    );
+    final margin = secondaryColor.withValues(alpha: preview ? 0.5 : 0.2);
     for (final element in getPatternElements(
       pattern: backgroundPattern,
       size: size,
       lineHeight: lineHeight,
     )) {
-      if (element.secondaryColor) {
-        paint.color = secondaryColor.withValues(alpha: preview ? 0.5 : 0.2);
-      } else {
-        paint.color = primaryColor.withValues(alpha: preview ? 0.5 : 0.2);
-      }
+      paint.color = element.secondaryColor ? margin : line;
 
       if (element.isLine) {
         canvas.drawLine(element.start, element.end, paint);
@@ -74,6 +74,8 @@ class CanvasBackgroundPainter extends CustomPainter {
       oldDelegate.backgroundColor != backgroundColor ||
       oldDelegate.backgroundPattern != backgroundPattern ||
       oldDelegate.lineHeight != lineHeight ||
+      oldDelegate.lineThickness != lineThickness ||
+      oldDelegate.preview != preview ||
       oldDelegate.primaryColor != primaryColor ||
       oldDelegate.secondaryColor != secondaryColor;
 

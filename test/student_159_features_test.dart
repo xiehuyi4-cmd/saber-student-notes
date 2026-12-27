@@ -212,7 +212,7 @@ void main() {
   );
 
   testWidgets(
-    'RecentPage uses compact 76dp header with always-visible search bar on wide tablet',
+    'RecentPage uses compact 76dp header with single-tap search on wide tablet',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -227,6 +227,9 @@ void main() {
 
       final appBarRect = tester.getRect(find.byType(AppBar));
       expect(appBarRect.height, lessThanOrEqualTo(76));
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('home-search')));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(TextField), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -247,6 +250,8 @@ void main() {
       final editor = tester.state<EditorState>(find.byType(Editor));
       addTearDown(editor.cancelAutosaveAndMarkSaved);
 
+      await tester.tap(find.byTooltip('展开笔具工具栏'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('打开草稿纸（分屏/浮窗）'));
       await tester.pump(const Duration(milliseconds: 100));
 

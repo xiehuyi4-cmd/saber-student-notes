@@ -56,7 +56,7 @@ class InnerCanvas extends StatefulWidget {
 
   final double currentScale;
 
-  static const defaultBackgroundColor = Color(0xFFFCFCFC);
+  static const defaultBackgroundColor = Color(0xFFFFFEFB);
 
   @override
   State<InnerCanvas> createState() => _InnerCanvasState();
@@ -138,7 +138,9 @@ class _InnerCanvasState extends State<InnerCanvas> {
           }(),
           lineHeight: widget.coreInfo.lineHeight,
           lineThickness: widget.coreInfo.lineThickness,
-          primaryColor: primaryColor,
+          primaryColor: widget.coreInfo.backgroundColor == null && page.backgroundImage == null
+              ? (invert ? const Color(0xFFB9CEDE) : const Color(0xFF647F92))
+              : primaryColor,
           secondaryColor: secondaryColor,
         ),
         foregroundPainter: CanvasPainter(

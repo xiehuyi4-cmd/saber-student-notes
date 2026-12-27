@@ -54,12 +54,15 @@ class GridFolders extends StatelessWidget {
     final parentNorm = StudentFolderStyle.normalizeFolderPath(currentDirPath);
 
     return SliverPadding(
-      padding: const .symmetric(horizontal: 24, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: MediaQuery.sizeOf(context).width >= 640 ? 40 : 16,
+        vertical: 4,
+      ),
       sliver: SliverAlignedGrid.count(
         itemCount: folders.length + extraCards.length,
         crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 16,
-        crossAxisSpacing: 16,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 20,
         itemBuilder: (context, index) {
           final cardType = extraCards.getOrNull(index) ?? .realFolder;
           final folderName = cardType == .realFolder
@@ -67,7 +70,9 @@ class GridFolders extends StatelessWidget {
               : null;
           final fullPath = folderName != null
               ? StudentFolderStyle.normalizeFolderPath(
-                  parentNorm.isEmpty ? '/$folderName' : '$parentNorm/$folderName',
+                  parentNorm.isEmpty
+                      ? '/$folderName'
+                      : '$parentNorm/$folderName',
                 )
               : null;
           final count = folderName != null
@@ -138,15 +143,16 @@ class _GridFolderState extends State<_GridFolder> {
   Widget _buildFolderCard(BuildContext context, Color? subjectColor) {
     final colorScheme = ColorScheme.of(context);
     final isDark = Theme.brightnessOf(context) == .dark;
-    final cardElevatedColor = Color.alphaBlend(
-      colorScheme.primary.withValues(alpha: 0.05),
-      colorScheme.surface,
-    );
-    final accentColor = subjectColor ?? colorScheme.primary;
-    final realFolderTint = Color.alphaBlend(
-      accentColor.withValues(alpha: isDark ? 0.20 : 0.11),
-      colorScheme.surface,
-    );
+    final accentColor =
+        subjectColor ??
+        (isDark ? const Color(0xff92cdbc) : const Color(0xff246958));
+    final cardElevatedColor = colorScheme.surface;
+    final real = widget.cardType == .realFolder;
+    final label = switch (widget.cardType) {
+      .backFolder => t.home.backFolder,
+      .newFolder => t.home.newFolder.newFolder,
+      .realFolder => widget.folderName!,
+    };
 
     return TactilePress(
       pressedScale: 0.98,
@@ -176,279 +182,203 @@ class _GridFolderState extends State<_GridFolder> {
           onSecondaryTap: widget.cardType == .realFolder
               ? () => expanded.value = !expanded.value
               : null,
-          child: Column(
-            mainAxisSize: .min,
-            crossAxisAlignment: .start,
-            children: [
-              if (widget.cardType == .realFolder)
-                Padding(
-                  padding: const .only(left: 12),
-                  child: SizedBox(
-                    width: 34,
-                    height: 6,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(
-                          alpha: isDark ? 0.55 : 0.36,
-                        ),
-                        borderRadius: const .vertical(top: .circular(5)),
-                      ),
+          behavior: HitTestBehavior.opaque,
+          child: SizedBox(
+            height: 60,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xff232628) : Colors.white,
+                      borderRadius: const BorderRadius.all(Radius.circular(10)),
                     ),
                   ),
                 ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: widget.cardType == .realFolder
-                      ? Color.alphaBlend(
-                          accentColor.withValues(alpha: isDark ? 0.08 : 0.045),
-                          colorScheme.surface,
-                        )
-                      : colorScheme.surface,
-                  borderRadius: const .all(.circular(kSaberCardRadius)),
-                  border: Border.all(
-                    color: widget.cardType == .realFolder
-                        ? accentColor.withValues(alpha: isDark ? 0.22 : 0.18)
-                        : colorScheme.outlineVariant.withValues(
-                            alpha: isDark ? 0.45 : 0.75,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
+                      children: [
+                        AdaptiveIcon(
+                          icon: switch (widget.cardType) {
+                            .backFolder => Icons.arrow_back,
+                            .newFolder => Icons.create_new_folder_outlined,
+                            .realFolder => Icons.folder_outlined,
+                          },
+                          cupertinoIcon: switch (widget.cardType) {
+                            .backFolder => CupertinoIcons.back,
+                            .newFolder => CupertinoIcons.folder_badge_plus,
+                            .realFolder => CupertinoIcons.folder,
+                          },
+                          size: 23,
+                          color: accentColor,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
-                    width: 0.75,
+                        ),
+                        if (real &&
+                            widget.noteCount != null &&
+                            box.maxWidth >= 146) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '${widget.noteCount}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  boxShadow: isDark ? null : kSaberSoftShadow,
                 ),
-                child: SizedBox(
-                  height: 60,
-                  child: Stack(
-                    alignment: .center,
-                    children: [
-                      Padding(
-                        padding: const .symmetric(horizontal: 14),
-                        child: Row(
-                          crossAxisAlignment: .center,
-                          children: [
-                            Tooltip(
-                              message: switch (widget.cardType) {
-                                .backFolder => t.home.backFolder,
-                                .newFolder => t.home.newFolder.newFolder,
-                                .realFolder => '',
-                              },
-                              child: Container(
-                                width: 36,
-                                height: 36,
-                                alignment: .center,
-                                decoration: BoxDecoration(
-                                  color: widget.cardType == .realFolder
-                                      ? realFolderTint
-                                      : colorScheme.surfaceContainerHigh,
-                                  borderRadius: const .all(.circular(10)),
-                                ),
-                                child: AdaptiveIcon(
-                                  icon: switch (widget.cardType) {
-                                    .backFolder => Icons.arrow_back_outlined,
-                                    .newFolder =>
-                                      Icons.create_new_folder_outlined,
-                                    .realFolder => Icons.folder_rounded,
-                                  },
-                                  cupertinoIcon: switch (widget.cardType) {
-                                    .backFolder => CupertinoIcons.back,
-                                    .newFolder =>
-                                      CupertinoIcons.folder_badge_plus,
-                                    .realFolder => CupertinoIcons.folder_fill,
-                                  },
-                                  size: 19,
-                                  color: widget.cardType == .realFolder
-                                      ? accentColor
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                switch (widget.cardType) {
-                                  .backFolder => t.home.backFolder,
-                                  .newFolder => t.home.newFolder.newFolder,
-                                  .realFolder => widget.folderName!,
-                                },
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: widget.cardType == .realFolder
-                                      ? .w600
-                                      : .w400,
-                                  color: widget.cardType == .realFolder
-                                      ? colorScheme.onSurface
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            if (widget.cardType == .realFolder &&
-                                widget.noteCount != null) ...[
-                              const SizedBox(width: 8),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: accentColor.withValues(
-                                    alpha: isDark ? 0.22 : 0.11,
-                                  ),
-                                  borderRadius: const .all(.circular(8)),
-                                ),
-                                child: Padding(
-                                  padding: const .symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  child: Text(
-                                    '${widget.noteCount}',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: .w600,
-                                      color: accentColor,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
+                if (widget.cardType == .realFolder)
+                  Positioned.fill(
+                    child: ValueListenableBuilder(
+                      valueListenable: expanded,
+                      builder: (context, isExpanded, child) => AnimatedOpacity(
+                        opacity: isExpanded ? 1 : 0,
+                        duration: kSaberAnimDuration,
+                        curve: kSaberAnimCurve,
+                        child: IgnorePointer(
+                          ignoring: !isExpanded,
+                          child: child!,
                         ),
                       ),
-                  if (widget.cardType == .realFolder)
-                    Positioned.fill(
-                      child: ValueListenableBuilder(
-                        valueListenable: expanded,
-                        builder: (context, isExpanded, child) => AnimatedOpacity(
-                          opacity: isExpanded ? 1 : 0,
-                          duration: kSaberAnimDuration,
-                          curve: kSaberAnimCurve,
-                          child: IgnorePointer(
-                            ignoring: !isExpanded,
-                            child: child!,
-                          ),
-                        ),
-                        child: GestureDetector(
-                          onTap: () => expanded.value = !expanded.value,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: cardElevatedColor.withValues(alpha: 0.96),
-                              borderRadius: const .all(
-                                .circular(kSaberCardRadius),
-                              ),
+                      child: GestureDetector(
+                        onTap: () => expanded.value = !expanded.value,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: cardElevatedColor.withValues(alpha: 0.96),
+                            borderRadius: const .all(
+                              .circular(kSaberCardRadius),
                             ),
-                            child: Padding(
-                              padding: const .symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              child: FittedBox(
-                                fit: .scaleDown,
-                                child: Column(
-                                  mainAxisSize: .min,
-                                  mainAxisAlignment: .center,
-                                  children: [
-                                    IconButtonTheme(
-                                      data: IconButtonThemeData(
-                                        style: IconButton.styleFrom(
-                                          tapTargetSize: .shrinkWrap,
-                                          minimumSize: const Size(28, 28),
-                                          fixedSize: const Size(28, 28),
-                                          iconSize: 17,
-                                          padding: .zero,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: .min,
-                                        mainAxisAlignment: .center,
-                                        children: [
-                                          RenameFolderButton(
-                                            folderName: widget.folderName!,
-                                            doesFolderExist:
-                                                widget.doesFolderExist,
-                                            renameFolder: (String newName) async {
-                                              final oldFull =
-                                                  widget.fullFolderPath;
-                                              await widget.renameFolder(
-                                                widget.folderName!,
-                                                newName,
-                                              );
-                                              if (oldFull != null) {
-                                                final newFull =
-                                                    StudentFolderStyle.normalizeFolderPath(
-                                                      widget
-                                                              .currentDirPath
-                                                              .isEmpty
-                                                          ? '/$newName'
-                                                          : '${widget.currentDirPath}/$newName',
-                                                    );
-                                                StudentFolderStyle.renameFolderKey(
-                                                  oldFull,
-                                                  newFull,
-                                                );
-                                              }
-                                              expanded.value = false;
-                                            },
-                                          ),
-                                          const SizedBox(width: 8),
-                                          DeleteFolderButton(
-                                            folderName: widget.folderName!,
-                                            deleteFolder: (String folderName) async {
-                                              await widget.deleteFolder(
-                                                folderName,
-                                              );
-                                              expanded.value = false;
-                                            },
-                                            isFolderEmpty: widget.isFolderEmpty,
-                                          ),
-                                        ],
+                          ),
+                          child: Padding(
+                            padding: const .symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: FittedBox(
+                              fit: .scaleDown,
+                              child: Column(
+                                mainAxisSize: .min,
+                                mainAxisAlignment: .center,
+                                children: [
+                                  IconButtonTheme(
+                                    data: IconButtonThemeData(
+                                      style: IconButton.styleFrom(
+                                        tapTargetSize: .shrinkWrap,
+                                        minimumSize: const Size(28, 28),
+                                        fixedSize: const Size(28, 28),
+                                        iconSize: 17,
+                                        padding: .zero,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Row(
+                                    child: Row(
                                       mainAxisSize: .min,
                                       mainAxisAlignment: .center,
                                       children: [
-                                        for (
-                                          var i = 0;
-                                          i < StudentFolderStyle.palette.length;
-                                          i++
-                                        ) ...[
-                                          if (i > 0) const SizedBox(width: 6),
-                                          _SubjectColorDot(
-                                            preset:
-                                                StudentFolderStyle.palette[i],
-                                            selected:
-                                                accentColor.toARGB32() ==
-                                                StudentFolderStyle
-                                                    .palette[i]
-                                                    .color
-                                                    .toARGB32(),
-                                            onTap: () {
-                                              final full =
-                                                  widget.fullFolderPath;
-                                              if (full != null) {
-                                                StudentFolderStyle.setColor(
-                                                  full,
-                                                  StudentFolderStyle
-                                                      .palette[i]
-                                                      .color,
+                                        RenameFolderButton(
+                                          folderName: widget.folderName!,
+                                          doesFolderExist:
+                                              widget.doesFolderExist,
+                                          renameFolder: (String newName) async {
+                                            final oldFull =
+                                                widget.fullFolderPath;
+                                            await widget.renameFolder(
+                                              widget.folderName!,
+                                              newName,
+                                            );
+                                            if (oldFull != null) {
+                                              final newFull =
+                                                  StudentFolderStyle.normalizeFolderPath(
+                                                    widget
+                                                            .currentDirPath
+                                                            .isEmpty
+                                                        ? '/$newName'
+                                                        : '${widget.currentDirPath}/$newName',
+                                                  );
+                                              StudentFolderStyle.renameFolderKey(
+                                                oldFull,
+                                                newFull,
+                                              );
+                                            }
+                                            if (mounted) expanded.value = false;
+                                          },
+                                        ),
+                                        const SizedBox(width: 8),
+                                        DeleteFolderButton(
+                                          folderName: widget.folderName!,
+                                          deleteFolder:
+                                              (String folderName) async {
+                                                await widget.deleteFolder(
+                                                  folderName,
                                                 );
-                                              }
-                                            },
-                                          ),
-                                        ],
+                                                if (mounted)
+                                                  expanded.value = false;
+                                              },
+                                          isFolderEmpty: widget.isFolderEmpty,
+                                        ),
                                       ],
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    mainAxisSize: .min,
+                                    mainAxisAlignment: .center,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < StudentFolderStyle.palette.length;
+                                        i++
+                                      ) ...[
+                                        if (i > 0) const SizedBox(width: 6),
+                                        _SubjectColorDot(
+                                          preset: StudentFolderStyle.palette[i],
+                                          selected:
+                                              accentColor.toARGB32() ==
+                                              StudentFolderStyle
+                                                  .palette[i]
+                                                  .color
+                                                  .toARGB32(),
+                                          onTap: () {
+                                            final full = widget.fullFolderPath;
+                                            if (full != null) {
+                                              StudentFolderStyle.setColor(
+                                                full,
+                                                StudentFolderStyle
+                                                    .palette[i]
+                                                    .color,
+                                              );
+                                            }
+                                          },
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          ),
-            ],
           ),
         ),
       ),
@@ -460,13 +390,11 @@ class _GridFolderState extends State<_GridFolder> {
     if (widget.cardType != .realFolder || widget.fullFolderPath == null) {
       return _buildFolderCard(context, null);
     }
-    final defaultPrimary = ColorScheme.of(context).primary;
     return ValueListenableBuilder<String>(
       valueListenable: stows.folderColorsJson,
       builder: (context, _, _) {
-        final subjectColor = StudentFolderStyle.dotColorFor(
+        final subjectColor = StudentFolderStyle.colorFor(
           widget.fullFolderPath!,
-          defaultPrimary,
         );
         return _buildFolderCard(context, subjectColor);
       },

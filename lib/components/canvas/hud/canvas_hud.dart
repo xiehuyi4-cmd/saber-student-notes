@@ -32,83 +32,102 @@ class CanvasHud extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    /// The opacity of the HUD
-    final opacity = useState(0.0);
-
-    /// A timer to set the opacity to 0 after inactivity
+    final visible = useState(false);
+    final expanded = useState(false);
     final hideTimer = useRef<Timer?>(null);
-    useEffect(() => hideTimer.value?.cancel, [hideTimer.value]);
+    useEffect(() => () => hideTimer.value?.cancel(), const []);
+    final hasLock = zoomLock || singleFingerPanLock || axisAlignedPanLock;
+    final scheme = ColorScheme.of(context);
 
-    void onTransform() {
-      opacity.value = 1;
+    void reveal() {
+      visible.value = true;
       hideTimer.value?.cancel();
       hideTimer.value = Timer(
-        const Duration(seconds: 5),
-        () => opacity.value = 0,
+        Duration(milliseconds: expanded.value ? 4400 : 1750),
+        () {
+          expanded.value = false;
+          visible.value = false;
+        },
       );
     }
 
-    useOnListenableChange(transformationController, onTransform);
-
-    return IgnorePointer(
-      ignoring: opacity.value < 0.5,
-      child: AnimatedOpacity(
-        opacity: opacity.value,
-        duration: const Duration(milliseconds: 200),
-        child: Stack(
-          children: [
-            Positioned(
-              top: 5,
-              left: 5,
-              child: CanvasGestureLockBtn(
-                lock: zoomLock,
-                setLock: setZoomLock,
-                icon: zoomLock ? Icons.lock : Icons.lock_open,
-                tooltip: zoomLock
-                    ? t.editor.hud.unlockZoom
-                    : t.editor.hud.lockZoom,
-              ),
-            ),
-            Positioned(
-              top: 45,
-              left: 5,
-              child: CanvasGestureLockBtn(
-                lock: singleFingerPanLock,
-                setLock: setSingleFingerPanLock,
-                icon: singleFingerPanLock ? Icons.pinch : Icons.swipe_up,
-                tooltip: singleFingerPanLock
-                    ? t.editor.hud.unlockSingleFingerPan
-                    : t.editor.hud.lockSingleFingerPan,
-              ),
-            ),
-            Positioned(
-              top: 85,
-              left: 5,
-              child: CanvasGestureLockBtn(
-                lock: axisAlignedPanLock,
-                setLock: setAxisAlignedPanLock,
-                tooltip: axisAlignedPanLock
-                    ? t.editor.hud.unlockAxisAlignedPan
-                    : t.editor.hud.lockAxisAlignedPan,
-                child: AnimatedRotation(
-                  duration: const Duration(milliseconds: 200),
-                  turns: axisAlignedPanLock ? 0 : 1 / 8,
-                  child: const Icon(Symbols.drag_pan),
+    useOnListenableChange(transformationController, reveal);
+    final showing = visible.value || hasLock;
+    return Align(
+      alignment: .topRight,
+      child: Padding(
+        padding: const .all(12),
+        child: IgnorePointer(
+          ignoring: !showing,
+          child: AnimatedOpacity(
+            opacity: showing ? 1 : 0,
+            duration: const Duration(milliseconds: 160),
+            child: Material(
+              color: scheme.surface.withValues(alpha: 0.96),
+              borderRadius: const .all(.circular(12)),
+              elevation: 2,
+              shadowColor: const Color(0x330D1C23),
+              child: SingleChildScrollView(
+                scrollDirection: .horizontal,
+                reverse: true,
+                child: Row(
+                  mainAxisSize: .min,
+                  children: [
+                    if (expanded.value) ...[
+                      CanvasGestureLockBtn(
+                      lock: zoomLock,
+                      setLock: setZoomLock,
+                      icon: zoomLock ? Icons.lock : Icons.lock_open,
+                      tooltip: zoomLock
+                          ? t.editor.hud.unlockZoom
+                          : t.editor.hud.lockZoom,
+                    ),
+                    CanvasGestureLockBtn(
+                      lock: singleFingerPanLock,
+                      setLock: setSingleFingerPanLock,
+                      icon: singleFingerPanLock ? Icons.pinch : Icons.swipe_up,
+                      tooltip: singleFingerPanLock
+                          ? t.editor.hud.unlockSingleFingerPan
+                          : t.editor.hud.lockSingleFingerPan,
+                    ),
+                    CanvasGestureLockBtn(
+                      lock: axisAlignedPanLock,
+                      setLock: setAxisAlignedPanLock,
+                      tooltip: axisAlignedPanLock
+                          ? t.editor.hud.unlockAxisAlignedPan
+                          : t.editor.hud.lockAxisAlignedPan,
+                      child: AnimatedRotation(
+                        duration: const Duration(milliseconds: 200),
+                        turns: axisAlignedPanLock ? 0 : 1 / 8,
+                        child: const Icon(Symbols.drag_pan),
+                      ),
+                    ),
+                    ],
+                    if (visible.value)
+                      AnimatedBuilder(
+                        animation: transformationController,
+                        builder: (context, _) => CanvasZoomIndicator(
+                          scale: transformationController.value.approxScale,
+                          resetZoom: resetZoom,
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: '缩放与移动锁定',
+                      iconSize: 18,
+                      color: hasLock ? scheme.primary : scheme.onSurfaceVariant,
+                      onPressed: () {
+                        expanded.value = !expanded.value;
+                        reveal();
+                      },
+                      icon: Icon(expanded.value
+                          ? Icons.close_rounded
+                          : hasLock ? Icons.lock_outline_rounded : Icons.tune_rounded),
+                    ),
+                  ],
                 ),
               ),
             ),
-            Positioned(
-              top: 5,
-              right: 5,
-              child: AnimatedBuilder(
-                animation: transformationController,
-                builder: (context, _) => CanvasZoomIndicator(
-                  scale: transformationController.value.approxScale,
-                  resetZoom: resetZoom,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

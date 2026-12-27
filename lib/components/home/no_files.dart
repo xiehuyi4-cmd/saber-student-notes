@@ -1,27 +1,36 @@
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/i18n/strings.g.dart';
 
-class const NoFiles({super.key}) extends StatelessWidget {
+class NoFiles extends StatelessWidget {
+  const new({super.key});
   @override
   Widget build(BuildContext context) {
     final textTheme = TextTheme.of(context);
     return Center(
       child: Padding(
-        padding: const .all(8),
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 58),
         child: Column(
           mainAxisAlignment: .center,
           children: [
-            SvgPicture.asset(
-              'assets/images/undraw_researching_re_fuod.svg',
-              width: 300,
-              height: 188,
-              excludeFromSemantics: true,
+            Icon(
+              Icons.menu_book_outlined,
+              size: 38,
+              color: ColorScheme.of(context).onSurfaceVariant,
             ),
-            const SizedBox(height: 64),
-            Text(t.home.noFiles, style: textTheme.headlineMedium),
-            const SizedBox(height: 8),
-            Text(t.home.createNewNote, style: textTheme.bodyLarge),
+            const SizedBox(height: 18),
+            Text(
+              t.home.noFiles,
+              textAlign: TextAlign.center,
+              style: textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              t.home.createNewNote,
+              textAlign: TextAlign.center,
+              style: textTheme.bodyMedium?.copyWith(
+                color: ColorScheme.of(context).onSurfaceVariant,
+              ),
+            ),
           ],
         ),
       ),

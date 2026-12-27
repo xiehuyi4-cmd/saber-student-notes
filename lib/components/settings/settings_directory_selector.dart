@@ -55,10 +55,10 @@ class SettingsDirectorySelector extends StatelessWidget {
         title: Text(
           title,
           style: TextStyle(
-            fontSize: 18,
-            fontStyle:
+            fontSize: 16,
+            fontWeight:
                 stows.customDataDir.value != stows.customDataDir.defaultValue
-                ? FontStyle.italic
+                ? FontWeight.w500
                 : null,
           ),
         ),

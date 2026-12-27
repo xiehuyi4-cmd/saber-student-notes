@@ -11,15 +11,16 @@ class CanvasZoomIndicator extends StatelessWidget {
     final colorScheme = ColorScheme.of(context);
     return InkWell(
       onTap: resetZoom,
-      child: Container(
-        decoration: BoxDecoration(
-          color: colorScheme.surface.withValues(alpha: 0.5),
-          borderRadius: const .all(.circular(16)),
-        ),
-        padding: const .all(5),
+      borderRadius: const .all(.circular(12)),
+      child: Padding(
+        padding: const .fromLTRB(14, 10, 4, 10),
         child: Text(
-          '${scale.toStringAsFixed(1)}x',
-          style: TextStyle(color: colorScheme.onSurface),
+          '${(scale * 100).round()}%',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: .w500,
+            color: colorScheme.onSurface,
+          ),
         ),
       ),
     );

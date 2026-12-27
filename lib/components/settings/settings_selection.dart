@@ -111,16 +111,15 @@ class _SettingsSelectionState<T extends num>
       title: Text(
         widget.title,
         style: TextStyle(
-          fontSize: 18,
-          fontStyle: widget.pref.value != widget.pref.defaultValue
-              ? FontStyle.italic
+          fontSize: 16,
+          fontWeight: widget.pref.value != widget.pref.defaultValue
+              ? FontWeight.w500
               : null,
         ),
       ),
-      subtitle: Text(
-        widget.subtitle ?? '',
-        style: const TextStyle(fontSize: 13),
-      ),
+      subtitle: widget.subtitle == null
+          ? null
+          : Text(widget.subtitle!, style: const TextStyle(fontSize: 13)),
       trailing: AdaptiveToggleButtons(
         value: widget.pref.value,
         options: widget.options,

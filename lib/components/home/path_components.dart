@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/constants.dart';
 
 class PathComponents extends StatelessWidget {
   new(String? path, {super.key, required this.onPathComponentTap})
@@ -18,25 +17,23 @@ class PathComponents extends StatelessWidget {
     final separatorColor = colorScheme.onSurfaceVariant.withValues(alpha: 0.55);
 
     return Padding(
-      padding: const .symmetric(horizontal: 24, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: MediaQuery.sizeOf(context).width >= 640 ? 40 : 16,
+      ),
       child: Wrap(
         spacing: 4,
         runSpacing: 6,
         crossAxisAlignment: .center,
         children: [
-          _BreadcrumbPill(
+          _PathLink(
             key: const ValueKey('breadcrumb-root'),
             label: '全部笔记',
             isCurrent: false,
             onTap: () => onPathComponentTap(null),
           ),
           for (var i = 0; i < components.length; i++) ...[
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 16,
-              color: separatorColor,
-            ),
-            _BreadcrumbPill(
+            Icon(Icons.chevron_right_rounded, size: 16, color: separatorColor),
+            _PathLink(
               label: components[i],
               isCurrent: i == components.length - 1,
               onTap: i == components.length - 1
@@ -61,7 +58,7 @@ class PathComponents extends StatelessWidget {
   }
 }
 
-class _BreadcrumbPill extends StatelessWidget {
+class _PathLink extends StatelessWidget {
   const new({
     super.key,
     required this.label,
@@ -76,37 +73,25 @@ class _BreadcrumbPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    final bgColor = isCurrent
-        ? colorScheme.primaryContainer.withValues(alpha: 0.55)
-        : colorScheme.surfaceContainerHigh.withValues(alpha: 0.65);
-    final textStyle = TextStyle(
-      fontSize: 13,
-      fontWeight: isCurrent ? .w600 : .w500,
-      color: isCurrent ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
-    );
-
-    if (isCurrent || onTap == null) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: const .all(.circular(kSaberCardRadius)),
-        ),
-        child: Padding(
-          padding: const .symmetric(horizontal: 10, vertical: 5),
-          child: Text(label, style: textStyle),
-        ),
-      );
-    }
-
     return Material(
-      color: bgColor,
-      borderRadius: const .all(.circular(kSaberCardRadius)),
+      type: MaterialType.transparency,
       child: InkWell(
         onTap: onTap,
-        borderRadius: const .all(.circular(kSaberCardRadius)),
+        borderRadius: const BorderRadius.all(Radius.circular(8)),
         child: Padding(
-          padding: const .symmetric(horizontal: 10, vertical: 5),
-          child: Text(label, style: textStyle),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400,
+              color: isCurrent
+                  ? colorScheme.onSurface
+                  : colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ),
     );

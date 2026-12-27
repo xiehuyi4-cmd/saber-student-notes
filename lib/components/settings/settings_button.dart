@@ -24,8 +24,10 @@ class SettingsButton extends StatelessWidget {
           duration: const Duration(milliseconds: 100),
           child: Icon(icon, key: ValueKey(icon)),
         ),
-        title: Text(title, style: const TextStyle(fontSize: 18)),
-        subtitle: Text(subtitle ?? '', style: const TextStyle(fontSize: 13)),
+        title: Text(title, style: const TextStyle(fontSize: 16)),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle!, style: const TextStyle(fontSize: 13)),
       ),
     );
   }

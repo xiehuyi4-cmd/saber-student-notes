@@ -15,7 +15,6 @@ import 'package:saber/components/home/path_components.dart';
 import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/components/home/trash_dialog.dart';
 import 'package:saber/components/theming/saber_theme.dart';
-import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -23,7 +22,8 @@ import 'package:saber/data/student_folder_style.dart';
 import 'package:saber/i18n/strings.g.dart';
 
 class BrowsePage extends StatefulHookWidget {
-  const new({super.key, String? path, this.onQuickMove}) : initialPath = path;
+  const new({super.key, String? path, this.onQuickMove})
+    : initialPath = path;
 
   final String? initialPath;
   final void Function(BuildContext context, String filePath)? onQuickMove;
@@ -68,6 +68,7 @@ class _BrowsePageState extends State<BrowsePage> {
     );
     final newNorm = StudentFolderStyle.normalizeFolderPath(widget.initialPath);
     if (oldNorm != newNorm) {
+      searchController.clear();
       path = newNorm.isEmpty ? null : newNorm;
       selectedFiles.value = [];
       findChildrenOfPath();
@@ -169,6 +170,7 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 
   void onDirectoryTap(String folder) {
+    searchController.clear();
     selectedFiles.value = [];
     if (folder == '..') {
       final parent = StudentFolderStyle.parentFolderOf(path ?? '');
@@ -184,6 +186,7 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 
   void onPathComponentTap(String? newPath) {
+    searchController.clear();
     selectedFiles.value = [];
     final norm = StudentFolderStyle.normalizeFolderPath(newPath);
     path = norm.isEmpty ? null : norm;
@@ -217,8 +220,13 @@ class _BrowsePageState extends State<BrowsePage> {
     final platform = theme.platform;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 640;
-    final contentWidth = screenWidth >= 600 ? screenWidth - 80 : screenWidth;
-    final crossAxisCount = (contentWidth / 225).floor().clamp(2, 4);
+    final gutter = isWide ? 40.0 : 16.0;
+    final paper = isDark ? const Color(0xff181a1c) : const Color(0xfff7f8f8);
+    final contentWidth = screenWidth - gutter * 2 - (isWide ? 80 : 0);
+    final crossAxisCount = (contentWidth / 205).round().clamp(
+      screenWidth < 345 ? 1 : 2,
+      6,
+    );
     final isAtRoot = path?.isEmpty ?? true;
     useListenable(stows.homeLayout);
     useListenable(stows.pinnedNotes);
@@ -255,6 +263,7 @@ class _BrowsePageState extends State<BrowsePage> {
         }
       },
       child: Scaffold(
+        backgroundColor: paper,
         body: GestureDetector(
           behavior: .opaque,
           onTap: () {
@@ -263,318 +272,308 @@ class _BrowsePageState extends State<BrowsePage> {
             }
           },
           child: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            toolbarHeight: 72,
-            pinned: true,
-            scrolledUnderElevation: 0,
-            backgroundColor: theme.scaffoldBackgroundColor,
-            titleSpacing: isWide ? 24 : 16,
-            title: Row(
-              children: [
-                Flexible(
-                  fit: isWide ? .loose : .tight,
-                  child: Text(
-                    t.home.titles.browse,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: TextStyle(
-                      fontSize: isWide ? 24 : 19,
-                      fontWeight: .w600,
-                      letterSpacing: -0.4,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                if (isWide) ...[
-                  const SizedBox(width: 24),
-                  Expanded(
-                    child: Align(
-                      alignment: .centerLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 380),
-                        child: Container(
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: colorScheme.surface,
-                            borderRadius: const .all(
-                              .circular(kSaberCardRadius),
-                            ),
-                            boxShadow: isDark ? null : kSaberSoftShadow,
-                          ),
-                          child: Center(
-                            child: TextField(
-                              controller: searchController,
-                              textAlignVertical: .center,
-                              maxLines: 1,
-                              onChanged: (_) => setState(() {}),
-                              style: TextStyle(
-                                fontSize: 14,
-                                height: 1.2,
-                                color: colorScheme.onSurface,
-                              ),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                contentPadding: const .symmetric(
-                                  horizontal: 12,
-                                  vertical: 0,
-                                ),
-                                prefixIcon: Icon(
-                                  Icons.search_outlined,
-                                  size: 18,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                                prefixIconConstraints: const BoxConstraints(
-                                  minWidth: 40,
-                                  minHeight: 40,
-                                ),
-                                suffixIconConstraints: const BoxConstraints(
-                                  minWidth: 36,
-                                  minHeight: 40,
-                                ),
-                                hintText: '搜索当前文件夹中的笔记或子文件夹…',
-                                hintStyle: TextStyle(
-                                  fontSize: 14,
-                                  height: 1.2,
-                                  color: colorScheme.onSurfaceVariant
-                                      .withValues(alpha: 0.75),
-                                ),
-                                border: .none,
-                                enabledBorder: .none,
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: const .all(
-                                    .circular(kSaberCardRadius),
-                                  ),
-                                  borderSide: BorderSide(
-                                    color: colorScheme.primary.withValues(
-                                      alpha: 0.7,
-                                    ),
-                                    width: 1.25,
-                                  ),
-                                ),
-                                filled: false,
-                                suffixIcon: searchController.text.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        icon: const Icon(
-                                          Icons.close_rounded,
-                                          size: 16,
-                                        ),
-                                        onPressed: () =>
-                                            setState(searchController.clear),
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              if (!isWide)
-                IconButton(
-                  visualDensity: .compact,
-                  tooltip: searching ? '关闭搜索' : '搜索当前目录',
-                  icon: Icon(searching ? Icons.search_off : Icons.search),
-                  onPressed: () => setState(() {
-                    searching = !searching;
-                    if (!searching) searchController.clear();
-                  }),
-                ),
-              IconButton(
-                visualDensity: isWide ? .standard : .compact,
-                tooltip: '回收站',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => const TrashDialog(),
-                ),
-              ),
-              const BrowseSortButton(),
-              const HomeLayoutButton(),
-              SizedBox(width: isWide ? 16 : 6),
-            ],
-          ),
-          if (!isWide && searching)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const .fromLTRB(16, 10, 16, 4),
-                child: TextField(
-                  controller: searchController,
-                  autofocus: true,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search, size: 18),
-                    hintText: '搜索当前文件夹中的笔记或子文件夹…',
-                    border: const OutlineInputBorder(
-                      borderRadius: .all(.circular(20)),
-                    ),
-                    suffixIcon: searchController.text.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () => setState(searchController.clear),
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          SliverToBoxAdapter(
-            child: PathComponents(
-              path,
-              onPathComponentTap: onPathComponentTap,
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              key: const ValueKey('browse-folders-header'),
-              padding: const .fromLTRB(24, 10, 24, 4),
-              child: Row(
-                crossAxisAlignment: .center,
-                children: [
-                  Text(
-                    '文件夹 (${filteredFolders.length})',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: .w600,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  _BrowseNewFolderButton(
-                    key: const ValueKey('browse-new-folder-btn'),
-                    onTap: _openNewFolderDialog,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (showFolderGrid)
-            GridFolders(
-              isAtRoot: isAtRoot,
-              showNewFolderCard: false,
-              currentDirPath: path ?? '',
-              folderCounts: folderNoteCounts,
-              crossAxisCount: crossAxisCount,
-              onTap: onDirectoryTap,
-              createFolder: createFolder,
-              doesFolderExist: (String folderName) {
-                return children?.directories.contains(folderName) ?? false;
-              },
-              renameFolder: (String oldName, String newName) async {
-                final oldPath = '${path ?? ''}/$oldName';
-                await FileManager.renameDirectory(oldPath, newName);
-                findChildrenOfPath();
-              },
-              isFolderEmpty: (String folderName) async {
-                final folderPath = '${path ?? ''}/$folderName';
-                final dirChildren = await FileManager.getChildrenOfDirectory(
-                  folderPath,
-                );
-                return dirChildren?.isEmpty ?? true;
-              },
-              deleteFolder: (String folderName) async {
-                final folderPath = '${path ?? ''}/$folderName';
-                await FileManager.deleteDirectory(folderPath);
-                findChildrenOfPath();
-              },
-              folders: filteredFolders,
-            ),
-          if (children != null && visibleFiles.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                key: const ValueKey('browse-notes-header'),
-                padding: const .fromLTRB(24, 14, 24, 4),
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 4,
-                  crossAxisAlignment: .center,
+            slivers: [
+              SliverAppBar(
+                toolbarHeight: isWide ? 88 : 64,
+                pinned: true,
+                scrolledUnderElevation: 0,
+                backgroundColor: paper,
+                titleSpacing: gutter,
+                title: Row(
                   children: [
-                    Text(
-                      isAtRoot
-                          ? '未归类文档 (${visibleFiles.length})'
-                          : '文档 (${visibleFiles.length})',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: .w600,
-                        color: colorScheme.onSurfaceVariant,
+                    Flexible(
+                      fit: isWide ? .loose : .tight,
+                      child: Text(
+                        t.home.titles.browse,
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                        style: TextStyle(
+                          fontSize: isWide ? 28 : 22,
+                          fontWeight: .w600,
+                          letterSpacing: -0.4,
+                          color: colorScheme.onSurface,
+                        ),
                       ),
                     ),
-                    if (isAtRoot)
-                      Text(
-                        '长按或点 ⋯ 可归类到文件夹',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.72,
+                    if (isWide) ...[
+                      const SizedBox(width: 24),
+                      Expanded(
+                        child: Align(
+                          alignment: .centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: Container(
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: colorScheme.onSurface.withValues(
+                                  alpha: isDark ? .07 : .045,
+                                ),
+                                borderRadius: const .all(.circular(10)),
+                              ),
+                              child: Center(
+                                child: TextField(
+                                  controller: searchController,
+                                  textAlignVertical: .center,
+                                  maxLines: 1,
+                                  onChanged: (_) => setState(() {}),
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    height: 1.2,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    contentPadding: const .symmetric(
+                                      horizontal: 12,
+                                      vertical: 0,
+                                    ),
+                                    prefixIcon: Icon(
+                                      Icons.search_outlined,
+                                      size: 18,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                    prefixIconConstraints: const BoxConstraints(
+                                      minWidth: 40,
+                                      minHeight: 40,
+                                    ),
+                                    suffixIconConstraints: const BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 40,
+                                    ),
+                                    hintText: '搜索笔记或文件夹',
+                                    hintStyle: TextStyle(
+                                      fontSize: 14,
+                                      height: 1.2,
+                                      color: colorScheme.onSurfaceVariant
+                                          .withValues(alpha: 0.75),
+                                    ),
+                                    border: .none,
+                                    enabledBorder: .none,
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: const .all(.circular(10)),
+                                      borderSide: BorderSide(
+                                        color: colorScheme.primary.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                        width: 1.25,
+                                      ),
+                                    ),
+                                    filled: false,
+                                    suffixIcon: searchController.text.isEmpty
+                                        ? null
+                                        : IconButton(
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 16,
+                                            ),
+                                            onPressed: () => setState(
+                                              searchController.clear,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
+                actions: [
+                  if (!isWide)
+                    IconButton(
+                      visualDensity: .compact,
+                      tooltip: searching ? '关闭搜索' : '搜索当前目录',
+                      icon: Icon(searching ? Icons.search_off : Icons.search),
+                      onPressed: () => setState(() {
+                        searching = !searching;
+                        if (!searching) searchController.clear();
+                      }),
+                    ),
+                  IconButton(
+                    visualDensity: isWide ? .standard : .compact,
+                    tooltip: '回收站',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => const TrashDialog(),
+                    ),
+                  ),
+                  const BrowseSortButton(),
+                  const HomeLayoutButton(),
+                  SizedBox(width: isWide ? 30 : 6),
+                ],
               ),
-            ),
-          if (children == null) ...[
-            // loading
-          ] else if (children!.isEmpty) ...[
-            const SliverSafeArea(sliver: SliverToBoxAdapter(child: NoFiles())),
-          ] else if (visibleFiles.isEmpty && query.isNotEmpty) ...[
-            const SliverSafeArea(
-              sliver: SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: Text('未找到匹配的笔记')),
+              if (!isWide && searching)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const .fromLTRB(16, 10, 16, 4),
+                    child: TextField(
+                      controller: searchController,
+                      autofocus: true,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        hintText: '搜索笔记或文件夹',
+                        border: const OutlineInputBorder(
+                          borderRadius: .all(.circular(10)),
+                        ),
+                        suffixIcon: searchController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () =>
+                                    setState(searchController.clear),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: PathComponents(
+                  path,
+                  onPathComponentTap: onPathComponentTap,
                 ),
               ),
-            ),
-          ] else if (visibleFiles.isEmpty) ...[
-            const SliverSafeArea(
-              top: false,
-              minimum: .only(bottom: 70),
-              sliver: SliverToBoxAdapter(child: SizedBox.shrink()),
-            ),
-          ] else ...[
-            SliverSafeArea(
-              top: false,
-              minimum: const .only(
-                top: 4,
-                // Allow space for the FloatingActionButton
-                bottom: 70,
-              ),
-              sliver: MasonryFiles(
-                crossAxisCount: crossAxisCount,
-                files: visibleFiles,
-                selectedFiles: selectedFiles,
-                showUnfiledAtRoot: isAtRoot,
-                onQuickMove: (file) {
-                  if (widget.onQuickMove != null) {
-                    widget.onQuickMove!(context, file);
-                  } else {
-                    unawaited(
-                      MoveNoteButton.openMoveDialog(
-                        context,
-                        filesToMove: [file],
-                        unselectNotes: () => selectedFiles.value = [],
+              SliverToBoxAdapter(
+                child: Padding(
+                  key: const ValueKey('browse-folders-header'),
+                  padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 6),
+                  child: Row(
+                    crossAxisAlignment: .center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '文件夹 (${filteredFolders.length})',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: .w600,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                       ),
-                    );
-                  }
-                },
+                      _BrowseNewFolderButton(
+                        key: const ValueKey('browse-new-folder-btn'),
+                        onTap: _openNewFolderDialog,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
-          ],
-        ),
+              if (showFolderGrid)
+                GridFolders(
+                  isAtRoot: isAtRoot,
+                  showNewFolderCard: false,
+                  currentDirPath: path ?? '',
+                  folderCounts: folderNoteCounts,
+                  crossAxisCount: crossAxisCount,
+                  onTap: onDirectoryTap,
+                  createFolder: createFolder,
+                  doesFolderExist: (String folderName) {
+                    return children?.directories.contains(folderName) ?? false;
+                  },
+                  renameFolder: (String oldName, String newName) async {
+                    final oldPath = '${path ?? ''}/$oldName';
+                    await FileManager.renameDirectory(oldPath, newName);
+                    findChildrenOfPath();
+                  },
+                  isFolderEmpty: (String folderName) async {
+                    final folderPath = '${path ?? ''}/$folderName';
+                    final dirChildren =
+                        await FileManager.getChildrenOfDirectory(folderPath);
+                    return dirChildren?.isEmpty ?? true;
+                  },
+                  deleteFolder: (String folderName) async {
+                    final folderPath = '${path ?? ''}/$folderName';
+                    await FileManager.deleteDirectory(folderPath);
+                    findChildrenOfPath();
+                  },
+                  folders: filteredFolders,
+                ),
+              if (children != null && visibleFiles.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    key: const ValueKey('browse-notes-header'),
+                    padding: EdgeInsets.fromLTRB(gutter, 24, gutter, 10),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: .center,
+                      children: [
+                        Text(
+                          isAtRoot
+                              ? '未归类文档 (${visibleFiles.length})'
+                              : '文档 (${visibleFiles.length})',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: .w600,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (children == null) ...[
+                // loading
+              ] else if (children!.isEmpty) ...[
+                const SliverSafeArea(
+                  sliver: SliverToBoxAdapter(child: NoFiles()),
+                ),
+              ] else if (visibleFiles.isEmpty &&
+                  filteredFolders.isEmpty &&
+                  query.isNotEmpty) ...[
+                const SliverSafeArea(
+                  sliver: SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: Text('未找到匹配的笔记')),
+                    ),
+                  ),
+                ),
+              ] else if (visibleFiles.isEmpty) ...[
+                const SliverSafeArea(
+                  top: false,
+                  minimum: .only(bottom: 70),
+                  sliver: SliverToBoxAdapter(child: SizedBox.shrink()),
+                ),
+              ] else ...[
+                SliverSafeArea(
+                  top: false,
+                  minimum: const .only(
+                    top: 4,
+                    // Allow space for the FloatingActionButton
+                    bottom: 70,
+                  ),
+                  sliver: MasonryFiles(
+                    crossAxisCount: crossAxisCount,
+                    files: visibleFiles,
+                    selectedFiles: selectedFiles,
+                    showUnfiledAtRoot: isAtRoot,
+                    onQuickMove: (file) {
+                      if (widget.onQuickMove != null) {
+                        widget.onQuickMove!(context, file);
+                      } else {
+                        unawaited(
+                          MoveNoteButton.openMoveDialog(
+                            context,
+                            filesToMove: [file],
+                            unselectNotes: () => selectedFiles.value = [],
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
         floatingActionButton: hasSelection
             ? null
-            : NewNoteButton(
-                cupertino: platform.isCupertino,
-                path: path,
-              ),
+            : NewNoteButton(cupertino: platform.isCupertino, path: path),
         bottomNavigationBar: hasSelection
             ? NoteSelectionBar(
                 selectedFiles: selectedFiles.value,
@@ -604,31 +603,19 @@ class _BrowseNewFolderButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    return Material(
-      color: colorScheme.primaryContainer.withValues(alpha: 0.7),
-      borderRadius: const .all(.circular(kSaberCardRadius)),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: const .all(.circular(kSaberCardRadius)),
-        child: Padding(
-          padding: const .symmetric(horizontal: 10, vertical: 6),
-          child: Row(
-            mainAxisSize: .min,
-            children: [
-              Icon(Icons.add_rounded, size: 16, color: colorScheme.primary),
-              const SizedBox(width: 4),
-              Text(
-                '新建文件夹',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: .w600,
-                  color: colorScheme.primary,
-                ),
-              ),
-            ],
-          ),
-        ),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return TextButton.icon(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: dark
+            ? const Color(0xff92cdbc)
+            : const Color(0xff246958),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+      ),
+      icon: const Icon(Icons.create_new_folder_outlined, size: 19),
+      label: const Text(
+        '新建文件夹',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
       ),
     );
   }

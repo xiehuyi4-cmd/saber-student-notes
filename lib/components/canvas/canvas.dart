@@ -94,15 +94,10 @@ class Canvas extends StatelessWidget {
     return Center(
       child: FittedBox(
         child: DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: const BoxDecoration(
             boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: 0.1,
-                ), // dark regardless of theme
-                blurRadius: 10,
-                spreadRadius: 2,
-              ),
+              BoxShadow(color: Color(0x0C162933), blurRadius: 2, spreadRadius: 0.5),
+              BoxShadow(color: Color(0x0B162933), blurRadius: 12, offset: Offset(0, 4)),
             ],
           ),
           child: !placeholder
@@ -116,6 +111,7 @@ class Canvas extends StatelessWidget {
                     strokeWidth: _getOnyxWidth(),
                     child: InnerCanvas(
                       key: page.innerCanvasKey,
+                      showPageIndicator: MediaQuery.sizeOf(context).width < 580,
                       pageIndex: pageIndex,
                       redrawPageListenable: page,
                       width: page.size.width,

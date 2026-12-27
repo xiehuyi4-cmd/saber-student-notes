@@ -65,16 +65,15 @@ class _SettingsSwitchState extends State<SettingsSwitch> {
         title: Text(
           widget.title,
           style: TextStyle(
-            fontSize: 18,
-            fontStyle: widget.pref.value != widget.pref.defaultValue
-                ? FontStyle.italic
+            fontSize: 16,
+            fontWeight: widget.pref.value != widget.pref.defaultValue
+                ? FontWeight.w500
                 : null,
           ),
         ),
-        subtitle: Text(
-          widget.subtitle ?? '',
-          style: const TextStyle(fontSize: 13),
-        ),
+        subtitle: widget.subtitle == null
+            ? null
+            : Text(widget.subtitle!, style: const TextStyle(fontSize: 13)),
         value: widget.pref.value,
         onChanged: (bool value) {
           widget.pref.value = value;

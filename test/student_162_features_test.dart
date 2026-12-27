@@ -160,18 +160,18 @@ void main() {
     final editor = tester.state<EditorState>(find.byType(Editor));
     addTearDown(editor.cancelAutosaveAndMarkSaved);
 
-    // Existing note starts distraction-free with floating "笔具" capsule.
-    expect(find.byKey(const ValueKey('editor-toolbar-fab')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('editor-toolbar-fab')));
+    // Only the app bar is shown before the user requests the full tools.
+    expect(find.byKey(const ValueKey('editor-toolbar-fab')), findsNothing);
+    expect(find.byKey(const ValueKey('editor-document-tabs')), findsNothing);
+    await tester.tap(find.byTooltip('展开笔具工具栏'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byKey(const ValueKey('editor-toolbar-fab')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('editor-toolbar-toggle')));
+    await tester.tap(find.byTooltip('收起笔具工具栏（专注阅读）'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.byKey(const ValueKey('editor-toolbar-fab')), findsOneWidget);
+    expect(find.byTooltip('展开笔具工具栏'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

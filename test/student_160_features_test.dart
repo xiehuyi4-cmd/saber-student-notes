@@ -238,7 +238,10 @@ void main() {
       final editor = tester.state<EditorState>(find.byType(Editor));
       addTearDown(editor.cancelAutosaveAndMarkSaved);
 
+      await tester.tap(find.byKey(const ValueKey('editor-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('editor-note-mistakes-btn')));
+      await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),

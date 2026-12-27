@@ -142,21 +142,24 @@ class _MasonryFilesState extends State<MasonryFiles> {
     isAnythingSelected.value = widget.selectedFiles.value.isNotEmpty;
 
     return SliverPadding(
-      padding: const .symmetric(horizontal: 24, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: MediaQuery.sizeOf(context).width >= 640 ? 40 : 16,
+        vertical: 8,
+      ),
       sliver: switch (stows.homeLayout.value) {
         .masonryGrid => SliverMasonryGrid.count(
           crossAxisCount: widget.crossAxisCount,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
+          mainAxisSpacing: 24,
+          crossAxisSpacing: 20,
           childCount: widget.files.length,
           itemBuilder: itemBuilder,
         ),
         .simpleGrid => SliverGrid.builder(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: widget.crossAxisCount,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            childAspectRatio: 0.76,
+            mainAxisSpacing: 24,
+            crossAxisSpacing: 20,
+            childAspectRatio: 0.72,
           ),
           itemCount: widget.files.length,
           itemBuilder: itemBuilder,
@@ -164,7 +167,11 @@ class _MasonryFilesState extends State<MasonryFiles> {
         .compactList => SliverList.separated(
           key: const ValueKey('notes-compact-list'),
           itemCount: widget.files.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          separatorBuilder: (_, _) => Divider(
+            height: 1,
+            indent: 66,
+            color: ColorScheme.of(context).onSurface.withValues(alpha: .08),
+          ),
           itemBuilder: compactListItemBuilder,
         ),
       },
@@ -275,11 +282,8 @@ class _CompactNoteRowState extends State<_CompactNoteRow> {
     );
 
     final rowBg = widget.selected
-        ? Color.alphaBlend(
-            colorScheme.primary.withValues(alpha: isDark ? 0.14 : 0.06),
-            colorScheme.surface,
-          )
-        : colorScheme.surface;
+        ? colorScheme.primary.withValues(alpha: isDark ? .19 : .09)
+        : Colors.transparent;
 
     return TactilePress(
       pressedScale: 0.99,
@@ -287,15 +291,6 @@ class _CompactNoteRowState extends State<_CompactNoteRow> {
         decoration: BoxDecoration(
           color: rowBg,
           borderRadius: const .all(.circular(kSaberCardRadius)),
-          border: widget.selected
-              ? Border.all(color: colorScheme.primary, width: 1.5)
-              : isDark
-              ? Border.all(
-                  color: colorScheme.onSurface.withValues(alpha: 0.08),
-                  width: 0.75,
-                )
-              : null,
-          boxShadow: isDark ? null : kSaberSoftShadow,
         ),
         child: Material(
           type: .transparency,
@@ -305,14 +300,11 @@ class _CompactNoteRowState extends State<_CompactNoteRow> {
             onSecondaryTap: _toggleSelection,
             borderRadius: const .all(.circular(kSaberCardRadius)),
             child: Padding(
-              padding: const .symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
               child: Row(
                 crossAxisAlignment: .center,
                 children: [
-                  _MiniCoverThumbnail(
-                    image: _thumbnailImage,
-                    invert: invert,
-                  ),
+                  _MiniCoverThumbnail(image: _thumbnailImage, invert: invert),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -327,7 +319,7 @@ class _CompactNoteRowState extends State<_CompactNoteRow> {
                                 maxLines: 1,
                                 overflow: .ellipsis,
                                 style: TextStyle(
-                                  fontSize: 15,
+                                  fontSize: 16,
                                   fontWeight: .w500,
                                   letterSpacing: -0.15,
                                   color: colorScheme.onSurface,
@@ -358,7 +350,7 @@ class _CompactNoteRowState extends State<_CompactNoteRow> {
                           maxLines: 1,
                           overflow: .ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: .w400,
                             color: colorScheme.onSurfaceVariant,
                           ),

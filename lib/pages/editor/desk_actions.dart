@@ -175,22 +175,22 @@ extension _DeskActions on EditorState {
         _penPosition.value != null)
       return;
     const options = [
-      ('practice', Icons.auto_stories_outlined, '遮住重做', '题目、旧解与新草稿'),
-      ('engineering', Icons.architecture_rounded, '工程工具箱', '尺规、受力与函数'),
-      ('space', Icons.unfold_more_rounded, '插入空白', '向下挪动手写与插图'),
-      ('find', Icons.search_rounded, '查找手写', '本机识别与定位'),
-      ('history', Icons.history_rounded, '版本历史', '保留副本与恢复笔迹'),
-      ('paper', Icons.palette_outlined, '纸张与配色', '纸色、墨色与夜间反色'),
-      ('gesture', Icons.gesture_rounded, '手写与手势', '笔盘、侧键与防误触'),
-      ('clip', Icons.content_cut_rounded, '摘录与核对', '错题、原题与 AI 提示'),
-      ('exit', Icons.bookmark_added_outlined, '保存并返回', '记住位置与书写布局'),
+      ('practice', Icons.auto_stories_outlined, '遮住重做'),
+      ('engineering', Icons.architecture_rounded, '工程工具箱'),
+      ('space', Icons.unfold_more_rounded, '插入空白'),
+      ('find', Icons.search_rounded, '查找手写'),
+      ('history', Icons.history_rounded, '版本历史'),
+      ('paper', Icons.palette_outlined, '纸张与配色'),
+      ('gesture', Icons.gesture_rounded, '手写与手势'),
+      ('clip', Icons.content_cut_rounded, '摘录与核对'),
+      ('exit', Icons.bookmark_added_outlined, '保存并返回'),
     ];
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 790),
+      constraints: const BoxConstraints(maxWidth: 660),
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
@@ -206,9 +206,9 @@ extension _DeskActions on EditorState {
               ),
               LayoutBuilder(
                 builder: (context, b) {
-                  final cols = b.maxWidth >= 680
+                  final cols = b.maxWidth >= 520
                       ? 3
-                      : b.maxWidth >= 460
+                      : b.maxWidth >= 312
                       ? 2
                       : 1;
                   return Wrap(
@@ -224,15 +224,14 @@ extension _DeskActions on EditorState {
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12,
                             ),
+                            horizontalTitleGap: 8,
+                            minLeadingWidth: 22,
                             leading: Icon(
                               item.$2,
+                              size: 21,
                               color: ColorScheme.of(context).primary,
                             ),
-                            title: Text(item.$3),
-                            subtitle: Text(
-                              item.$4,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
+                            title: Text(item.$3, style: const TextStyle(fontSize: 14)),
                             onTap: () => Navigator.pop(ctx, item.$1),
                           ),
                         ),

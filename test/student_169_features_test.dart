@@ -251,7 +251,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(focus, findsNothing);
     expect(find.byKey(const ValueKey('focus-tools')), findsOneWidget);
-    await tester.tap(find.byTooltip('随笔放大镜'));
+    await tester.tap(find.byTooltip('书写选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('随笔放大镜'));
     await tester.pumpAndSettle();
     final palm = await tester.startGesture(const Offset(710, 490), pointer: 21);
     await palm.moveBy(const Offset(45, 30));
@@ -319,7 +321,9 @@ void main() {
     addTearDown(state.cancelAutosaveAndMarkSaved);
     await tester.tap(find.byKey(const ValueKey('focus-enter')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('页边草稿'));
+    await tester.tap(find.byTooltip('书写选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('页边草稿'));
     await tester.pumpAndSettle();
     final pad = find.byType(StudentScratchpadPanel);
     final bounds = tester.getRect(pad);
@@ -341,7 +345,9 @@ void main() {
     addTearDown(state.cancelAutosaveAndMarkSaved);
     await tester.tap(find.byKey(const ValueKey('focus-enter')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('放大书写'));
+    await tester.tap(find.byTooltip('书写选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放大书写'));
     await tester.pumpAndSettle();
     final pad = find.byKey(const ValueKey('writing-pad'));
     final frame = find.byKey(const ValueKey('writing-target'));
@@ -473,6 +479,8 @@ void main() {
     addTearDown(state.cancelAutosaveAndMarkSaved);
     state.drawTestStroke();
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('editor-more')));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('editor-compare')));
       await Future<void>.delayed(const Duration(milliseconds: 350));
@@ -518,7 +526,10 @@ void main() {
     addTearDown(state.cancelAutosaveAndMarkSaved);
     state.drawTestStroke();
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('editor-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('editor-page-bookmark')));
+    await tester.pumpAndSettle();
     expect(stows.noteBookmarks.value, ['$path|0']);
     state.insertPageAfter(0);
     state.movePage(0, 1);

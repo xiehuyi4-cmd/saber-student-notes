@@ -8,6 +8,12 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
 
+## Student build 1740000
+
+- Reworked the library, recent notebooks and study navigation around paper previews. Simplified settings and the desktop and tablet color schemes.
+- Reduced the default editor to one row and a quiet canvas. Moved extra tools, document tabs and study actions into menus, with a compact pen case in focus mode.
+- Refined the paper grid, zoom controls and tablet touch targets without changing the note format.
+
 ## Student builds 1730000–1730002
 
 - Ink-green editor and study desk, six remembered tools, local Chinese/Latin text search using bundled ML Kit, press shortcuts and responsive stylus dispatch.

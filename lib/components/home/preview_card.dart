@@ -14,7 +14,6 @@ import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_batch_import.dart';
-import 'package:saber/data/student_folder_style.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -199,301 +198,223 @@ class _PreviewCardState extends State<PreviewCard> {
     );
     final invert = theme.brightness == .dark && stows.editorAutoInvert.value;
 
-    final borderWidth = MediaQuery.highContrastOf(context)
-        ? kSaberBorderWidthAccessible
-        : kSaberBorderWidthInaccessible;
+    final dark = theme.brightness == Brightness.dark;
+    final accent = dark ? const Color(0xff92cdbc) : const Color(0xff246958);
+    final title = widget.filePath.substring(
+      widget.filePath.lastIndexOf('/') + 1,
+    );
+    final fill = stows.homeLayout.value.fillVertical;
+    final border = MediaQuery.highContrastOf(context) ? 1.6 : .75;
+    const radius = BorderRadius.all(Radius.circular(6));
 
-    final Widget card = MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: widget.isAnythingSelected ? _toggleCardSelection : null,
-        onSecondaryTap: _toggleCardSelection,
-        onLongPress: _toggleCardSelection,
-        child: Column(
-          mainAxisSize: stows.homeLayout.value.fillVertical ? .max : .min,
-          children: [
-            Flexible(
-              fit: stows.homeLayout.value.fillVertical ? .tight : .loose,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    top: kSaberCardRadius,
-                    left: borderWidth,
-                    right: borderWidth,
-                    child: ColoredBox(
-                      color: InnerCanvas.defaultBackgroundColor.withInversion(
-                        invert,
-                      ),
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: thumbnail,
-                    builder: (context, _) => AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: ConstrainedBox(
-                        key: ValueKey(thumbnail.updateCount),
-                        constraints: BoxConstraints(
-                          minWidth: double.infinity,
-                          minHeight: stows.homeLayout.value.fillVertical
-                              ? 64
-                              : 100,
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            top: borderWidth,
-                            left: borderWidth,
-                            right: borderWidth,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: .only(
-                              topLeft: .circular(
-                                kSaberCardRadius - borderWidth,
-                              ),
-                              topRight: .circular(
-                                kSaberCardRadius - borderWidth,
-                              ),
-                            ),
-                            child: InvertWidget(
-                              invert: invert,
-                              child: thumbnail.doesImageExist
-                                  ? Image(
-                                      image: thumbnail.image!,
-                                      alignment: .topCenter,
-                                      fit: .cover,
-                                    )
-                                  : _FallbackThumbnail(
-                                      title: widget.filePath.substring(
-                                        widget.filePath.lastIndexOf('/') + 1,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Tactile bound book-spine crease along the left cover edge
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 10,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: const .only(
-                            topLeft: .circular(kSaberCardRadius),
-                          ),
-                          gradient: LinearGradient(
-                            begin: .centerLeft,
-                            end: .centerRight,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.08),
-                              Colors.white.withValues(alpha: 0.16),
-                              Colors.black.withValues(alpha: 0.04),
-                              Colors.transparent,
-                            ],
-                            stops: const [0.0, 0.28, 0.52, 1.0],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Delicate subject bookmark ribbon tucked at top-right
-                  if (StudentFolderStyle.parentFolderOf(
-                    widget.filePath,
-                  ).isNotEmpty)
-                    Positioned(
-                      top: 0,
-                      right: 12,
-                      child: IgnorePointer(
-                        child: SizedBox(
-                          width: 6,
-                          height: 18,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: StudentFolderStyle.dotColorFor(
-                                StudentFolderStyle.parentFolderOf(
-                                  widget.filePath,
-                                ),
-                                colorScheme.primary,
-                              ).withValues(alpha: 0.85),
-                              borderRadius: const .vertical(
-                                bottom: .circular(3),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  Positioned.fill(
-                    left: -1,
-                    top: -1,
-                    right: -1,
-                    bottom: -1,
-                    child: ValueListenableBuilder(
-                      valueListenable: expanded,
-                      builder: (context, expanded, child) => AnimatedOpacity(
-                        opacity: expanded ? 1 : 0,
-                        duration: const Duration(milliseconds: 200),
-                        child: IgnorePointer(
-                          ignoring: !expanded,
-                          child: child!,
-                        ),
-                      ),
-                      child: GestureDetector(
-                        onTap: _toggleCardSelection,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: .topCenter,
-                              end: .bottomCenter,
-                              colors: [
-                                colorScheme.surface.withValues(alpha: 0.2),
-                                colorScheme.surface.withValues(alpha: 0.8),
-                                colorScheme.surface.withValues(alpha: 1),
-                              ],
-                            ),
-                          ),
-                          child: ColoredBox(
-                            color: colorScheme.primary.withValues(alpha: 0.05),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SyncIndicator(filePath: widget.filePath),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: ValueListenableBuilder(
-                      valueListenable: stows.pinnedNotes,
-                      builder: (context, pinned, _) {
-                        if (!pinned.contains(widget.filePath)) {
-                          return const SizedBox.shrink();
-                        }
-                        return Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(alpha: 0.92),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.push_pin,
-                            size: 14,
-                            color: colorScheme.onPrimaryContainer,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const .fromLTRB(12, 10, 8, 12),
-              child: Row(
-                crossAxisAlignment: .center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: .start,
-                      mainAxisSize: .min,
-                      children: [
-                        Text(
-                          widget.filePath.substring(
-                            widget.filePath.lastIndexOf('/') + 1,
-                          ),
-                          maxLines: 2,
-                          overflow: .ellipsis,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: .w500,
-                            letterSpacing: -0.15,
-                            height: 1.35,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          PreviewCard.formatSubtitle(
-                            widget.filePath,
-                            PreviewCard.readModifiedTime(widget.filePath),
-                            showUnfiledAtRoot: widget.showUnfiledAtRoot,
-                          ),
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: .w400,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!widget.isAnythingSelected) ...[
-                    const SizedBox(width: 4),
-                    PreviewCardQuickMenu(
-                      menuKey: ValueKey('card-quick-menu-${widget.filePath}'),
-                      filePath: widget.filePath,
-                      onSelect: _toggleCardSelection,
-                      onQuickMove: widget.onQuickMove,
-                      onQuickRename: widget.onQuickRename,
-                      onQuickDelete: widget.onQuickDelete,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+    final cover = ListenableBuilder(
+      listenable: thumbnail,
+      builder: (context, _) => AnimatedSwitcher(
+        duration: Duration(milliseconds: disableAnimations ? 0 : 140),
+        child: InvertWidget(
+          key: ValueKey(thumbnail.updateCount),
+          invert: invert,
+          child: thumbnail.doesImageExist
+              ? Image(
+                  image: thumbnail.image!,
+                  width: double.infinity,
+                  alignment: Alignment.topCenter,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => _FallbackThumbnail(title: title),
+                )
+              : _FallbackThumbnail(title: title),
         ),
       ),
     );
+    final subtitle = PreviewCard.formatSubtitle(
+      widget.filePath,
+      PreviewCard.readModifiedTime(widget.filePath),
+      showUnfiledAtRoot: widget.showUnfiledAtRoot,
+    );
 
-    final isDark = theme.brightness == .dark;
-    return ValueListenableBuilder(
-      valueListenable: expanded,
-      builder: (context, expanded, _) {
-        return TactilePress(
-          pressedScale: 0.985,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: const .all(.circular(kSaberCardRadius)),
-              boxShadow: isDark ? null : kSaberBookShadow,
-            ),
-            child: OpenContainer(
-              clipBehavior: Clip.none,
-              closedColor: colorScheme.surface,
-              closedShape: RoundedRectangleBorder(
-                side: expanded
-                    ? BorderSide(color: colorScheme.primary, width: 1.5)
-                    : isDark
-                    ? BorderSide(
-                        color: colorScheme.onSurface.withValues(alpha: 0.09),
-                        width: 0.75,
-                      )
-                    : BorderSide(
-                        color: colorScheme.outlineVariant.withValues(
-                          alpha: 0.75,
+    return TactilePress(
+      pressedScale: .985,
+      child: OpenContainer(
+        clipBehavior: Clip.none,
+        closedColor: Colors.transparent,
+        closedShape: const RoundedRectangleBorder(borderRadius: radius),
+        closedElevation: 0,
+        openColor: colorScheme.surface,
+        openBuilder: (context, action) => Editor(path: widget.filePath),
+        transitionDuration: transitionDuration,
+        routeSettings: RouteSettings(
+          name: RoutePaths.editFilePath(widget.filePath),
+        ),
+        onClosed: (_) => _refreshThumbnailAfterDelay(),
+        closedBuilder: (context, action) => MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.isAnythingSelected ? _toggleCardSelection : null,
+            onSecondaryTap: _toggleCardSelection,
+            onLongPress: _toggleCardSelection,
+            child: Column(
+              mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  fit: fill ? FlexFit.tight : FlexFit.loose,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: expanded,
+                    builder: (context, selected, child) => DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: InnerCanvas.defaultBackgroundColor.withInversion(
+                          invert,
                         ),
-                        width: 0.75,
+                        borderRadius: radius,
+                        boxShadow: dark
+                            ? null
+                            : const [
+                                BoxShadow(
+                                  color: Color(0x100e2821),
+                                  offset: Offset(0, 3),
+                                  blurRadius: 9,
+                                ),
+                                BoxShadow(
+                                  color: Color(0x0c0e2821),
+                                  offset: Offset(0, 1),
+                                  blurRadius: 2,
+                                ),
+                              ],
                       ),
-                borderRadius: const .all(.circular(kSaberCardRadius)),
-              ),
-              closedElevation: 0,
-              closedBuilder: (context, action) => card,
-              openColor: colorScheme.surface,
-              openBuilder: (context, action) => Editor(path: widget.filePath),
-              transitionDuration: transitionDuration,
-              routeSettings: RouteSettings(
-                name: RoutePaths.editFilePath(widget.filePath),
-              ),
-              onClosed: (_) => _refreshThumbnailAfterDelay(),
+                      child: ClipRRect(
+                        borderRadius: radius,
+                        child: Stack(
+                          alignment: Alignment.topCenter,
+                          fit: fill ? StackFit.expand : StackFit.loose,
+                          children: [
+                            child!,
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? accent.withValues(alpha: .1)
+                                        : null,
+                                    borderRadius: radius,
+                                    border: Border.all(
+                                      width: selected ? 2 : border,
+                                      color: selected
+                                          ? accent
+                                          : colorScheme.onSurface.withValues(
+                                              alpha: dark ? .2 : .1,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SyncIndicator(filePath: widget.filePath),
+                            if (widget.isAnythingSelected)
+                              Positioned(
+                                left: 10,
+                                top: 10,
+                                child: Icon(
+                                  selected
+                                      ? Icons.check_circle_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                                  color: accent,
+                                  size: 23,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    child: fill
+                        ? cover
+                        : LayoutBuilder(
+                            builder: (context, box) => ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: box.maxWidth * .78,
+                                maxHeight: box.maxWidth * 1.36,
+                                minWidth: box.maxWidth,
+                              ),
+                              child: cover,
+                            ),
+                          ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 9),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                ValueListenableBuilder(
+                                  valueListenable: stows.pinnedNotes,
+                                  builder: (context, pinned, _) =>
+                                      pinned.contains(widget.filePath)
+                                      ? Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 4,
+                                          ),
+                                          child: Icon(
+                                            Icons.push_pin_rounded,
+                                            size: 14,
+                                            color: accent,
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.35,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.32,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!widget.isAnythingSelected)
+                        PreviewCardQuickMenu(
+                          menuKey: ValueKey(
+                            'card-quick-menu-${widget.filePath}',
+                          ),
+                          filePath: widget.filePath,
+                          onSelect: _toggleCardSelection,
+                          onQuickMove: widget.onQuickMove,
+                          onQuickRename: widget.onQuickRename,
+                          onQuickDelete: widget.onQuickDelete,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -633,18 +554,12 @@ class PreviewCardQuickMenu extends StatelessWidget {
         ];
       },
       child: SizedBox(
-        width: 30,
-        height: 30,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.6),
-            borderRadius: const .all(.circular(kSaberCardRadius)),
-          ),
-          child: Icon(
-            Icons.more_horiz_rounded,
-            size: 18,
-            color: colorScheme.onSurfaceVariant,
-          ),
+        width: 40,
+        height: 42,
+        child: Icon(
+          Icons.more_horiz_rounded,
+          size: 21,
+          color: colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -685,50 +600,24 @@ class _FallbackThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    final trimmed = title.trim();
-    final monogram = trimmed.isEmpty
-        ? 'S'
-        : String.fromCharCode(trimmed.runes.first).toUpperCase();
-
-    return ColoredBox(
-      color: const Color(0xFFFBF9F4),
-      child: CustomPaint(
-        painter: _MiniPaperCoverPainter(
-          dotColor: const Color(0xFF1C1B19).withValues(alpha: 0.08),
-          ruleColor: colorScheme.primary.withValues(alpha: 0.14),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: .min,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer.withValues(alpha: 0.55),
-                  borderRadius: const .all(.circular(10)),
-                ),
-                child: Padding(
-                  padding: const .symmetric(horizontal: 14, vertical: 8),
-                  child: Text(
-                    monogram,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: .w600,
-                      color: colorScheme.primary.withValues(alpha: 0.85),
-                    ),
-                  ),
-                ),
+    return AspectRatio(
+      aspectRatio: .82,
+      child: ColoredBox(
+        color: const Color(0xfffefefc),
+        child: CustomPaint(
+          painter: const _MiniPaperCoverPainter(
+            dotColor: Color(0x1c24453d),
+            ruleColor: Color(0x25246958),
+          ),
+          child: Center(
+            child: Semantics(
+              label: '$title　${t.home.noPreviewAvailable}',
+              child: const Icon(
+                Icons.description_outlined,
+                size: 27,
+                color: Color(0x70246958),
               ),
-              const SizedBox(height: 8),
-              Text(
-                t.home.noPreviewAvailable,
-                style: TextTheme.of(context).labelSmall?.copyWith(
-                  color: const Color(0xFF6B6861).withValues(alpha: 0.7),
-                  fontSize: 10.5,
-                ),
-                textAlign: .center,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -737,7 +626,10 @@ class _FallbackThumbnail extends StatelessWidget {
 }
 
 class _MiniPaperCoverPainter extends CustomPainter {
-  const new({required this.dotColor, required this.ruleColor});
+  const new({
+    required this.dotColor,
+    required this.ruleColor,
+  });
 
   final Color dotColor;
   final Color ruleColor;
@@ -754,11 +646,7 @@ class _MiniPaperCoverPainter extends CustomPainter {
     final rulePaint = Paint()
       ..color = ruleColor
       ..strokeWidth = 1.0;
-    canvas.drawLine(
-      const Offset(14, 0),
-      Offset(14, size.height),
-      rulePaint,
-    );
+    canvas.drawLine(const Offset(14, 0), Offset(14, size.height), rulePaint);
   }
 
   @override

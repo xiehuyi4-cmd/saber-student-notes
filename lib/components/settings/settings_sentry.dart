@@ -4,7 +4,8 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/i18n/strings.g.dart';
 
-class const SettingsSentryConsent({super.key}) extends StatelessWidget {
+class SettingsSentryConsent extends StatelessWidget {
+  const new({super.key});
   String _getSubtitle() {
     final isActive = isSentryEnabled;
     if (isActive) {
@@ -33,10 +34,10 @@ class const SettingsSentryConsent({super.key}) extends StatelessWidget {
           title: Text(
             title,
             style: TextStyle(
-              fontSize: 18,
-              fontStyle:
+              fontSize: 16,
+              fontWeight:
                   stows.sentryConsent.value != stows.sentryConsent.defaultValue
-                  ? FontStyle.italic
+                  ? FontWeight.w500
                   : null,
             ),
           ),

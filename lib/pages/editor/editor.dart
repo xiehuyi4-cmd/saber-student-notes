@@ -37,15 +37,12 @@ import 'package:saber/components/student_ai/handwriting_recognition_dialog.dart'
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/student_ai/study_region_dialog.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
-import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/components/theming/saber_theme.dart';
-import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/components/toolbar/color_bar.dart';
 import 'package:saber/components/toolbar/editor_bottom_sheet.dart';
 import 'package:saber/components/toolbar/editor_page_manager.dart';
 import 'package:saber/components/toolbar/toolbar.dart';
-import 'package:saber/data/constants.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
@@ -201,7 +198,7 @@ class EditorState extends State<Editor> {
   Future<void>? _inFlightSave;
   Timer? _positionTimer;
   var _hasDocument = false;
-  int? _renderedFocusPage;
+  int? _renderedPage;
   var _switching = false;
   late final AppLifecycleListener _lifecycle;
 
@@ -218,12 +215,13 @@ class EditorState extends State<Editor> {
     _storeDesk(page);
     final changed = NoteProgressStore.of(coreInfo.filePath)?.lastPageIndex != page;
     if (changed) _syncNoteProgressAndTabs(page: page);
-    if (changed || (_focusWriting && page != _renderedFocusPage)) {
+    if (changed || page != _renderedPage) {
       setState(() {});
     }
   }
   var _exitingAfterSave = false;
-  late var _toolbarCollapsed = !needsNaming && widget.pdfPath == null;
+  var _toolbarCollapsed = true;
+  var _showTabs = false;
   var _focusWriting = false;
   late bool _partial = stows.segmentCut.value;
   final _desk = _Desk();
@@ -2948,7 +2946,14 @@ class EditorState extends State<Editor> {
         stows.editorToolbarAlignment.value == .left ||
         stows.editorToolbarAlignment.value == .right;
 
-    _renderedFocusPage = _focusWriting ? currentPageIndex : null;
+    _renderedPage = currentPageIndex;
+    final canWrite = widget.customTitle == null && !coreInfo.readOnly;
+    final canShowTabs = widget.customTitle == null &&
+        coreInfo.filePath != Whiteboard.filePath &&
+        stows.openDocumentTabs.value.length >= 2;
+    final pageLabel = currentPageIndex >= coreInfo.readablePageCount
+        ? '续写页'
+        : '${currentPageIndex + 1} / ${coreInfo.readablePageCount}';
     final Widget canvas = CanvasGestureDetector(
       key: _canvasGestureDetectorKey,
       penOnly: _directPen,
@@ -3205,8 +3210,7 @@ class EditorState extends State<Editor> {
             exit: _toggleFocusWriting,
             scratchpad: _toggleScratchpad,
             scratchpadOpen: _scratchpadOpen,
-            page: _renderedFocusPage! >= coreInfo.readablePageCount
-                ? '续写页' : '${_renderedFocusPage! + 1} / ${coreInfo.readablePageCount}',
+            page: pageLabel,
             pages: _showPages,
           ),
         ],
@@ -3280,17 +3284,19 @@ class EditorState extends State<Editor> {
       child: Scaffold(
         backgroundColor: Theme.brightnessOf(context) == .dark
             ? SaberTheme.darkCanvas
-            : const Color(0xFFEAE7E0),
+            : const Color(0xFFEEF1F2),
         appBar: _focusWriting || DynamicMaterialApp.isFullscreen
             ? null
             : AppBar(
-                toolbarHeight: kToolbarHeight,
+                toolbarHeight: narrow ? 54 : 60,
                 scrolledUnderElevation: 0,
+                elevation: 0,
                 backgroundColor: colorScheme.surface,
-                titleSpacing: 4,
-                bottom: (widget.customTitle == null &&
-                        coreInfo.filePath != Whiteboard.filePath &&
-                        stows.openDocumentTabs.value.length >= 2)
+                iconTheme: IconThemeData(size: 21, color: colorScheme.onSurface),
+                actionsIconTheme: IconThemeData(size: 21, color: colorScheme.onSurface),
+                titleSpacing: 0,
+                centerTitle: false,
+                bottom: _showTabs && canShowTabs
                     ? PreferredSize(
                         preferredSize: const Size.fromHeight(42),
                         child: _EditorDocumentTabsBar(
@@ -3390,54 +3396,46 @@ class EditorState extends State<Editor> {
                         );
                       },
                     ),
-                  if (width >= 960 && widget.customTitle == null && !coreInfo.readOnly)
-                    IconButton(tooltip: '学习与纸张工具', onPressed: _workshop,
-                      icon: const Icon(Icons.architecture_rounded, size: 21)),
-                  if (width >= 580 && widget.customTitle == null && !coreInfo.readOnly)
-                    if (width >= 940)
-                      FilledButton.tonalIcon(
-                        key: const ValueKey('focus-enter'),
-                        onPressed: _toggleFocusWriting,
-                        icon: const Icon(Icons.gesture_rounded, size: 20),
-                        label: const Text('专注书写'),
-                      )
-                    else
-                      IconButton(
-                        key: const ValueKey('focus-enter'),
-                        tooltip: '专注书写',
-                        onPressed: _toggleFocusWriting,
-                        icon: const Icon(Icons.gesture_rounded, size: 20),
-                      ),
-                  if (width >= 940 && !coreInfo.readOnly &&
+                  if (width >= 840 && !coreInfo.readOnly &&
                       (comparing || _toolbarCollapsed || _scratchpadOpen)) ...[
                     IconButton(
                       key: const ValueKey('editor-quick-undo'),
                       tooltip: '撤销',
-                      icon: const Icon(Icons.undo_rounded, size: 20),
+                      icon: const Icon(Icons.undo_rounded),
                       onPressed: history.canUndo ? undo : null,
                     ),
                     IconButton(
                       key: const ValueKey('editor-quick-redo'),
                       tooltip: '重做',
-                      icon: const Icon(Icons.redo_rounded, size: 20),
+                      icon: const Icon(Icons.redo_rounded),
                       onPressed: history.canRedo ? redo : null,
                     ),
+                    const SizedBox(width: 10),
                   ],
-                  IconButton(
-                    key: const ValueKey('editor-toolbar-toggle'),
-                    style: IconButton.styleFrom(
-                      backgroundColor: !_toolbarCollapsed
-                          ? colorScheme.primaryContainer.withValues(alpha: 0.85)
-                          : null,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: .all(.circular(kSaberCardRadius)),
+                  if (canWrite && !narrow)
+                    Padding(
+                      padding: const .symmetric(horizontal: 8),
+                      child: TextButton.icon(
+                        key: const ValueKey('focus-enter'),
+                        onPressed: _toggleFocusWriting,
+                        style: TextButton.styleFrom(
+                          backgroundColor: colorScheme.primary.withValues(alpha: 0.085),
+                          foregroundColor: colorScheme.primary,
+                          padding: const .symmetric(horizontal: 14),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: .all(.circular(12)),
+                          ),
+                        ),
+                        icon: const Icon(Icons.gesture_rounded, size: 19),
+                        label: Text(width >= 840 ? '专注书写' : '专注'),
                       ),
                     ),
+                  IconButton(
+                    key: const ValueKey('editor-toolbar-toggle'),
                     icon: Icon(
                       _toolbarCollapsed
                           ? Icons.edit_outlined
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: 20,
+                          : Icons.keyboard_arrow_up_rounded,
                       color: !_toolbarCollapsed ? colorScheme.primary : null,
                     ),
                     tooltip: _toolbarCollapsed ? '展开笔具工具栏' : '收起笔具工具栏（专注阅读）',
@@ -3446,142 +3444,121 @@ class EditorState extends State<Editor> {
                       setState(() => _toolbarCollapsed = !_toolbarCollapsed);
                     },
                   ),
-                  if (canCompare && width < 940)
-                    IconButton(
-                      key: const ValueKey('editor-compare'),
-                      tooltip: comparing ? '收起对照' : '定格对照',
-                      onPressed: _capturing || coreInfo.filePath.isEmpty
-                          ? null
-                          : comparing ? () => _setReference(null) : _pinReference,
-                      icon: Icon(comparing ? Icons.view_column : Icons.view_column_outlined, size: 20),
-                    )
-                  else if (canCompare)
-                    TextButton.icon(
-                      key: const ValueKey('editor-compare'),
-                      onPressed: _capturing || coreInfo.filePath.isEmpty
-                          ? null
-                          : comparing ? () => _setReference(null) : _pinReference,
-                      icon: _capturing
-                          ? const SizedBox.square(
-                              dimension: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(comparing ? Icons.view_column : Icons.view_column_outlined, size: 20),
-                      label: Text(comparing ? '收起对照' : '定格对照'),
-                    ),
-                  if (!narrow && widget.customTitle == null &&
-                      stows.openDocumentTabs.value.length < 2)
-                    IconButton(
-                      icon: const Icon(Icons.swap_horiz_outlined, size: 20),
-                      tooltip: '快速切换最近笔记',
-                      onPressed: _openQuickNoteSwitcher,
-                    ),
                   if (!narrow)
                     IconButton(
-                    style: IconButton.styleFrom(
-                      backgroundColor: _scratchpadOpen
-                          ? colorScheme.primaryContainer.withValues(alpha: 0.85)
-                          : null,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: .all(.circular(kSaberCardRadius)),
+                      icon: Icon(
+                        Icons.note_alt_outlined,
+                        color: _scratchpadOpen ? colorScheme.primary : null,
                       ),
+                      tooltip: _scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸（分屏/浮窗）',
+                      onPressed: _toggleScratchpad,
                     ),
-                    icon: Icon(
-                      Icons.draw_outlined,
-                      size: 20,
-                      color: _scratchpadOpen ? colorScheme.primary : null,
-                    ),
-                    tooltip: _scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸（分屏/浮窗）',
-                    onPressed: _toggleScratchpad,
-                  ),
                   if (narrow)
-                    PopupMenuButton<String>(
-                      tooltip: '笔记工具',
-                      icon: const Icon(Icons.more_horiz_rounded),
-                      onSelected: (action) {
-                        switch (action) {
-                          case 'focus':
-                            _toggleFocusWriting();
-                          case 'workshop':
-                            _workshop();
-                          case 'switch':
-                            _openQuickNoteSwitcher();
-                          case 'scratch':
-                            _toggleScratchpad();
-                          case 'study':
-                            _openNoteMistakesSheet();
-                          case 'bookmark':
-                            _toggleCurrentBookmark();
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        if (widget.customTitle == null) ...[
-                          PopupMenuItem(
-                            value: 'bookmark',
-                            child: Text(_bookmarkLabel),
-                          ),
-                          if (!coreInfo.readOnly)
-                            const PopupMenuItem(value: 'focus', child: Text('专注书写')),
-                          if (!coreInfo.readOnly)
-                            const PopupMenuItem(value: 'workshop', child: Text('学习与纸张工具')),
-                          const PopupMenuItem(value: 'switch', child: Text('切换笔记')),
-                          const PopupMenuItem(value: 'study', child: Text('错题、生词与 AI 整理')),
-                        ],
-                        PopupMenuItem(
-                          value: 'scratch',
-                          child: Text(_scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸'),
-                        ),
-                      ],
+                    IconButton(
+                      tooltip: t.editor.pages,
+                      onPressed: _showPages,
+                      icon: const Icon(Icons.grid_view_outlined),
                     )
-                  else if (widget.customTitle == null) ...[
-                    ValueListenableBuilder(
-                      valueListenable: stows.noteBookmarks,
-                      builder: (context, bookmarks, _) => IconButton(
-                        key: const ValueKey('editor-page-bookmark'),
-                        tooltip: _bookmarkLabel,
-                        onPressed: coreInfo.filePath.isEmpty ? null : _toggleCurrentBookmark,
-                        icon: Icon(
-                          bookmarks.contains(_bookmarkKey)
-                              ? Icons.bookmark_rounded
-                              : Icons.bookmark_border_rounded,
-                          size: 21,
-                        ),
+                  else
+                    TextButton.icon(
+                      onPressed: _showPages,
+                      style: TextButton.styleFrom(foregroundColor: colorScheme.onSurface),
+                      icon: const Icon(Icons.grid_view_outlined, size: 18),
+                      label: Text(
+                        pageLabel,
+                        style: const TextStyle(fontSize: 13, fontWeight: .w500),
                       ),
                     ),
-                    IconButton(
-                      key: const ValueKey('editor-note-mistakes-btn'),
-                      icon: const Icon(Icons.auto_stories_outlined, size: 20),
-                      tooltip: '学习侧栏（错题 · 生词 · AI 整理）',
-                      onPressed: _openNoteMistakesSheet,
-                    ),
-                  ],
-                  const SizedBox(width: 2),
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.grid_view,
-                      cupertinoIcon: CupertinoIcons.rectangle_grid_2x2,
-                      size: 20,
-                    ),
-                    tooltip: t.editor.pages,
-                    onPressed: _showPages,
-                  ),
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.more_vert,
-                      cupertinoIcon: CupertinoIcons.ellipsis_vertical,
-                      size: 20,
-                    ),
-                    tooltip: '页面与导出设置',
-                    onLongPress: _workshop,
-                    onPressed: () {
-                      showModalBottomSheet(
-                        context: context,
-                        builder: (context) => bottomSheet(context),
-                        isScrollControlled: true,
-                        showDragHandle: true,
-                        backgroundColor: colorScheme.surface,
-                        constraints: const BoxConstraints(maxWidth: 500),
+                  PopupMenuButton<String>(
+                    key: const ValueKey('editor-more'),
+                    tooltip: '笔记工具',
+                    icon: const Icon(Icons.more_horiz_rounded),
+                    position: .under,
+                    color: colorScheme.surface,
+                    shape: const RoundedRectangleBorder(borderRadius: .all(.circular(16))),
+                    elevation: 4,
+                    shadowColor: const Color(0x330E1E20),
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'focus':
+                          _toggleFocusWriting();
+                        case 'workshop':
+                          _workshop();
+                        case 'switch':
+                          _openQuickNoteSwitcher();
+                        case 'tabs':
+                          setState(() => _showTabs = !_showTabs);
+                        case 'scratch':
+                          _toggleScratchpad();
+                        case 'compare':
+                          if (comparing) {
+                            _setReference(null);
+                          } else {
+                            _pinReference();
+                          }
+                        case 'study':
+                          _openNoteMistakesSheet();
+                        case 'bookmark':
+                          _toggleCurrentBookmark();
+                        case 'settings':
+                          showModalBottomSheet(
+                            context: context,
+                            builder: (context) => bottomSheet(context),
+                            isScrollControlled: true,
+                            showDragHandle: true,
+                            backgroundColor: colorScheme.surface,
+                            constraints: const BoxConstraints(maxWidth: 500),
+                          );
+                      }
+                    },
+                    itemBuilder: (_) {
+                      PopupMenuItem<String> action(
+                        String value,
+                        IconData icon,
+                        String label, {
+                        String? id,
+                        bool enabled = true,
+                      }) => PopupMenuItem<String>(
+                        key: id == null ? null : ValueKey(id),
+                        value: value,
+                        enabled: enabled,
+                        child: Row(
+                          children: [
+                            Icon(icon, size: 20),
+                            const SizedBox(width: 14),
+                            Flexible(child: Text(label, style: const TextStyle(fontSize: 14))),
+                          ],
+                        ),
                       );
+                      return [
+                        if (canWrite && narrow)
+                          action('focus', Icons.gesture_rounded, '专注书写'),
+                        if (widget.customTitle == null)
+                          action('bookmark', stows.noteBookmarks.value.contains(_bookmarkKey)
+                              ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                              _bookmarkLabel, id: 'editor-page-bookmark',
+                              enabled: coreInfo.filePath.isNotEmpty),
+                        if (narrow)
+                          action('scratch', Icons.note_alt_outlined,
+                              _scratchpadOpen ? '隐藏草稿纸' : '打开草稿纸'),
+                        if (canCompare)
+                          action('compare', Icons.view_column_outlined,
+                              comparing ? '收起对照' : '定格对照',
+                              id: 'editor-compare',
+                              enabled: !_capturing && coreInfo.filePath.isNotEmpty),
+                        if (canWrite)
+                          action('workshop', Icons.architecture_rounded, '学习与纸张工具'),
+                        if (widget.customTitle == null) ...[
+                          action('study', Icons.auto_stories_outlined, '错题、生词与 AI 整理',
+                              id: 'editor-note-mistakes-btn'),
+                          const PopupMenuDivider(),
+                          action('switch', Icons.swap_horiz_rounded, '切换笔记'),
+                          if (canShowTabs)
+                            action('tabs', Icons.tab_outlined,
+                                _showTabs ? '隐藏标签栏' : '显示标签栏'),
+                        ],
+                        action('settings', Icons.tune_rounded, '页面与导出设置'),
+                      ];
                     },
                   ),
                   const SizedBox(width: 6),
@@ -3615,59 +3592,6 @@ class EditorState extends State<Editor> {
                   DynamicMaterialApp.setFullscreen(false, updateSystem: true);
                 },
                 child: const Icon(Icons.fullscreen_exit),
-              )
-            : _toolbarCollapsed
-            ? TactilePress(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colorScheme.surface.withValues(alpha: 0.96),
-                    borderRadius: const .all(.circular(kSaberCardRadius)),
-                    border: Theme.brightnessOf(context) == .dark
-                        ? Border.all(
-                            color: colorScheme.onSurface.withValues(
-                              alpha: 0.1,
-                            ),
-                            width: 0.75,
-                          )
-                        : null,
-                    boxShadow: Theme.brightnessOf(context) == .dark
-                        ? null
-                        : kSaberFloatingShadow,
-                  ),
-                  child: Material(
-                    type: .transparency,
-                    child: InkWell(
-                      key: const ValueKey('editor-toolbar-fab'),
-                      borderRadius: const .all(.circular(kSaberCardRadius)),
-                      onTap: () => setState(() => _toolbarCollapsed = false),
-                      child: Padding(
-                        padding: const .symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          mainAxisSize: .min,
-                          children: [
-                            Icon(
-                              Icons.edit_outlined,
-                              size: 17,
-                              color: colorScheme.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '笔具',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: .w500,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               )
             : null,
       ),
@@ -4111,11 +4035,6 @@ class _EditorDocumentTabsBar extends StatelessWidget {
                       final label = slash >= 0
                           ? tabPath.substring(slash + 1)
                           : tabPath;
-                      final folder = StudentFolderStyle.parentFolderOf(tabPath);
-                      final dot = folder.isNotEmpty
-                          ? StudentFolderStyle.dotColorFor(folder, cs.primary)
-                          : cs.primary;
-
                       return Material(
                         color: active
                             ? cs.surface
@@ -4129,15 +4048,6 @@ class _EditorDocumentTabsBar extends StatelessWidget {
                             child: Row(
                               mainAxisSize: .min,
                               children: [
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: dot,
-                                    shape: .circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     maxWidth: 148,

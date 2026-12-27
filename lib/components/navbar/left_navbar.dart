@@ -1,8 +1,6 @@
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/files/file_tree.dart';
-import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/data/constants.dart';
@@ -94,27 +92,10 @@ class const LeftNavbar({
                                   expandAnimationController.forward();
                                 }
                               },
-                              style: IconButton.styleFrom(
-                                fixedSize: const Size(38, 38),
-                                minimumSize: const Size(38, 38),
-                                padding: .zero,
-                                backgroundColor: colorScheme
-                                    .surfaceContainerHigh
-                                    .withValues(alpha: 0.65),
-                                shape: const RoundedRectangleBorder(
-                                  borderRadius: .all(.circular(11)),
-                                ),
-                              ),
-                              icon: RotationTransition(
-                                turns: expandAnimation.drive(
-                                  Tween(begin: 0, end: 0.5),
-                                ),
-                                child: AdaptiveIcon(
-                                  icon: Icons.chevron_right_rounded,
-                                  cupertinoIcon: CupertinoIcons.chevron_right,
-                                  size: 19,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
+                              icon: Icon(
+                                isFullyCollapsed ? Icons.menu_rounded : Icons.menu_open_rounded,
+                                size: 22,
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ),
@@ -141,7 +122,7 @@ class const LeftNavbar({
                   ),
                 ),
                 const SizedBox(height: 6),
-                for (int i = 0; i < routes.length; ++i)
+                for (int i = 0; i < routes.length - 1; ++i)
                   _RouteTile(
                     route: routes[i],
                     selected: i == selectedIndex,
@@ -182,6 +163,14 @@ class const LeftNavbar({
                     ),
                   ),
                 ),
+                _RouteTile(
+                  route: routes.last,
+                  selected: selectedIndex == routes.length - 1,
+                  isCollapsed: isFullyCollapsed,
+                  showPendingBadge: false,
+                  onTap: () => onDestinationSelected?.call(routes.length - 1),
+                  expandAnimation: expandAnimation,
+                ),
               ],
             ),
           ),
@@ -213,7 +202,7 @@ class const _RouteTile({
           color: selected
               ? colorScheme.primary
               : colorScheme.onSurfaceVariant,
-          size: 20,
+          size: 22,
         ),
         child: iconWidget,
       );
@@ -277,21 +266,6 @@ class const _RouteTile({
             child: Stack(
               alignment: .centerLeft,
               children: [
-                if (selected)
-                  Positioned(
-                    left: 0,
-                    top: 12,
-                    bottom: 12,
-                    child: SizedBox(
-                      width: 3,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: const .all(.circular(2)),
-                        ),
-                      ),
-                    ),
-                  ),
                 Row(
                   mainAxisSize: .min,
                   children: [
@@ -309,7 +283,7 @@ class const _RouteTile({
                               AnimatedContainer(
                                 duration: kSaberAnimDuration,
                                 curve: kSaberAnimCurve,
-                                width: 48,
+                                width: 44,
                                 height: 32,
                                 alignment: .center,
                                 decoration: BoxDecoration(
@@ -329,14 +303,14 @@ class const _RouteTile({
                                 child: SizedBox(
                                   width: 60,
                                   child: Padding(
-                                    padding: const .only(top: 6),
+                                    padding: const .only(top: 4),
                                     child: Text(
                                       compactLabel,
                                       maxLines: 1,
                                       overflow: .ellipsis,
                                       textAlign: .center,
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         height: 1.15,
                                         letterSpacing: 0.1,
                                         fontWeight: selected ? .w600 : .w400,

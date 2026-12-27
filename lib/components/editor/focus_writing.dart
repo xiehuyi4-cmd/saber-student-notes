@@ -63,8 +63,6 @@ class _FocusWritingState extends State<FocusWriting> {
   var _bottom = false;
   var _strip = false;
   var _pure = false;
-  var _intro = false;
-  Timer? _welcome;
   Timer? _restore;
   double? _dragX;
   double? _dragY;
@@ -77,12 +75,18 @@ class _FocusWritingState extends State<FocusWriting> {
     _dragX = dock.x;
     _bottom = dock.bottom;
     widget.position.addListener(_handlePen);
-    if (!stows.focusCalibratedIntro.value && stows.stylusCalibration.value.isEmpty) {
-      _intro = true;
-      stows.focusCalibratedIntro.value = true;
-      _welcome = Timer(const Duration(seconds: 7), () {
-        if (mounted) setState(() => _intro = false);
-      });
+  }
+
+  @override
+  void didUpdateWidget(FocusWriting oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = oldWidget.tool;
+    if (previous is Pen && previous is! Highlighter && previous.toolId != .shapePen) {
+      _lastInk = previous;
+    }
+    if (widget.position != oldWidget.position) {
+      oldWidget.position.removeListener(_handlePen);
+      widget.position.addListener(_handlePen);
     }
   }
 
@@ -95,7 +99,6 @@ class _FocusWritingState extends State<FocusWriting> {
       _restore = Timer(const Duration(milliseconds: 550), () {
         if (mounted) setState(() {
           _writing = false;
-          _intro = false;
           if (_pure) _tucked = true;
         });
       });
@@ -105,7 +108,6 @@ class _FocusWritingState extends State<FocusWriting> {
   @override
   void dispose() {
     widget.position.removeListener(_handlePen);
-    _welcome?.cancel();
     _restore?.cancel();
     super.dispose();
   }
@@ -172,54 +174,113 @@ class _FocusWritingState extends State<FocusWriting> {
     setState(() {});
   }
 
-  Widget _panel(BuildContext context, bool compact) {
-    final cs = ColorScheme.of(context);
-    final dark = cs.brightness == .dark;
-    final activeInk = dark ? const Color(0xFFACE2CE) : const Color(0xFF195F53);
-    final selectedPaper = dark ? const Color(0xFF28473E) : const Color(0xFFE0EFE8);
-    final paper = dark ? const Color(0xFF242925) : const Color(0xFFFFFDF8);
+  final _penKey = GlobalKey();
+  Pen? _lastInk;
+
+  void _pickPen(String id) {
+    final pen = InkProfiles.activate(id);
+    widget.choose(pen);
+  }
+
+  Future<void> _openCase(String id) async {
+    final box = _penKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final anchor = box.localToGlobal(box.size.center(Offset.zero));
+    final choice = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.transparent,
+      useSafeArea: false,
+      builder: (context) => _PenCase(anchor: anchor, active: id),
+    );
+    if (choice == null || !mounted || _writing) return;
+    if (choice == 'tune') {
+      await _configure(false);
+    } else {
+      _pickPen(choice);
+    }
+  }
+
+  Widget _panel(BuildContext context, double width) {
+    final colors = _Paper(context);
     final tool = widget.tool;
     final pen = tool is Pen && tool.toolId != .shapePen ? tool : null;
-    final selectedId = pen == null ? null : InkProfiles.toolbarId(pen);
+    final marker = pen is Highlighter;
+    final writing = pen != null && !marker;
+    final regular = pen == null || marker ? _lastInk ?? Pen.currentPen : pen;
+    final id = InkProfiles.toolbarId(regular);
     final left = stows.focusLeftHanded.value;
-    Widget button(String label, IconData icon, VoidCallback? tap, {bool selected = false}) {
-      return IconButton(
-        tooltip: label,
-        onPressed: tap,
-        style: IconButton.styleFrom(
-          backgroundColor: selected ? selectedPaper : null,
-          foregroundColor: selected ? activeInk : cs.onSurface,
-          minimumSize: const Size(42, 44),
-          shape: const RoundedRectangleBorder(borderRadius: .all(.circular(12))),
-        ),
-        icon: Icon(icon, size: 20),
-      );
-    }
+    final compact = width < 630;
     final divider = SizedBox(
-      height: 20, child: VerticalDivider(width: 12, color: cs.outlineVariant),
+      height: 20, child: VerticalDivider(width: 10, color: colors.line),
     );
-    final swatches = pen is Highlighter
+    Widget button(String label, Widget icon, VoidCallback? tap, {
+      bool selected = false, double extent = 48,
+    }) => Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: tap,
+          borderRadius: const .all(.circular(12)),
+          child: SizedBox(
+            width: extent, height: 48,
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: selected ? colors.mint : Colors.transparent,
+                  borderRadius: const .all(.circular(11)),
+                ),
+                child: SizedBox(
+                  width: extent - 8, height: 40,
+                  child: Center(child: IconTheme(
+                    data: IconThemeData(
+                      size: 21,
+                      color: tap == null ? colors.disabled : selected ? colors.green : colors.ink,
+                    ),
+                    child: icon,
+                  )),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final swatches = marker
         ? const [(Color(0xFFFFEB3B), '柠檬黄'), (Color(0xFF65D9AC), '薄荷绿'), (Color(0xFFFF9AAB), '珊瑚粉')]
         : const [(Colors.black, '墨黑'), (Color(0xFF1967C9), '深蓝'), (Color(0xFFC8473D), '朱红')];
     final palette = <Widget>[
-      for (final item in InkProfiles.tools)
-        _InkButton(
-          id: item.id,
-          label: item.name,
-          selected: selectedId == item.id,
-          background: selectedPaper,
-          ink: activeInk,
-          onPressed: () {
-            if (selectedId == item.id) {
-              _configure(false);
+      KeyedSubtree(
+        key: _penKey,
+        child: button('笔盒',
+          Row(mainAxisSize: .min, children: [
+            _Nib(id: id, color: writing ? colors.green : colors.ink),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 15),
+          ]),
+          () {
+            if (writing) {
+              _openCase(id);
             } else {
-              widget.choose(InkProfiles.activate(item.id));
+              widget.choose(regular);
             }
           },
+          selected: writing,
+          extent: 58,
         ),
-      divider,
+      ),
+      button('荧光笔', const Icon(Icons.border_color_outlined), () {
+        if (marker) {
+          _configure(false);
+        } else {
+          _pickPen('highlighter');
+        }
+      }, selected: marker),
       button(widget.partial ? '局部橡皮' : '橡皮',
-        widget.partial ? Icons.remove_circle_outline : Icons.auto_fix_normal_rounded,
+        CustomPaint(
+          size: const Size.square(22),
+          painter: _EraserMark(tool is Eraser ? colors.green : colors.ink, widget.partial),
+        ),
         () {
           if (tool is Eraser) {
             widget.studio('erase');
@@ -227,63 +288,45 @@ class _FocusWritingState extends State<FocusWriting> {
             widget.choose(Eraser());
           }
         }, selected: tool is Eraser),
+      divider,
       if (tool is Eraser)
         for (final partial in const [false, true])
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(52, 44),
-              foregroundColor: partial == widget.partial ? activeInk : cs.onSurfaceVariant,
-              backgroundColor: partial == widget.partial ? selectedPaper : null,
-            ),
-            onPressed: () {
+          button(partial ? '局部擦除' : '整笔擦除',
+            FittedBox(fit: .scaleDown, child: Text(partial ? '局部' : '整笔',
+              style: TextStyle(color: partial == widget.partial ? colors.green : colors.ink,
+                fontSize: 13, fontWeight: .w500))),
+            () {
               if (partial != widget.partial) widget.studio('erase');
-            },
-            child: Text(partial ? '局部' : '整笔'),
-          )
+            }, selected: partial == widget.partial, extent: 72)
       else if (pen != null)
         for (final (color, label) in swatches)
-        IconButton(
-          tooltip: label,
-          onPressed: () {
-            InkProfiles.setColor(pen, color);
-            widget.choose(pen);
-          },
-          icon: Container(
-            width: 22, height: 22,
-            alignment: .center,
-            decoration: BoxDecoration(
-              color: color, shape: .circle,
-              border: Border.all(color: cs.onSurface.withValues(alpha: 0.18)),
-            ),
-            child: pen.color.withAlpha(255).toARGB32() == color.toARGB32()
-                ? Icon(Icons.check_rounded, size: 16,
-                    color: pen is Highlighter ? const Color(0xFF193A34) : Colors.white) : null,
-          ),
-        ),
+          button(label,
+            _InkDot(color: color, selected: pen.color.withAlpha(255) == color),
+            () {
+              InkProfiles.setColor(pen, color);
+              widget.choose(pen);
+            }),
       divider,
-      button('撤销', Icons.undo_rounded, widget.undo),
-      button('重做', Icons.redo_rounded, widget.redo),
-      button('放大书写', Icons.drive_file_rename_outline,
-        () => setState(() => _strip = !_strip), selected: _strip),
-      if (!compact)
-        button('随笔放大镜', Icons.zoom_in_rounded, () => setState(() {
-          _strip = false;
-          stows.focusMagnifier.value = !stows.focusMagnifier.value;
-        }), selected: !_strip && stows.focusMagnifier.value),
-      if (!compact)
-        button('页边草稿', Icons.draw_outlined, widget.scratchpad, selected: widget.scratchpadOpen),
+      button('撤销', const Icon(Icons.undo_rounded), widget.undo),
+      button('重做', const Icon(Icons.redo_rounded), widget.redo),
     ];
-    final more = PopupMenuButton<String>(
+    final more = SizedBox.square(
+      dimension: 48,
+      child: PopupMenuButton<String>(
         tooltip: '书写选项',
-        color: paper,
-        icon: const Icon(Icons.tune_rounded, size: 20),
+        color: colors.paper,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const .all(.circular(16)),
+          side: BorderSide(color: colors.line),
+        ),
+        icon: Icon(Icons.tune_rounded, color: colors.ink, size: 21),
         onSelected: (choice) {
           switch (choice) {
             case 'pure':
               setState(() {
                 _pure = !_pure;
                 _tucked = _pure;
-                _intro = false;
               });
             case 'prediction':
               setState(() => stows.focusPrediction.value = !stows.focusPrediction.value);
@@ -303,6 +346,8 @@ class _FocusWritingState extends State<FocusWriting> {
                 InkDock.save(null, _bottom);
                 stows.focusLeftHanded.value = !left;
               });
+            case 'strip':
+              setState(() => _strip = !_strip);
             case 'zoom':
               setState(() {
                 _strip = false;
@@ -310,6 +355,8 @@ class _FocusWritingState extends State<FocusWriting> {
               });
             case 'pages':
               widget.pages();
+            case 'practice':
+              widget.onPractice?.call();
             case 'draft':
               widget.scratchpad();
             case 'hide':
@@ -317,7 +364,14 @@ class _FocusWritingState extends State<FocusWriting> {
           }
         },
         itemBuilder: (_) => [
+          PopupMenuItem(value: 'strip', child: Text(_strip ? '关闭放大书写' : '放大书写')),
+          PopupMenuItem(value: 'zoom',
+            child: Text(stows.focusMagnifier.value ? '关闭放大镜' : '随笔放大镜')),
+          const PopupMenuItem(value: 'draft', child: Text('页边草稿')),
+          if (widget.onPractice != null && width < 350)
+            const PopupMenuItem(value: 'practice', child: Text('遮住重做')),
           const PopupMenuItem(value: 'workshop', child: Text('学习与纸张工具')),
+          const PopupMenuDivider(),
           const PopupMenuItem(value: 'layers', child: Text('手写图层')),
           const PopupMenuItem(value: 'links', child: Text('跨页关联')),
           const PopupMenuItem(value: 'clip', child: Text('摘录错题与 AI 整理')),
@@ -329,58 +383,61 @@ class _FocusWritingState extends State<FocusWriting> {
           PopupMenuItem(value: 'pure', child: Text(_pure ? '退出纯净模式' : '纯净模式 · 点边缘唤回')),
           if (compact) PopupMenuItem(value: 'pages', child: Text('页面 · ${widget.page}')),
           PopupMenuItem(value: 'hand', child: Text(left ? '改用右手布局' : '改用左手布局')),
-          if (compact) PopupMenuItem(value: 'zoom',
-            child: Text(stows.focusMagnifier.value ? '关闭放大镜' : '随笔放大镜')),
-          if (compact) const PopupMenuItem(value: 'draft', child: Text('页边草稿')),
           const PopupMenuItem(value: 'hide', child: Text('收起笔具')),
         ],
-      );
-    return Material(
-      key: const ValueKey('focus-tools'),
-      elevation: 3,
-      shadowColor: Colors.black.withValues(alpha: 0.16),
-      color: paper,
-      shape: RoundedRectangleBorder(
-        borderRadius: const .all(.circular(18)),
-        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.42)),
       ),
-      clipBehavior: .antiAlias,
-      child: Padding(
-        padding: const .all(4),
-        child: Row(
-          mainAxisSize: .min,
-          children: [
-            SizedBox(
-              width: 28, height: 44,
-              child: Icon(Icons.drag_indicator_rounded, color: cs.outline, size: 18),
-            ),
-            button('退出专注书写', Icons.close_rounded, widget.exit),
-            if (!compact)
-              TextButton(
-                onPressed: widget.pages,
-                style: TextButton.styleFrom(foregroundColor: activeInk),
-                child: Text(widget.page, maxLines: 1),
-              ),
-            if (widget.onPractice != null)
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: activeInk),
-                onPressed: widget.onPractice,
-                child: const Text('遮住重做'),
-              ),
-            divider,
-            if (left) more,
-            Flexible(
-              child: SingleChildScrollView(
-                reverse: left,
-                scrollDirection: .horizontal,
-                child: Row(
-                  mainAxisSize: .min,
-                  children: left ? palette.reversed.toList() : palette,
+    );
+    final leading = <Widget>[
+      if (width >= 360)
+        SizedBox(
+          width: 22, height: 48,
+          child: Icon(Icons.drag_indicator_rounded, color: colors.disabled, size: 16),
+        ),
+      button('退出专注书写', const Icon(Icons.close_rounded, size: 20), widget.exit),
+      if (!compact)
+        button('页面', FittedBox(fit: .scaleDown,
+          child: Text(widget.page, style: TextStyle(
+            fontSize: 13, fontWeight: .w500, color: colors.ink,
+          ))), widget.pages, extent: 60),
+      if (widget.onPractice != null && width >= 350)
+        if (width >= 680)
+          button('遮住重做', FittedBox(fit: .scaleDown,
+            child: Text('遮住重做', style: TextStyle(
+              fontSize: 13, fontWeight: .w500, color: colors.green,
+            ))), widget.onPractice, extent: 72)
+        else
+          button('遮住重做', const Icon(Icons.visibility_off_outlined), widget.onPractice),
+      divider,
+    ];
+    return DecoratedBox(
+      decoration: colors.surface(16),
+      child: Material(
+        key: const ValueKey('focus-tools'),
+        color: colors.paper,
+        shape: RoundedRectangleBorder(
+          borderRadius: const .all(.circular(16)),
+          side: BorderSide(color: colors.line),
+        ),
+        clipBehavior: .antiAlias,
+        child: Padding(
+          padding: const .all(4),
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              if (!left) ...leading else more,
+              Flexible(
+                child: SingleChildScrollView(
+                  reverse: left,
+                  scrollDirection: .horizontal,
+                  child: Row(
+                    mainAxisSize: .min,
+                    children: left ? palette.reversed.toList() : palette,
+                  ),
                 ),
               ),
-            ),
-            if (!left) more,
-          ],
+              if (left) ...leading.reversed else more,
+            ],
+          ),
         ),
       ),
     );
@@ -409,17 +466,6 @@ class _FocusWritingState extends State<FocusWriting> {
                   ))))),
             )),
           ),
-        if (_intro && !_writing && !_strip)
-          Positioned(left: 0, right: 0, bottom: _bottom ? 100 : 26, child: Center(
-            child: FilledButton.tonalIcon(
-              icon: const Icon(Icons.gesture, size: 18),
-              label: const Text('首次试写 · 匹配我的笔感'),
-              onPressed: () {
-                setState(() => _intro = false);
-                _configure(true);
-              },
-            ),
-          )),
         if (_strip)
           Positioned.fill(child: SafeArea(
             child: WritingStrip(
@@ -480,7 +526,7 @@ class _FocusWritingState extends State<FocusWriting> {
         else SafeArea(
           child: LayoutBuilder(builder: (context, bounds) {
             final dock = Alignment(
-              _dragX ?? (left ? -0.75 : 0.75),
+              _dragX ?? 0,
               _strip ? -1 : _dragY ?? (_bottom ? 1 : -1),
             );
             return Align(
@@ -516,7 +562,7 @@ class _FocusWritingState extends State<FocusWriting> {
                               onPressed: () => setState(() => _tucked = false),
                               child: const Icon(Icons.edit_outlined),
                             )
-                          : _panel(context, bounds.maxWidth < 945),
+                          : _panel(context, bounds.maxWidth),
                     ),
                   ),
                 ),
@@ -539,66 +585,154 @@ class _FocusWritingState extends State<FocusWriting> {
   }
 }
 
-class _InkButton extends StatelessWidget {
-  const new({
-    required this.id,
-    required this.label,
-    required this.selected,
-    required this.background,
-    required this.ink,
-    required this.onPressed,
-  });
+class _Paper {
+  _Paper(BuildContext context) : dark = Theme.brightnessOf(context) == .dark;
+  final bool dark;
+  Color get paper => dark ? const Color(0xFF242927) : Colors.white;
+  Color get ink => dark ? const Color(0xFFE3E9E6) : const Color(0xFF353B3A);
+  Color get disabled => dark ? const Color(0xFF67716C) : const Color(0xFFB2BCB7);
+  Color get green => dark ? const Color(0xFFADE1CA) : const Color(0xFF246958);
+  Color get mint => dark ? const Color(0xFF274A40) : const Color(0xFFE3F3EB);
+  Color get line => dark ? const Color(0xFF3C4440) : const Color(0xFFE6EAE8);
 
-  final String id;
-  final String label;
+  BoxDecoration surface(double radius) => BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    boxShadow: const [
+      BoxShadow(color: Color(0x0E172B23), blurRadius: 18, offset: Offset(0, 4)),
+      BoxShadow(color: Color(0x09172B23), blurRadius: 4, offset: Offset(0, 1)),
+    ],
+  );
+}
+
+class _InkDot extends StatelessWidget {
+  const new({required this.color, required this.selected});
+  final Color color;
   final bool selected;
-  final Color background;
-  final Color ink;
-  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final icon = switch (id) {
-      'gel' => Icons.edit_outlined,
-      'fountain' => Icons.draw_outlined,
-      'pencil' => Icons.mode_edit_outline_rounded,
-      'rapid' => Icons.bolt_rounded,
-      'signature' => Icons.gesture_rounded,
-      _ => Icons.border_color_rounded,
-    };
-    final color = selected ? ink : ColorScheme.of(context).onSurfaceVariant;
+    final palette = _Paper(context);
     return Semantics(
       selected: selected,
-      button: true,
-      hint: selected ? '再点一次调整笔宽' : null,
-      child: Tooltip(
-        message: label,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: .circle,
+          border: Border.all(
+            width: 1.5,
+            color: selected
+                ? (palette.dark ? palette.ink : palette.green) : Colors.transparent,
+          ),
+        ),
+        child: Padding(
+          padding: const .all(3),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: color, shape: .circle,
+              border: Border.all(color: palette.ink.withValues(alpha: 0.17)),
+            ),
+            child: const SizedBox.square(dimension: 17),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PenCase extends StatelessWidget {
+  const new({required this.anchor, required this.active});
+  final Offset anchor;
+  final String active;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _Paper(context);
+    final media = MediaQuery.of(context);
+    final width = math.min(330.0, media.size.width - media.padding.horizontal - 24);
+    final left = (anchor.dx - width / 2).clamp(
+      media.padding.left + 12,
+      math.max(media.padding.left + 12, media.size.width - media.padding.right - width - 12),
+    );
+    final above = anchor.dy > media.size.height / 2;
+    final maxHeight = math.max(60.0, (above
+        ? anchor.dy - media.padding.top
+        : media.size.height - media.padding.bottom - anchor.dy) - 48);
+    return Stack(children: [
+      Positioned(
+        left: left,
+        top: above ? null : anchor.dy + 36,
+        bottom: above ? media.size.height - anchor.dy + 36 : null,
+        width: width,
+        child: DecoratedBox(
+          decoration: colors.surface(20),
+          child: Material(
+            color: colors.paper,
+            shape: RoundedRectangleBorder(
+              borderRadius: const .all(.circular(20)),
+              side: BorderSide(color: colors.line),
+            ),
+            clipBehavior: .antiAlias,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: SingleChildScrollView(
+                padding: const .all(10),
+                child: Column(
+                  mainAxisSize: .min,
+                  children: [
+                    for (final row in const [0, 3])
+                      Row(
+                        children: [
+                          for (final item in InkProfiles.tools.skip(row).take(3))
+                            Expanded(child: _option(context, item.id, item.name, colors)),
+                        ],
+                      ),
+                    Divider(height: 12, color: colors.line),
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(context, 'tune'),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.green,
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      label: Text(active == 'pencil' ? '调节笔宽' : '笔宽与笔感'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _option(BuildContext context, String id, String name, _Paper colors) {
+    final chosen = active == id;
+    return Padding(
+      padding: const .all(2),
+      child: Semantics(
+        selected: chosen,
+        button: true,
         child: Material(
-          color: selected ? background : Colors.transparent,
-          borderRadius: const .all(.circular(12)),
-          clipBehavior: Clip.antiAlias,
+          color: chosen ? colors.mint : Colors.transparent,
+          borderRadius: const .all(.circular(13)),
+          clipBehavior: .antiAlias,
           child: InkWell(
             key: ValueKey('ink-$id'),
-            onTap: onPressed,
+            onTap: () => Navigator.pop(context, id),
             child: SizedBox(
-              width: 52,
-              height: 48,
+              height: 88,
               child: Column(
                 mainAxisAlignment: .center,
                 children: [
-                  Icon(icon, size: 19, color: color),
-                  const SizedBox(height: 3),
-                  SizedBox(
-                    width: 48,
-                    height: 15,
-                    child: FittedBox(
-                      fit: .scaleDown,
-                      child: Text(label, style: TextStyle(
-                        color: color, fontSize: 11.5, height: 1.18,
-                        fontWeight: selected ? .w600 : .w500,
-                      )),
-                    ),
-                  ),
+                  _Nib(id: id, color: chosen ? colors.green : colors.ink, large: true),
+                  const SizedBox(height: 6),
+                  SizedBox(height: 22, child: FittedBox(
+                    fit: .scaleDown,
+                    child: Text(name, style: TextStyle(
+                      fontSize: 13, fontWeight: chosen ? .w600 : .w500,
+                      color: chosen ? colors.green : colors.ink,
+                    )),
+                  )),
                 ],
               ),
             ),
@@ -607,4 +741,123 @@ class _InkButton extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Nib extends StatelessWidget {
+  const new({required this.id, required this.color, this.large = false});
+  final String id;
+  final Color color;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(large ? 46 : 25),
+    painter: _NibPainter(id, color, large),
+  );
+}
+
+class _NibPainter extends CustomPainter {
+  const new(this.id, this.ink, this.large);
+  final String id;
+  final Color ink;
+  final bool large;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = switch (id) {
+      'pencil' => 6.2,
+      'rapid' => 7.8,
+      'signature' => 11.0,
+      'highlighter' => 15.0,
+      _ => 9.2,
+    };
+    final half = width / 2;
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(size.width / 46);
+    canvas.rotate(large ? 0.42 : 0.70);
+    final line = Paint()
+      ..color = ink
+      ..style = .stroke
+      ..strokeJoin = .round
+      ..strokeCap = .round
+      ..strokeWidth = large ? 1.25 : 2.8;
+    final body = Rect.fromLTRB(-half, -20, half, 5);
+    final sleeve = RRect.fromRectAndRadius(body, const Radius.circular(2.2));
+    if (large) {
+      canvas.drawRRect(sleeve, Paint()..shader = LinearGradient(
+        colors: [
+          ink.withValues(alpha: 0.28), ink.withValues(alpha: 0.03),
+          ink.withValues(alpha: 0.12), ink.withValues(alpha: 0.42),
+        ],
+        stops: const [0, 0.32, 0.68, 1],
+      ).createShader(body));
+    }
+    canvas.drawRRect(sleeve, line);
+    void band(double y) => canvas.drawLine(Offset(-half, y), Offset(half, y), line);
+    band(-13);
+    if (id == 'rapid' || id == 'pencil') {
+      band(1);
+      if (large) band(-2);
+    }
+    final tip = Path()..moveTo(-half * 0.8, 5);
+    switch (id) {
+      case 'fountain':
+        tip..lineTo(-6, 10)..lineTo(0, 21)..lineTo(6, 10);
+        canvas.drawLine(const Offset(0, 11), const Offset(0, 20), line);
+        canvas.drawCircle(const Offset(0, 10), large ? 1.55 : 1.35, Paint()..color = ink);
+      case 'highlighter':
+        tip..lineTo(-5, 10)..lineTo(-5, 20)..lineTo(5, 15)..lineTo(5, 10);
+        canvas.drawPath(Path()..moveTo(-5, 11)..lineTo(-5, 20)
+            ..lineTo(5, 15)..lineTo(5, 11)..close(), Paint()..color = const Color(0xFFE7D267));
+      case 'pencil':
+        tip..lineTo(-1.8, 14)..lineTo(1.8, 14);
+        canvas.drawLine(const Offset(0, 15), const Offset(0, 21), line);
+        canvas.drawLine(const Offset(0, -21), const Offset(0, -23), line);
+      case 'signature':
+        tip..lineTo(-3.2, 14)..lineTo(0, 20)..lineTo(3.2, 14);
+      default:
+        tip..lineTo(-1, 16)..lineTo(1, 16);
+        canvas.drawLine(const Offset(0, 16), const Offset(0, 20), line);
+    }
+    tip..lineTo(half * 0.8, 5)..close();
+    canvas.drawPath(tip, line);
+    if (large && id != 'highlighter') {
+      canvas.drawPath(Path()..moveTo(half, -17)..relativeLineTo(2.7, 0)
+          ..relativeLineTo(0, 12), line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NibPainter oldDelegate) =>
+      id != oldDelegate.id || ink != oldDelegate.ink || large != oldDelegate.large;
+}
+
+class _EraserMark extends CustomPainter {
+  const new(this.color, this.partial);
+  final Color color;
+  final bool partial;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..style = .stroke
+      ..strokeWidth = 1.65
+      ..strokeCap = .round
+      ..strokeJoin = .round
+      ..color = color;
+    canvas.drawPath(Path()..moveTo(2, 13)..lineTo(12, 3)..quadraticBezierTo(13, 2, 14, 3)
+        ..lineTo(19, 8)..quadraticBezierTo(20, 9, 19, 10)..lineTo(10, 19)
+        ..lineTo(7, 19)..lineTo(2, 14)..close(), paint);
+    canvas.drawLine(const Offset(7, 8), const Offset(14, 15), paint);
+    if (partial) {
+      canvas.drawLine(const Offset(15, 19), const Offset(16, 19), paint);
+      canvas.drawLine(const Offset(19, 19), const Offset(20, 19), paint);
+    } else {
+      canvas.drawLine(const Offset(10, 19), const Offset(20, 19), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EraserMark oldDelegate) =>
+      color != oldDelegate.color || partial != oldDelegate.partial;
 }

@@ -60,8 +60,9 @@ void main() {
     '/大学物理/机械振动与波',
     '/英语/精读笔记 · Unit 6',
   ];
+  const samples = ['Topology week 1', 'Metric Spaces Week 1', 'HG Week 7', 'Coding review 1'];
   for (final populated in [false, true]) {
-  for (final size in const [Size(320, 740), Size(390, 844), Size(1024, 800)]) {
+  for (final size in const [Size(320, 740), Size(390, 844), Size(1024, 800), Size(1080, 720)]) {
     for (final brightness in [Brightness.light, Brightness.dark]) {
       testWidgets('Home populated=$populated fits $size in $brightness and exposes quick actions', (tester) async {
         tester.view.physicalSize = size;
@@ -75,6 +76,8 @@ void main() {
           await tester.runAsync(() async {
             for (final path in notes.reversed) {
               await FileManager.writeFile('$path${Editor.extension}', [1], awaitWrite: true);
+              final sample = File('test/demo_notes/${samples[notes.indexOf(path)]}.sbn2.p');
+              FileManager.getFile('$path${Editor.extension}.p').writeAsBytesSync(sample.readAsBytesSync());
             }
           });
           stows.pinnedNotes.value = [notes[1]];
@@ -83,7 +86,7 @@ void main() {
         }
         final key = GlobalKey();
         final theme = SaberTheme.createThemeFromSeed(
-          const Color(0xFF14675C), brightness, TargetPlatform.android,
+          const Color(0xFF246958), brightness, TargetPlatform.android,
         );
         await tester.runAsync(() async {
           await tester.pumpWidget(TranslationProvider(
@@ -104,6 +107,7 @@ void main() {
         });
         await tester.pump(const Duration(milliseconds: 300));
         if (populated) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 180)));
           StudyReviewStore.pendingCount.value = 3;
           VocabStore.dueCount.value = 8;
         }
@@ -112,16 +116,23 @@ void main() {
         expect(find.byKey(const ValueKey('home-import-note')), findsOneWidget);
         expect(find.byKey(const ValueKey('home-open-study')), findsOneWidget);
         if (populated) {
-          expect(find.text('上次看到第 12 / 24 页'), findsOneWidget);
+          expect(find.text('12 / 24 页'), findsOneWidget);
+          expect(find.descendant(
+            of: find.byKey(ValueKey('recent-${notes.first}')),
+            matching: find.byType(Image),
+          ), findsOneWidget);
+          expect(find.text('继续'), findsOneWidget);
+          expect(find.text('一阶电路的暂态响应'), findsOneWidget);
+          expect(find.byType(LinearProgressIndicator), findsNothing);
           expect(
             find.descendant(
-              of: find.byKey(const ValueKey('home-hero-card')),
+              of: find.byKey(ValueKey('recent-${notes.first}')),
               matching: find.text('一阶电路的暂态响应'),
             ),
             findsOneWidget,
           );
         } else {
-          expect(find.text('你的笔记，从这里开始'), findsOneWidget);
+          expect(find.text('还没有笔记'), findsOneWidget);
         }
         expect(find.text('.study_vocab'), findsNothing);
         if (size.width < 600) {
@@ -142,12 +153,19 @@ void main() {
         });
         expect(layoutError, isNull);
         if (populated && size.width == 1024 && brightness == Brightness.light) {
-          expect(find.byKey(ValueKey('bookmark-${notes.first}-11')), findsOneWidget);
+          await tester.tap(find.byKey(const ValueKey('home-bookmarks')));
+          await tester.pumpAndSettle();
+          final bookmark = find.byKey(ValueKey('bookmark-${notes.first}-11'));
+          expect(bookmark, findsOneWidget);
+          Navigator.of(tester.element(bookmark)).pop();
+          await tester.pumpAndSettle();
           stows.homeLayout.value = .compactList;
-          await tester.longPress(find.byKey(const ValueKey('home-hero-card')));
+          await tester.longPress(find.byKey(ValueKey('recent-${notes.first}')));
           await tester.pumpAndSettle();
           expect(find.text('已选 1 项'), findsOneWidget);
           await tester.tap(find.byKey(const ValueKey('note_selection_cancel_button')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('home-search')));
           await tester.pumpAndSettle();
           await tester.enterText(find.byType(TextField), '函数   高等');
           await tester.pumpAndSettle();

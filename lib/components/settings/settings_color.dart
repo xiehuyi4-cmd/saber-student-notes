@@ -34,7 +34,7 @@ class SettingsColor extends HookWidget {
   /// Curated low-glare minimalist theme presets so users can switch cleanly
   /// without ever falling into muddy Material yellow tints.
   static const curatedPresets = <({String name, Color? color, Color swatch})>[
-    (name: '宝石蓝（默认）', color: null, swatch: Color(0xFF2563EB)),
+    (name: '松绿（默认）', color: null, swatch: Color(0xFF246958)),
     (name: '曜石极简黑', color: Color(0xFF18181B), swatch: Color(0xFF18181B)),
     (name: '松石青', color: Color(0xFF0F766E), swatch: Color(0xFF0F766E)),
     (name: '暮光靛', color: Color(0xFF4F46E5), swatch: Color(0xFF4F46E5)),
@@ -58,7 +58,7 @@ class SettingsColor extends HookWidget {
               children: [
                 const Text(
                   '精选极简配色',
-                  style: TextStyle(fontSize: 12.5, fontWeight: .w600),
+                  style: TextStyle(fontSize: 13, fontWeight: .w600),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -137,12 +137,11 @@ class SettingsColor extends HookWidget {
         title,
         style: TextStyle(
           fontSize: 16,
-          fontWeight: .w500,
-          fontStyle: color != pref.defaultValue ? FontStyle.italic : null,
+          fontWeight: color != pref.defaultValue ? FontWeight.w500 : null,
         ),
       ),
       subtitle: Text(
-        subtitle ?? (color == null ? '当前：宝石蓝（默认极简主题）' : '已启用自定义强调色'),
+        subtitle ?? (color == null ? '默认松绿' : '已启用自定义强调色'),
         style: const TextStyle(fontSize: 12.5),
       ),
       trailing: Row(
@@ -152,11 +151,9 @@ class SettingsColor extends HookWidget {
             width: 28,
             height: 28,
             decoration: BoxDecoration(
-              color: color ?? const Color(0xFF2563EB),
+              color: color ?? const Color(0xFF246958),
               shape: .circle,
-              border: Border.all(
-                color: ColorScheme.of(context).outlineVariant,
-              ),
+              border: Border.all(color: ColorScheme.of(context).outlineVariant),
             ),
           ),
           const SizedBox(width: 8),

@@ -22,24 +22,12 @@ class CanvasGestureLockBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    return GestureDetector(
-      onTap: () => setLock(!lock),
-      child: Container(
-        decoration: BoxDecoration(
-          color: colorScheme.surface.withValues(alpha: 0.5),
-          borderRadius: const .all(.circular(16)),
-        ),
-        padding: const .all(5),
-        child: Tooltip(
-          message: tooltip,
-          child:
-              child ??
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: Icon(icon, color: colorScheme.onSurface),
-              ),
-        ),
-      ),
+    return IconButton(
+      onPressed: () => setLock(!lock),
+      tooltip: tooltip,
+      iconSize: 19,
+      color: lock ? colorScheme.primary : colorScheme.onSurfaceVariant,
+      icon: child ?? Icon(icon),
     );
   }
 }

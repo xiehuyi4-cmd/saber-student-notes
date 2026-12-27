@@ -5,7 +5,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -94,9 +93,7 @@ class _LocalStudyProfileCardState extends State<LocalStudyProfileCard> {
     );
     if (result == null) return;
 
-    stows.localProfileName.value = result.name.isEmpty
-        ? '我的学习笔记'
-        : result.name;
+    stows.localProfileName.value = result.name.isEmpty ? '我的学习笔记' : result.name;
     stows.localProfileBio.value = result.bio.isEmpty
         ? '离线专注 · 数据安全保存在本机'
         : result.bio;
@@ -122,187 +119,86 @@ class _LocalStudyProfileCardState extends State<LocalStudyProfileCard> {
         avatarPath.isNotEmpty &&
         File(avatarPath).existsSync();
 
-    final primaryBtnBg = isDark ? SaberTheme.darkInk : SaberTheme.lightInk;
-    final primaryBtnFg = isDark ? SaberTheme.darkCanvas : SaberTheme.lightSurface;
-
+    final accent = isDark ? const Color(0xff92cdbc) : const Color(0xff246958);
+    final secondary = TextStyle(
+      fontSize: 13,
+      color: colorScheme.onSurfaceVariant,
+    );
     return Padding(
-      padding: const .fromLTRB(16, 8, 16, 8),
-      child: DecoratedBox(
-        key: const ValueKey('local-study-profile-card'),
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          borderRadius: const .all(.circular(kSaberCardRadius)),
-          border: isDark
-              ? Border.all(
-                  color: colorScheme.onSurface.withValues(alpha: 0.08),
-                  width: 0.75,
-                )
-              : null,
-          boxShadow: isDark ? null : kSaberSoftShadow,
-        ),
-        child: Padding(
-          padding: const .all(20),
-          child: Column(
-            crossAxisAlignment: .start,
+      key: const ValueKey('local-study-profile-card'),
+      padding: const EdgeInsets.fromLTRB(18, 18, 12, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  TactilePress(
-                    onTap: () => _openEditDialog(context),
-                    child: _AvatarBox(
-                      size: 56,
-                      avatarPath: hasAvatar ? avatarPath : null,
-                      name: name,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: .start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: .w600,
-                                  letterSpacing: -0.25,
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const .symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHigh,
-                                borderRadius: const .all(
-                                  .circular(kSaberCardRadius),
-                                ),
-                              ),
-                              child: Text(
-                                '离线本机',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: .w500,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          bio,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TactilePress(
-                    child: TextButton.icon(
-                      key: const ValueKey('local-profile-edit-btn'),
-                      onPressed: () => _openEditDialog(context),
-                      icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: const Text('编辑'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const .symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHigh.withValues(
-                    alpha: 0.65,
-                  ),
-                  borderRadius: const .all(.circular(kSaberCardRadius)),
+              TactilePress(
+                onTap: () => _openEditDialog(context),
+                child: _AvatarBox(
+                  size: 48,
+                  avatarPath: hasAvatar ? avatarPath : null,
+                  name: name,
                 ),
-                child: Row(
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 20,
-                        runSpacing: 8,
-                        children: [
-                          _StatMetric(
-                            label: '已存笔记',
-                            value: '$_noteCount 篇',
-                          ),
-                          _StatMetric(
-                            label: '错题归档',
-                            value: _pendingMistakeCount > 0
-                                ? '$_mistakeCount 道（$_pendingMistakeCount 待复盘）'
-                                : '$_mistakeCount 道',
-                          ),
-                        ],
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurface,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    if (widget.onBackup != null)
-                      TactilePress(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: primaryBtnBg,
-                            borderRadius: const .all(
-                              .circular(kSaberCardRadius),
-                            ),
-                          ),
-                          child: Material(
-                            type: .transparency,
-                            child: InkWell(
-                              borderRadius: const .all(
-                                .circular(kSaberCardRadius),
-                              ),
-                              onTap: widget.onBackup,
-                              child: Padding(
-                                padding: const .symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    Icon(
-                                      Icons.archive_outlined,
-                                      size: 15,
-                                      color: primaryBtnFg,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '本地备份',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: .w500,
-                                        color: primaryBtnFg,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    const SizedBox(height: 3),
+                    Text(
+                      bio,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: secondary,
+                    ),
                   ],
                 ),
               ),
+              IconButton(
+                key: const ValueKey('local-profile-edit-btn'),
+                tooltip: '编辑',
+                onPressed: () => _openEditDialog(context),
+                icon: Icon(Icons.edit_outlined, size: 19, color: accent),
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('离线本机', style: secondary),
+              Text('$_noteCount 篇笔记', style: secondary),
+              Text(
+                _pendingMistakeCount > 0
+                    ? '$_mistakeCount 道错题 · $_pendingMistakeCount 待复盘'
+                    : '$_mistakeCount 道错题',
+                style: secondary,
+              ),
+              if (widget.onBackup != null)
+                TextButton.icon(
+                  onPressed: widget.onBackup,
+                  style: TextButton.styleFrom(foregroundColor: accent),
+                  icon: const Icon(Icons.archive_outlined, size: 17),
+                  label: const Text('本地备份'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -354,40 +250,6 @@ class _AvatarBox extends StatelessWidget {
                 ),
               ),
       ),
-    );
-  }
-}
-
-class _StatMetric extends StatelessWidget {
-  const new({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    return Column(
-      crossAxisAlignment: .start,
-      mainAxisSize: .min,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: .w600,
-            color: colorScheme.onSurface,
-          ),
-        ),
-      ],
     );
   }
 }

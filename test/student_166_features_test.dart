@@ -92,7 +92,7 @@ void main() {
     });
 
     testWidgets(
-      'Populated Home renders Continue-Studying Hero Card, real dual-source review counts, and subject cards across wide/narrow/dark/reduced-motion',
+      'Home shows one copy per note, real review counts and course links on wide/narrow displays',
       (tester) async {
         await tester.runAsync(() async {
           for (final folder in const ['大学物理', '理论力学', '电子电工']) {
@@ -159,19 +159,16 @@ void main() {
             await tester.pump();
 
             expect(
-              find.byKey(const ValueKey('home-hero-card')),
+              find.byKey(const ValueKey('recent-/电子电工/电工电子 电路图笔记')),
               findsOneWidget,
             );
-            expect(find.text('继续上次学习'), findsOneWidget);
+            expect(find.text('继续'), findsOneWidget);
             expect(find.text('电工电子 电路图笔记'), findsOneWidget);
-            expect(find.text('上次看到第 12 / 24 页'), findsOneWidget);
-            final position = find.descendant(
-              of: find.byKey(const ValueKey('home-hero-card')),
-              matching: find.byType(LinearProgressIndicator),
-            );
-            expect(tester.widget<LinearProgressIndicator>(position).value, 0.5);
+            expect(find.text('12 / 24 页'), findsOneWidget);
+            expect(find.byType(LinearProgressIndicator), findsNothing);
+            expect(find.text('最近笔记'), findsOneWidget);
             expect(
-              find.text('今日待复习 · 12 道错题，8 个生词'),
+              find.text('今日复习   12 道错题 · 8 个生词'),
               findsOneWidget,
             );
             expect(

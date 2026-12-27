@@ -21,7 +21,7 @@ void main() {
     stows.inkProfiles.value = '';
     stows.inkDock.value = '';
     stows.focusLeftHanded.value = false;
-    stows.focusCalibratedIntro.value = true;
+    stows.focusCalibratedIntro.value = false;
     Pen.currentPen = Pen.fountainPen();
     MemoryTape.resetForTesting();
   });
@@ -136,13 +136,20 @@ void main() {
         ),
       )),
     ));
+    final tools = find.byKey(const ValueKey('focus-tools'));
+    expect(tester.getSize(tools).height, inInclusiveRange(56, 60));
+    expect(tester.getCenter(tools).dx, closeTo(605, 1));
+    expect(find.text('自动铅笔'), findsNothing);
+    expect(find.text('首次试写 · 匹配我的笔感'), findsNothing);
+    await tester.tap(find.byTooltip('笔盒'));
+    await tester.pumpAndSettle();
     for (final item in InkProfiles.tools) {
       expect(find.byKey(ValueKey('ink-${item.id}')), findsOneWidget);
     }
     await tester.tap(find.text('自动铅笔'));
     await tester.pumpAndSettle();
     expect(selected, isA<Pencil>());
-    await tester.tap(find.text('荧光笔'));
+    await tester.tap(find.byTooltip('荧光笔'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('薄荷绿'));
     await tester.pumpAndSettle();
@@ -157,6 +164,24 @@ void main() {
     await tester.tap(find.text('学习与纸张工具'));
     await tester.pumpAndSettle();
     expect(calls, ['erase', 'practice', 'workshop']);
+    await tester.tap(find.byTooltip('笔盒'));
+    await tester.pumpAndSettle();
+    expect(selected, isA<Pencil>());
+    await tester.tap(find.byTooltip('笔盒'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('速记笔'));
+    await tester.pumpAndSettle();
+    expect(InkProfiles.toolbarId(selected as Pen), 'rapid');
+    tester.view.physicalSize = const Size(360, 680);
+    stows.focusLeftHanded.value = true;
+    await tester.pumpAndSettle();
+    expect(tester.getRect(tools).width, lessThanOrEqualTo(340));
+    await tester.tap(find.byTooltip('笔盒'));
+    await tester.pumpAndSettle();
+    expect(find.text('签字笔'), findsOneWidget);
+    await tester.tap(find.text('签字笔'));
+    await tester.pumpAndSettle();
+    expect(InkProfiles.toolbarId(selected as Pen), 'signature');
     expect(tester.takeException(), isNull);
   });
 }

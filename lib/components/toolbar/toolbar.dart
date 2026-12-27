@@ -17,7 +17,6 @@ import 'package:saber/components/toolbar/pen_modal.dart';
 import 'package:saber/components/toolbar/selection_bar.dart';
 import 'package:saber/components/toolbar/size_picker.dart';
 import 'package:saber/components/toolbar/toolbar_button.dart';
-import 'package:saber/data/constants.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/prefs.dart';
@@ -328,12 +327,12 @@ class _ToolbarState extends State<Toolbar> {
             color: colorScheme.surface,
             borderRadius: const .all(.circular(14)),
             border: Border.all(
-              color: brightness == .dark
-                  ? const Color(0xFF2F323B)
-                  : const Color(0xFFE2DDD3),
-              width: 0.85,
+              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+              width: 0.6,
             ),
-            boxShadow: brightness == .dark ? null : kSaberFloatingShadow,
+            boxShadow: const [
+              BoxShadow(color: Color(0x0B152A32), blurRadius: 14, offset: Offset(0, 3)),
+            ],
           ),
           child: SingleChildScrollView(
             key: const ValueKey('toolbar-main-scroll'),

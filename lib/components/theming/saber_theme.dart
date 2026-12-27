@@ -8,15 +8,15 @@ import 'package:yaru/yaru.dart';
 abstract class SaberTheme {
   /// Warm archival paper & ink palette (deliberately avoiding pure `#000`/`#FFF`
   /// and sterile cool grey admin dashboards).
-  static const lightCanvas = Color(0xFFF5F3EE);
-  static const lightRail = Color(0xFFEFECE6);
-  static const lightSurface = Color(0xFFFDFCFA);
-  static const lightInk = Color(0xFF1C1B19);
-  static const lightSecondaryInk = Color(0xFF6B6861);
+  static const lightCanvas = Color(0xFFF7F8F8);
+  static const lightRail = Color(0xFFEFF2F2);
+  static const lightSurface = Color(0xFFFEFEFD);
+  static const lightInk = Color(0xFF1E2727);
+  static const lightSecondaryInk = Color(0xFF646D70);
 
-  static const darkCanvas = Color(0xFF151517);
-  static const darkRail = Color(0xFF111113);
-  static const darkSurface = Color(0xFF1D1E22);
+  static const darkCanvas = Color(0xFF181A1C);
+  static const darkRail = Color(0xFF151719);
+  static const darkSurface = Color(0xFF202326);
   static const darkInk = Color(0xDEFFFFFF); // ~87% white contrast
   static const darkSecondaryInk = Color(0x99FFFFFF); // ~60% white contrast
 
@@ -108,9 +108,9 @@ abstract class SaberTheme {
               onPrimary: const Color(0xFF092F2A),
               primaryContainer: const Color(0xFF193F39),
               onPrimaryContainer: const Color(0xFFC0F5E8))
-          : scheme.copyWith(primary: const Color(0xFF14675C),
+          : scheme.copyWith(primary: const Color(0xFF226A5D),
               onPrimary: Colors.white,
-              primaryContainer: const Color(0xFFDCEDE7),
+              primaryContainer: const Color(0xFFDDEFE9),
               onPrimaryContainer: const Color(0xFF114F47));
     }
     if (argb == 0xFF2563EB) {
@@ -198,12 +198,12 @@ abstract class SaberTheme {
       secondaryContainer: secondaryTint,
       onSecondaryContainer: lightInk,
       surfaceContainerLowest: lightSurface,
-      surfaceContainerLow: const Color(0xFFF2EFE9),
+      surfaceContainerLow: const Color(0xFFF2F4F4),
       surfaceContainer: lightSurface,
-      surfaceContainerHigh: const Color(0xFFEBE7DF),
-      surfaceContainerHighest: const Color(0xFFE2DDD3),
-      outline: const Color(0xFFD5CFC4),
-      outlineVariant: const Color(0xFFE6E1D7),
+      surfaceContainerHigh: const Color(0xFFE8ECEC),
+      surfaceContainerHighest: const Color(0xFFDFE4E5),
+      outline: const Color(0xFFC6CECF),
+      outlineVariant: const Color(0xFFE3E7E7),
     );
   }
 
