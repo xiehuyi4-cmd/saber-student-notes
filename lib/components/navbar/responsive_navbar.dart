@@ -103,6 +103,7 @@ class ResponsiveNavbar extends HookWidget {
           ),
           PositionedDirectional(
             bottom: 0,
+            start: 0,
             end: 0,
             child: BottomNavbar(
               selectedIndex: selectedIndex,

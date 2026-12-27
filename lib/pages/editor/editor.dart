@@ -196,9 +196,10 @@ class EditorState extends State<Editor> {
   void _rememberPage() {
     if (!mounted || !_hasDocument) return;
     _positionTimer?.cancel();
-    final previous = NoteProgressStore.of(coreInfo.filePath)?.lastPageIndex;
-    _syncNoteProgressAndTabs();
-    if (previous != currentPageIndex) setState(() {});
+    final page = currentPageIndex;
+    if (NoteProgressStore.of(coreInfo.filePath)?.lastPageIndex == page) return;
+    _syncNoteProgressAndTabs(page: page);
+    setState(() {});
   }
   var _exitingAfterSave = false;
   late var _toolbarCollapsed = !needsNaming && widget.pdfPath == null;
@@ -1397,7 +1398,8 @@ class EditorState extends State<Editor> {
     ]);
     await FileManager.writeFile(filePath, bson, awaitWrite: true);
     markWritten();
-    _hasDocument = widget.customTitle == null && !Editor.isReservedPath(coreInfo.filePath);
+    _hasDocument = widget.customTitle == null &&
+        !Editor.isReservedPath(coreInfo.filePath);
     _syncNoteProgressAndTabs();
 
     // A failed preview must never mark an otherwise saved note as unsaved.
@@ -2088,23 +2090,24 @@ class EditorState extends State<Editor> {
   Timer? _renameTimer;
   void renameFile([String? _]) {
     _renameTimer?.cancel();
-    _renameTimer = Timer(const Duration(seconds: 5), _renameFileNow);
+    _renameTimer = Timer(const Duration(seconds: 5), () async {
+      await _inFlightSave;
+      if (mounted) await _renameFileNow();
+    });
   }
 
   Future<void> _renameFileNow() async {
+    _renameTimer?.cancel();
     final newName = filenameTextEditingController.text.trim();
     if (newName == coreInfo.fileName) return;
 
     if (_filenameFormKey.currentState?.validate() ??
         _validateFilenameTextField(newName) == null) {
-      coreInfo.filePath = await FileManager.moveFile(
-        coreInfo.filePath + Editor.extension,
-        newName.trim() + Editor.extension,
-      );
-      coreInfo.filePath = coreInfo.filePath.substring(
-        0,
-        coreInfo.filePath.lastIndexOf(Editor.extension),
-      );
+      final source = FileManager.existingNoteFile(coreInfo.filePath) ??
+          coreInfo.filePath + Editor.extension;
+      final ext = p.extension(source);
+      final moved = await FileManager.moveFile(source, newName + ext);
+      coreInfo.filePath = moved.substring(0, moved.length - ext.length);
       needsNaming = false;
       _syncNoteProgressAndTabs();
     }
@@ -3002,6 +3005,17 @@ class EditorState extends State<Editor> {
                         final allRevealed = pageStrokes
                             .where(MemoryTape.isTapeStroke)
                             .every(MemoryTape.isRevealed);
+                        void toggleTape() {
+                          MemoryTape.setPageRevealed(pageStrokes, !allRevealed);
+                          coreInfo.pages[currentPageIndex].redrawStrokes();
+                        }
+                        if (narrow) {
+                          return IconButton(
+                            tooltip: allRevealed ? '全部盖上' : '全部揭开',
+                            onPressed: toggleTape,
+                            icon: Icon(allRevealed ? Icons.visibility_off : Icons.visibility),
+                          );
+                        }
                         return Padding(
                           padding: const .only(right: 4),
                           child: TextButton.icon(
@@ -3015,13 +3029,7 @@ class EditorState extends State<Editor> {
                               backgroundColor: colorScheme.primaryContainer
                                   .withValues(alpha: 0.7),
                             ),
-                            onPressed: () {
-                              MemoryTape.setPageRevealed(
-                                pageStrokes,
-                                !allRevealed,
-                              );
-                              coreInfo.pages[currentPageIndex].redrawStrokes();
-                            },
+                            onPressed: toggleTape,
                             icon: Icon(
                               allRevealed
                                   ? Icons.visibility_off_outlined
@@ -3537,6 +3545,7 @@ class EditorState extends State<Editor> {
   /// Page at the reading edge of the viewport.
   int get currentPageIndex {
     if (!mounted) return _lastCurrentPageIndex;
+    if (coreInfo.pages.isEmpty) return 0;
 
     final bounds = _canvasGestureDetectorKey.currentState?.containerBounds;
     final width = bounds != null && bounds.hasBoundedWidth
@@ -3596,6 +3605,7 @@ class EditorState extends State<Editor> {
     try {
       if (_renameTimer?.isActive ?? false) {
         _renameTimer!.cancel();
+        await _inFlightSave;
         await _renameFileNow();
       }
       await saveToFile();

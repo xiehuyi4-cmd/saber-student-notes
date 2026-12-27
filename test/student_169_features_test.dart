@@ -46,9 +46,9 @@ void main() {
 
   test('overlapping save acknowledges only its own history snapshot', () {
     final history = EditorHistory();
-    history.recordChange(HistoricAdd(strokes: [], images: []));
+    history.recordChange(const HistoricAdd(strokes: [], images: []));
     final finish = history.captureSavePoint();
-    history.recordChange(HistoricAdd(strokes: [], images: []));
+    history.recordChange(const HistoricDelete(strokes: [], images: []));
     finish();
     expect(history.isCurrentStateSaved, isFalse);
     history.undo();
@@ -84,6 +84,18 @@ void main() {
     expect(stows.openDocumentTabs.value, isEmpty);
     expect(stows.pinnedNotes.value, isEmpty);
     expect(NoteProgressStore.of(next), isNull);
+  });
+
+  test('failed replacement leaves the legacy document and no staged files', () async {
+    await FileManager.writeFile('/original.sbn', [7], awaitWrite: true);
+    final blocker = Directory('${root.path}/original.sbn2')..createSync();
+    await expectLater(
+      FileManager.writeFile('/original.sbn2', [8], awaitWrite: true),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await FileManager.readFile('/original.sbn'), [7]);
+    expect(root.listSync().where((file) => file.path.endsWith('.saber-writing')), isEmpty);
+    blocker.deleteSync();
   });
 
   test('a page jump and page lookup agree at phone and tablet widths', () {

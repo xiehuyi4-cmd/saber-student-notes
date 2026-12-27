@@ -123,7 +123,7 @@ class VocabEntry {
 /// Offline-first storage for English major vocabulary, collocations, and
 /// contextual reading flashcards.
 abstract final class VocabStore {
-  static const _dirName = '.study_vocab';
+  static const _dirName = FileManager.vocabularyDirectory;
   static const _fileName = 'vocab.json';
 
   static final revision = ValueNotifier<int>(0);

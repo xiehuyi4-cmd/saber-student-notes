@@ -26,7 +26,7 @@ class _TactilePressState extends State<TactilePress> {
   var _pressed = false;
 
   void _setPressed(bool value) {
-    if (_pressed == value) return;
+    if (!mounted || _pressed == value) return;
     setState(() => _pressed = value);
   }
 
@@ -36,6 +36,7 @@ class _TactilePressState extends State<TactilePress> {
       behavior: .translucent,
       onPointerDown: (_) => _setPressed(true),
       onPointerUp: (_) {
+        if (!mounted) return;
         _setPressed(false);
         if (widget.enableHaptic) {
           HapticFeedback.selectionClick();
@@ -44,7 +45,7 @@ class _TactilePressState extends State<TactilePress> {
       onPointerCancel: (_) => _setPressed(false),
       child: AnimatedScale(
         scale: _pressed ? widget.pressedScale : 1.0,
-        duration: kSaberPressDuration,
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : kSaberPressDuration,
         curve: kSaberAnimCurve,
         child: widget.onTap == null
             ? widget.child

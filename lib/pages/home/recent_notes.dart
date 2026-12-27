@@ -30,6 +30,12 @@ import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/home/study_hub.dart';
 
+Color _subjectColor(String name) {
+  const palette = StudentFolderStyle.palette;
+  final index = name.runes.fold<int>(0, (sum, rune) => sum + rune) % palette.length;
+  return StudentFolderStyle.dotColorFor('/$name', palette[index].color);
+}
+
 class RecentPage extends StatefulHookWidget {
   const new({super.key, this.onQuickMove});
 
@@ -122,6 +128,7 @@ class _RecentPageState extends State<RecentPage> {
       }
     }
     stows.pinnedNotes.value = current;
+    if (current.isEmpty) pinnedOnly = false;
     selectedFiles.value = [];
   }
 
@@ -154,7 +161,15 @@ class _RecentPageState extends State<RecentPage> {
 
   StreamSubscription? fileWriteSubscription;
   void fileWriteListener(FileOperation event) {
-    if (FileManager.assetFileRegex.hasMatch(event.filePath)) return;
+    if (FileManager.assetFileRegex.hasMatch(event.filePath)) {
+      if (event.filePath.endsWith('.p')) {
+        unawaited(FileImage(FileManager.getFile(event.filePath)).evict().then((_) {
+          if (mounted) setState(() {});
+        }));
+      }
+      return;
+    }
+    if (event.type == .write && allLibraryFiles.contains(event.filePath)) return;
     _refreshTimer?.cancel();
     _refreshTimer = Timer(const Duration(milliseconds: 250), () {
       findRecentlyAccessedNotes();
@@ -585,7 +600,7 @@ class _RecentPageState extends State<RecentPage> {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  if (pins.isNotEmpty || pinnedOnly)
+                  if (pins.isNotEmpty)
                     IconButton(
                       key: const ValueKey('home-pins'),
                       tooltip: effectivePinnedOnly ? '显示全部' : '只看置顶',
@@ -1288,6 +1303,18 @@ class _RealisticSheetSketchPainter extends CustomPainter {
       inkPaint,
     );
 
+    if (!subject.contains('电') && !subject.toLowerCase().contains('circuit')) {
+      canvas.save();
+      canvas.translate(10, 52);
+      _SubjectMotifPainter(
+        subjectName: subject,
+        lineColor: const Color(0xFF40605F),
+        progress: 1,
+      ).paint(canvas, Size(size.width - 20, 72));
+      canvas.restore();
+      return;
+    }
+
     // Clean technical diagram box below text skeleton
     const diagramTop = 64.0;
     const left = 18.0;
@@ -1371,7 +1398,7 @@ class _CompactRecentNoteTile extends StatelessWidget {
     final title = idx >= 0 ? filePath.substring(idx + 1) : filePath;
     final parentFolder = StudentFolderStyle.parentFolderOf(filePath);
     final accentColor = parentFolder.isNotEmpty
-        ? StudentFolderStyle.dotColorFor(parentFolder, cs.primary)
+        ? _subjectColor(parentFolder.substring(1).split('/').first)
         : cs.primary;
     final modified = PreviewCard.readModifiedTime(filePath);
     final baseSubtitle = PreviewCard.formatSubtitle(filePath, modified);
@@ -1677,10 +1704,8 @@ class _SubjectCardGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = ColorScheme.of(context);
     final isDark = Theme.brightnessOf(context) == .dark;
-    final columns = contentWidth >= 940
-        ? 4
-        : (contentWidth >= 680 ? 3 : 2);
-    final maxCollapsedFolders = columns == 4 ? 7 : (columns == 3 ? 5 : 3);
+    final columns = (contentWidth / 178).floor().clamp(2, 5);
+    final maxCollapsedFolders = 2 * columns - 1;
     final hasMore = folders.length > maxCollapsedFolders;
     final visibleFolders = (!expanded && hasMore)
         ? folders.take(maxCollapsedFolders).toList(growable: false)
@@ -1693,7 +1718,7 @@ class _SubjectCardGrid extends StatelessWidget {
       contentWidth - horizontalPadding * 2,
     );
     final tileWidth =
-        (availWidth - spacing * (columns - 1)) / columns;
+        ((availWidth - spacing * (columns - 1)) / columns).floorToDouble();
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -1729,7 +1754,7 @@ class _SubjectCardGrid extends StatelessWidget {
               const Spacer(),
               if (hasMore)
                 _SectionLinkButton(
-                  label: expanded ? '收起' : '展开全部 (${folders.length})',
+                  label: expanded ? '收起' : '展开全部',
                   onTap: onToggleExpand,
                 ),
               _SectionLinkButton(label: '管理全部 ›', onTap: onOpenAll),
@@ -1746,12 +1771,7 @@ class _SubjectCardGrid extends StatelessWidget {
                   child: i < visibleFolders.length
                       ? _TintedPaperSubjectCard(
                           name: visibleFolders[i],
-                          accent: StudentFolderStyle.dotColorFor(
-                            '/${visibleFolders[i]}',
-                            StudentFolderStyle
-                                .palette[i % StudentFolderStyle.palette.length]
-                                .color,
-                          ),
+                          accent: _subjectColor(visibleFolders[i]),
                           count: folderCounts[visibleFolders[i]] ?? 0,
                           isDark: isDark,
                           onTap: () => onOpenFolder(visibleFolders[i]),
@@ -1868,6 +1888,7 @@ class _TintedPaperSubjectCard extends StatelessWidget {
                       child: Padding(
                         padding: const .fromLTRB(14, 12, 12, 12),
                         child: SizedBox(
+                          width: double.infinity,
                           height: math.max(62.0, MediaQuery.textScalerOf(context).scale(46)),
                           child: Column(
                             crossAxisAlignment: .start,
@@ -1952,7 +1973,8 @@ class _CreateSubjectCard extends StatelessWidget {
               child: Padding(
                 padding: const .fromLTRB(14, 12, 12, 12),
                 child: SizedBox(
-                  height: 62,
+                  width: double.infinity,
+                  height: math.max(62.0, MediaQuery.textScalerOf(context).scale(46)),
                   child: Column(
                     crossAxisAlignment: .start,
                     mainAxisAlignment: .spaceBetween,

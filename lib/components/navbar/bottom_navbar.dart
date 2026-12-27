@@ -34,7 +34,7 @@ class const BottomNavbar({
       child: Padding(
         padding: const .symmetric(horizontal: 12, vertical: 14),
         child: Align(
-          alignment: AlignmentDirectional.bottomEnd,
+          alignment: Alignment.bottomCenter,
           child: GlassyContainer(
             child: Padding(
               padding: platform.isCupertino ? const .all(4) : const .all(6),

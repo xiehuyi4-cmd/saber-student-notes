@@ -115,6 +115,13 @@ void main() {
         } else {
           expect(find.text('你的笔记，从这里开始'), findsOneWidget);
         }
+        expect(find.text('.study_vocab'), findsNothing);
+        if (size.width < 600) {
+          final home = tester.getRect(find.text('首页'));
+          final settings = tester.getRect(find.text('设置'));
+          expect(home.left, greaterThan(0));
+          expect(settings.right, lessThan(size.width));
+        }
         final layoutError = tester.takeException();
         await tester.runAsync(() async {
           final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -123,6 +130,7 @@ void main() {
           final folder = Directory('build/home-previews')..createSync(recursive: true);
           File('${folder.path}/${populated ? 'study' : 'home'}-${size.width.toInt()}-${brightness.name}.png')
               .writeAsBytesSync(bytes!.buffer.asUint8List());
+          image.dispose();
         });
         expect(layoutError, isNull);
         if (populated && size.width == 1024 && brightness == Brightness.light) {

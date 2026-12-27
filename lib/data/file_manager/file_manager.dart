@@ -169,7 +169,7 @@ class FileManager {
           // The path may or may not be relative,
           // so remove the root directory path to make sure it's relative.
           .replaceFirst(documentsDirectory, '');
-      broadcastFileWrite(type, path);
+      if (!path.endsWith(_pendingSuffix)) broadcastFileWrite(type, path);
     });
   }
 
@@ -229,6 +229,25 @@ class FileManager {
 
   static Directory getRootDirectory() => Directory(documentsDirectory);
 
+  static var _pendingId = 0;
+  static const vocabularyDirectory = '.study_vocab';
+  static const _pendingSuffix = '.saber-writing';
+
+  /// Finish writing before replacing an existing document. A full disk or
+  /// interrupted write must not truncate the only copy of the note.
+  static Future<void> _replaceNote(File file, List<int> bytes, DateTime? modified) async {
+    final id = '${DateTime.now().microsecondsSinceEpoch}-${_pendingId++}';
+    final pending = File(p.join(file.parent.path, '.$id$_pendingSuffix'));
+    await pending.create(exclusive: true);
+    try {
+      await pending.writeAsBytes(bytes, flush: true);
+      if (modified != null) await pending.setLastModified(modified);
+      await pending.rename(file.path);
+    } finally {
+      if (await pending.exists()) await pending.delete();
+    }
+  }
+
   /// Writes [toWrite] to [filePath].
   ///
   /// The file at [toPath] will have its last modified timestamp set to
@@ -247,34 +266,30 @@ class FileManager {
 
     final file = getFile(filePath);
     await _createFileDirectory(filePath);
-    Future writeFuture = Future.wait([
-      file.writeAsBytes(toWrite).then((file) async {
+    Future<void> write() async {
+      if (filePath.endsWith(Editor.extension)) {
+        await _replaceNote(file, toWrite, lastModified);
+        final legacy = _notePath(filePath)! + Editor.extensionOldJson;
+        try {
+          await getFile(legacy).delete();
+        } on PathNotFoundException {
+          // Already using the new format.
+        }
+        _removeReferences(legacy);
+      } else {
+        await file.writeAsBytes(toWrite);
         if (lastModified != null) await file.setLastModified(lastModified);
-      }),
-      // if we're using a new format, also delete the old file
-      if (filePath.endsWith(Editor.extension))
-        getFile(
-          '${filePath.substring(0, filePath.length - Editor.extension.length)}'
-          '${Editor.extensionOldJson}',
-        ).delete()
-        // ignore if the file doesn't exist
-        .catchError((_) => File(''), test: (e) => e is PathNotFoundException),
-    ]);
-
-    void afterWrite() {
+      }
       _saveFileAsRecentlyAccessed(filePath);
       broadcastFileWrite(FileOperationType.write, filePath);
       if (alsoUpload) syncer.uploader.enqueueRel(filePath);
-      if (filePath.endsWith(Editor.extension)) {
-        _removeReferences(
-          '${filePath.substring(0, filePath.length - Editor.extension.length)}'
-          '${Editor.extensionOldJson}',
-        );
-      }
     }
 
-    writeFuture = writeFuture.then((_) => afterWrite());
-    if (awaitWrite) await writeFuture;
+    if (awaitWrite) {
+      await write();
+    } else {
+      unawaited(write());
+    }
   }
 
   static Future<void> createFolder(String folderPath) async {
@@ -584,8 +599,17 @@ class FileManager {
         .map((FileSystemEntity entity) {
           final filePath = entity.path.substring(documentsDirectory.length);
 
+          if (entity is File && filePath.endsWith(_pendingSuffix)) return null;
+
           // directories don't need any further processing
-          if (entity is Directory) return filePath;
+          if (entity is Directory) {
+            // Keep internal data out of subject grids, move dialogs and the
+            // sidebar, while retaining it for full sync enumerations.
+            if (!includeAssets && p.equals(entity.path, p.join(documentsDirectory, vocabularyDirectory))) {
+              return null;
+            }
+            return filePath;
+          }
 
           // filter out reserved files
           if (Editor.isReservedPath(filePath)) return null;

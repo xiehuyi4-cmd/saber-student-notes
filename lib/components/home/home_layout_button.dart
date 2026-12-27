@@ -1,6 +1,5 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -20,6 +19,7 @@ class const HomeLayoutButton({super.key}) extends HookWidget {
   Widget build(BuildContext context) {
     final homeLayout = useValueListenable(stows.homeLayout);
     return IconButton(
+      tooltip: t.home.layout.layout,
       padding: const .all(4),
       constraints: const BoxConstraints(
         minWidth: kMinInteractiveDimension,
@@ -92,7 +92,7 @@ enum HomeLayout({
   static const codec = EnumCodec(values);
 
   Widget get icon => switch (this) {
-    .masonryGrid => const Icon(Symbols.browse),
+    .masonryGrid => const Icon(Icons.dashboard_outlined, size: 21),
     .simpleGrid => const Icon(Icons.grid_view),
     .compactList => const Icon(Icons.view_list_outlined),
   };
