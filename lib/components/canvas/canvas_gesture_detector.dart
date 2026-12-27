@@ -163,6 +163,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   final Set<int> _activeContacts = {};
   final _hoverTip = ValueNotifier<Offset?>(null);
   Timer? _longPress;
+  Timer? _hideTip;
   Offset? _penDown;
   int? _penPointer;
   PointerUpEvent? _previousTap;
@@ -525,11 +526,15 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     if (isStylus) {
       if (event.pressure.isFinite && event.pressureMin.isFinite &&
           event.pressureMax.isFinite && event.pressureMin < event.pressureMax) {
-        pressure = _inverseLerp(
+        final normalized = _inverseLerp(
           event.pressure.clamp(event.pressureMin, event.pressureMax),
           min: event.pressureMin,
           max: event.pressureMax,
         );
+        // Small optional tilt compensation preserves light and heavy endpoints.
+        final tilt = stows.tiltInk.value && event.tilt.isFinite ?
+            event.tilt.abs().clamp(0.0, pi / 2) : 0.0;
+        pressure = normalized + 0.38 * sin(tilt) * normalized * (1 - normalized);
       } else {
         // Detected as stylus, but no pressure values
         pressure = null;
@@ -598,6 +603,10 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
     // Apparently flutter synthesizes a hover event on pointer down,
     // so these are used to detect when hovering ends
+    _hideTip?.cancel();
+    if (!event.synthesized && stows.hoverTip.value) {
+      _hideTip = Timer(const Duration(milliseconds: 520), () => _hoverTip.value = null);
+    }
     _hoverTip.value = event.synthesized || !stows.hoverTip.value || _penPointer != null ? null : event.localPosition;
     if (event.synthesized) {
       widget.onHoveringEnd();
@@ -774,6 +783,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   @override
   void dispose() {
     _longPress?.cancel();
+    _hideTip?.cancel();
     _hoverTip.dispose();
     CanvasTransformCache.add(
       widget.filePath,

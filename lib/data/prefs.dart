@@ -172,6 +172,7 @@ class Stows {
   final quickWheel = PlainStow('quickWheel', true, volatile: !_isOnMainIsolate);
   final pressInk = PlainStow('pressInk', true, volatile: !_isOnMainIsolate);
   final sideDouble = PlainStow('sideDouble', false, volatile: !_isOnMainIsolate);
+  final tiltInk = PlainStow('tiltInk', false, volatile: !_isOnMainIsolate);
   final hoverTip = PlainStow('hoverTip', true, volatile: !_isOnMainIsolate);
   final nativeInk = PlainStow('nativeInk', true, volatile: !_isOnMainIsolate);
   final reviewGestures = PlainStow('reviewGestures', true, volatile: !_isOnMainIsolate);

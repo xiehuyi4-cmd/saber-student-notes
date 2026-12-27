@@ -29,7 +29,7 @@ const _formulas = <String, String>{
 final _library = PlainStow<List<String>>('engineeringFormulas', <String>[]);
 
 class _EngineeringTools extends StatefulWidget {
-  const _EngineeringTools();
+  const new();
 
   @override
   State<_EngineeringTools> createState() => _EngineeringToolsState();

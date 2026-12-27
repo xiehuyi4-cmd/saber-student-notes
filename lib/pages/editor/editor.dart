@@ -223,8 +223,15 @@ class EditorState extends State<Editor> {
   var _focusWriting = false;
   late bool _partial = stows.segmentCut.value;
   final _desk = _Desk();
-  bool get _directPen => _focusWriting || ((stows.alwaysPen.value || (!stows.editorFingerDrawing.value && Platform.isAndroid)) &&
-      currentTool != Tool.textEditing && !coreInfo.readOnly);
+  bool _directDuringContact = false;
+  bool get _directPen {
+    if (_activeContactCount == 0) {
+      _directDuringContact = _focusWriting || ((stows.alwaysPen.value ||
+          (!stows.editorFingerDrawing.value && Platform.isAndroid)) &&
+          currentTool != Tool.textEditing && !coreInfo.readOnly);
+    }
+    return _directDuringContact;
+  }
   List<Stroke>? _beforeCut;
   Offset? _lastCut;
   final _prediction = InkPrediction();
@@ -1292,6 +1299,10 @@ class EditorState extends State<Editor> {
   void onContactCountChanged(int count) {
     _activeContactCount = count;
     if (count == 0) {
+      // Auto-detected pen mode may have changed mid-stroke. Switch only when
+      // the recognizer has delivered its final pointer-up to the old mode.
+      if (mounted && Platform.isAndroid && !_directDuringContact &&
+          !stows.editorFingerDrawing.value) setState(() {});
       _scheduleGestureReset();
     } else {
       _lastSeenPointerCountTimer?.cancel();
@@ -1528,6 +1539,7 @@ class EditorState extends State<Editor> {
     await _renameFileNow();
 
     final filePath = coreInfo.filePath + Editor.extension;
+    if (mounted && _hasDocument) _storeDesk(currentPageIndex);
     final markWritten = history.captureSavePoint();
     final Uint8List bson;
     final OrderedAssetCache assets;
@@ -1681,6 +1693,7 @@ class EditorState extends State<Editor> {
         _scratchpadMinimized = false;
       }
     });
+    _onViewportChanged();
   }
 
   ScratchpadDockMode _resolveScratchpadDockMode(BoxConstraints constraints) {
@@ -2927,7 +2940,7 @@ class EditorState extends State<Editor> {
       coreInfo.readOnlyReason,
       action: coreInfo.readOnlyReason == .versionTooNew
           ? showVersionTooNewDialog
-          : null,
+          : coreInfo.readOnlyReason == .corrupted ? _timeline : null,
     );
 
     final Widget toolbar = Collapsible(

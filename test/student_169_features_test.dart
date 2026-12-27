@@ -284,6 +284,28 @@ void main() {
     stows.focusMagnifier.value = false;
   });
 
+  testWidgets('a deliberate pen hold opens the wheel and leaves no extra dots', (tester) async {
+    tester.view.physicalSize = const Size(1120, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: Editor(path: '/wheel'))));
+    await tester.pumpAndSettle();
+    final state = tester.state<EditorState>(find.byType(Editor));
+    addTearDown(state.cancelAutosaveAndMarkSaved);
+    await tester.tap(find.byKey(const ValueKey('focus-enter')));
+    await tester.pumpAndSettle();
+    final stylus = await tester.startGesture(const Offset(500, 410), kind: PointerDeviceKind.stylus);
+    await tester.pump(const Duration(milliseconds: 580));
+    await tester.pump();
+    expect(find.text('留白'), findsOneWidget);
+    await stylus.up();
+    await tester.pumpAndSettle();
+    expect(find.text('留白'), findsNothing);
+    expect(state.coreInfo.pages.first.strokes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('focus keeps scratch controls outside the Android system bars', (tester) async {
     tester.view.physicalSize = const Size(1080, 720);
     tester.view.devicePixelRatio = 1;

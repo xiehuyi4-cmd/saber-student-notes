@@ -403,7 +403,7 @@ extension _DeskTools on EditorState {
   }
 
   Future<void> _timeline() async {
-    if (!mounted || coreInfo.readOnly) return;
+    if (!mounted || coreInfo.readOnly && coreInfo.readOnlyReason != .corrupted) return;
     try {
       await saveToFile();
       if (!mounted || !history.isCurrentStateSaved) return;
@@ -433,7 +433,7 @@ extension _DeskTools on EditorState {
                     subtitle: Text('当时停在第 ${v.page + 1} 页'),
                     trailing: Wrap(
                       children: [
-                        IconButton(
+                        if (!coreInfo.readOnly) IconButton(
                           tooltip: '取回本页笔迹',
                           icon: const Icon(Icons.layers_outlined),
                           onPressed: () => Navigator.pop(ctx, (1, v)),
@@ -454,7 +454,7 @@ extension _DeskTools on EditorState {
               onPressed: () => Navigator.pop(ctx),
               child: const Text('关闭'),
             ),
-            FilledButton(
+            if (!coreInfo.readOnly) FilledButton(
               onPressed: () =>
                   Navigator.of(ctx).pop<(int, FolioRevision?)>((0, null)),
               child: const Text('保留当前版本'),

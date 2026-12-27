@@ -11,7 +11,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 const tabletChannel = MethodChannel('org.saberstudent.notes/tablet');
 
 class InkMatch {
-  const InkMatch(this.note, this.page, this.line, this.region);
+  const new(this.note, this.page, this.line, this.region);
   final String note;
   final int page;
   final String line;
@@ -55,7 +55,7 @@ class InkMatch {
 }
 
 class InkSearch extends StatefulWidget {
-  const InkSearch({
+  const new({
     super.key,
     required this.path,
     required this.count,

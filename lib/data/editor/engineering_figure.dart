@@ -10,7 +10,7 @@ enum DiagramGroup {
   plots('函数'),
   formulas('公式');
 
-  const DiagramGroup(this.title);
+  new(this.title);
   final String title;
 }
 
@@ -36,7 +36,7 @@ enum DiagramType {
   cosine('余弦', DiagramGroup.plots),
   formula('常用公式', DiagramGroup.formulas, 'ΣFₓ = 0   ΣFᵧ = 0   ΣM = 0');
 
-  const DiagramType(this.title, this.group, [this.label = '']);
+  new(this.title, this.group, [this.label = '']);
   final String title;
   final String label;
   final DiagramGroup group;
@@ -49,7 +49,7 @@ String engineeringNumber(double n) {
 
 /// Pin at A, roller at B. One vertical downward point load; no self-weight.
 class SimplySupportedBeam {
-  const SimplySupportedBeam({this.span = 6, this.load = 12, this.distance = 2})
+  const new({this.span = 6, this.load = 12, this.distance = 2})
     : assert(span > 0 && distance >= 0 && distance <= span && load >= 0);
 
   final double span;
@@ -69,7 +69,7 @@ double snapEngineeringAngle(double angle, {bool snap = true}) =>
 /// Uses a single vector scene for live preview and transparent PNG generation.
 /// Bounds include bearing labels, arrowheads and antialiasing at every angle.
 class EngineeringFigure extends CustomPainter {
-  const EngineeringFigure(
+  const new(
     this.type, {
     this.ink = const Color(0xff1b4143),
     this.rotation = 0,
@@ -312,7 +312,7 @@ class EngineeringFigure extends CustomPainter {
 }
 
 class _Drafting {
-  _Drafting(this.canvas, this.ink, this.weight);
+  new(this.canvas, this.ink, this.weight);
   final Canvas canvas;
   final Color ink;
   final double weight;

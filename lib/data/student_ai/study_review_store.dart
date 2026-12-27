@@ -13,7 +13,7 @@ enum ReviewGrade {
   understood('基本掌握', '7 天', StudyMastery.practiceAgain),
   fluent('熟练掌握', '15～30 天', StudyMastery.mastered);
 
-  const ReviewGrade(this.label, this.interval, this.mastery);
+  new(this.label, this.interval, this.mastery);
   final String label;
   final String interval;
   final StudyMastery mastery;
@@ -251,7 +251,7 @@ class StudyReviewStore {
 
   /// Order by urgency, then alternate causes within each bucket.
   static List<StudyReviewItem> practiceExam(
-    Iterable<StudyReviewItem> items, DateTime now, {int limit = 10},
+    Iterable<StudyReviewItem> items, DateTime now, {int limit = 10}
   ) {
     final result = <StudyReviewItem>[];
     final remaining = {for (final item in items) item.id: item}.values.toList();
@@ -309,7 +309,7 @@ class StudyReviewStore {
     return File('${dir.path}/index.json');
   }
 
-  static Future<void> _writes = Future<void>.value();
+  static var _writes = Future<void>.value();
   static Future<T> _write<T>(Future<T> Function() action) {
     final task = _writes.then((_) => action());
     _writes = task.then<void>((_) {}, onError: (Object _) {});

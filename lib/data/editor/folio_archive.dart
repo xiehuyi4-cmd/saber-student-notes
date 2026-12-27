@@ -12,7 +12,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 /// A saved revision references immutable assets. Repeated saves of a large PDF
 /// keep just one extra copy of the PDF, not one per checkpoint.
 class FolioRevision {
-  const FolioRevision(this.folder, this.stamp, this.blocks, this.page);
+  const new(this.folder, this.stamp, this.blocks, this.page);
   final Directory folder;
   final int stamp;
   final List<String> blocks;

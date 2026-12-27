@@ -142,7 +142,7 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
     }
 
     // Use the user's explicit accent color if configured, otherwise always use
-    // Saber's curated ink-blue palette instead of Android wallpaper dynamic
+    // Saber's curated ink-green palette instead of Android wallpaper dynamic
     // colors (which frequently produce muddy yellow/brown surfaces on tablets).
     final effectiveAccent = chosenAccentColor ?? widget.defaultSwatch;
     return ExplicitlyThemedApp(

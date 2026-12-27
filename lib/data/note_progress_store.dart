@@ -125,6 +125,18 @@ abstract final class NoteProgressStore {
   }
 
   static void _updateReferences(String key, String? replacement) {
+    if (stows.deskSessions.value.isNotEmpty) {
+      try {
+        final desk = jsonDecode(stows.deskSessions.value) as Map<String, dynamic>;
+        final prior = desk.remove(key);
+        if (prior != null) {
+          if (replacement != null) desk[replacement] = prior;
+          stows.deskSessions.value = jsonEncode(desk);
+        }
+      } on Object {
+        // Invalid layout preferences must not block file operations.
+      }
+    }
     List<String> remap(List<String> paths) => {
       for (final path in paths)
         if (_canonicalKey(path) != key)

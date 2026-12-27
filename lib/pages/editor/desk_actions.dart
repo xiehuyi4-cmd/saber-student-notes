@@ -3,13 +3,13 @@ part of 'editor.dart';
 class _Desk {
   DateTime? sideTime;
   DateTime? lastArchive;
-  bool archiving = false;
-  bool restoring = false;
+  var archiving = false;
+  var restoring = false;
   OverlayEntry? wheel;
   Offset wheelCenter = Offset.zero;
   var wheelActive = -1;
   final wheelPoints = <Offset>[];
-  bool gap = false;
+  var gap = false;
   Offset? gapStart;
   Offset? gapEnd;
   int? gapPage;
@@ -401,6 +401,12 @@ extension _DeskActions on EditorState {
                       _nativePen(v);
                     },
                     hint: '落笔时请求高刷新率，实际效果取决于设备和省电模式',
+                  ),
+                  toggle(
+                    '斜握补偿',
+                    stows.tiltInk.value,
+                    (v) => stows.tiltInk.value = v,
+                    hint: '笔倾斜时略微增加中段笔压。需要设备上报倾角。',
                   ),
                   toggle(
                     '笔尖悬停预览',

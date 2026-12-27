@@ -83,7 +83,7 @@ void main() {
         }
         final key = GlobalKey();
         final theme = SaberTheme.createThemeFromSeed(
-          const Color(0xFF2563EB), brightness, TargetPlatform.android,
+          const Color(0xFF14675C), brightness, TargetPlatform.android,
         );
         await tester.runAsync(() async {
           await tester.pumpWidget(TranslationProvider(
