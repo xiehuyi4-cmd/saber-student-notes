@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
+import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
@@ -11,6 +12,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/version.dart' as version;
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -42,6 +44,15 @@ void main() {
     stows.recentFiles.value = [];
     stows.pinnedNotes.value = [];
     stows.noteBookmarks.value = [];
+  });
+
+  test('Android and About use the same student build and ignore unrelated numbers', () async {
+    final yaml = await File('pubspec.yaml').readAsLines();
+    expect(yaml, contains('version: ${version.buildName}+${version.buildNumber}'));
+    final dart = await File('lib/data/version.dart').readAsString();
+    expect(await UpdateManager.getNewestVersion('// 2026\n$dart'), version.buildNumber);
+    expect(await UpdateManager.getNewestVersion('503 Service Unavailable'), isNull);
+    expect(await UpdateManager.getNewestVersion('const int buildNumber = 0;'), isNull);
   });
 
   test('overlapping save acknowledges only its own history snapshot', () {

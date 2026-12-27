@@ -36,13 +36,22 @@ abstract class UpdateManager {
         // check for updates if not already done
         await stows.shouldCheckForUpdates.waitUntilRead();
         if (!stows.shouldCheckForUpdates.value) return;
-        status.value = await _checkForUpdate();
+        final result = await _checkForUpdate();
+        if (result == null) return;
+        status.value = result;
       }
       if (status.value != .updateRecommended) return; // no update available
       if (_hasShownUpdateDialog) return; // already shown
     } else {
-      status.value = await _checkForUpdate();
+      final result = await _checkForUpdate();
       if (!context.mounted) return;
+      if (result == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('暂时无法检查更新，请稍后重试')),
+        );
+        return;
+      }
+      status.value = result;
       if (status.value == .upToDate) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -61,17 +70,18 @@ abstract class UpdateManager {
     );
   }
 
-  static Future<UpdateStatus> _checkForUpdate() async {
+  static Future<UpdateStatus?> _checkForUpdate() async {
     const int currentVersion = version.buildNumber;
 
     try {
-      newestVersion = await getNewestVersion();
+      final latest = await getNewestVersion();
+      if (latest == null) return null;
+      newestVersion = latest;
+      return getUpdateStatus(currentVersion, latest);
     } catch (e, st) {
-      log.severe('Failed to check for update: $e', e, st);
-      return .upToDate;
+      log.warning('Failed to check for update: $e', e, st);
+      return null;
     }
-
-    return getUpdateStatus(currentVersion, newestVersion ?? 0);
   }
 
   /// Returns the version number hosted on GitHub (at [versionUrl]).
@@ -82,7 +92,10 @@ abstract class UpdateManager {
     latestVersionFile ??= await _downloadLatestVersionFileFromGitHub();
 
     // extract the number from the latest version.dart
-    final RegExp numberRegex = RegExp(r'(\d+)');
+    final RegExp numberRegex = RegExp(
+      r'^\s*const\s+(?:int\s+)?buildNumber\s*=\s*(\d+)\s*;',
+      multiLine: true,
+    );
     final RegExpMatch? newestVersionMatch = numberRegex.firstMatch(
       latestVersionFile,
     );
@@ -98,7 +111,7 @@ abstract class UpdateManager {
     // download the latest version.dart
     final http.Response response;
     try {
-      response = await http.get(versionUrl);
+      response = await http.get(versionUrl).timeout(const Duration(seconds: 8));
     } catch (e) {
       throw SocketException('Failed to download version.dart, ${e.toString()}');
     }
@@ -250,7 +263,7 @@ abstract class UpdateManager {
 }
 
 enum UpdateStatus {
-  /// The app is up to date, or we failed to check for an update.
+  /// No update is currently advertised.
   upToDate,
 
   /// An update is available, but the user doesn't need to be notified
