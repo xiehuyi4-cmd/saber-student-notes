@@ -332,7 +332,13 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     // don't override user's scroll
     if (!widget._transformationController.value.isIdentity()) return;
 
-    final transformCacheItem = CanvasTransformCache.get(widget.filePath);
+    final cached = CanvasTransformCache.get(widget.filePath);
+    final width = containerBounds.hasBoundedWidth
+        ? containerBounds.maxWidth
+        : MediaQuery.sizeOf(context).width;
+    final transformCacheItem = cached == null || cached.width == null || cached.width == width
+        ? cached
+        : null;
 
     if (transformCacheItem != null) {
       // if we're opening the same note, restore the last transform
@@ -345,10 +351,42 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       CanvasGestureDetector.scrollToPage(
         pageIndex: widget.initialPageIndex!,
         pages: widget.pages,
-        screenWidth: MediaQuery.sizeOf(context).width,
+        screenWidth: width,
         transformationController: widget._transformationController,
       );
     }
+  }
+
+  // Preserve the same point on the same page when a split panel opens or
+  // changes width. Never reuse an absolute scroll offset at a different scale.
+  void _resizeViewport(BoxConstraints next) {
+    final before = containerBounds.maxWidth;
+    final after = next.maxWidth;
+    containerBounds = next;
+    if (!before.isFinite || before <= 0 || after <= 0 || before == after ||
+        widget.filePath.isEmpty || widget.pages.isEmpty) return;
+    final controller = widget._transformationController;
+    final original = controller.value;
+    final scale = original.approxScale;
+    final translation = original.getTranslation();
+    final y = -translation.y / scale;
+    final page = CanvasGestureDetector.getPageIndex(
+      scrollY: y + 2 * Editor.gapBetweenPages,
+      pages: widget.pages,
+      screenWidth: before,
+    );
+    final pageWidth = widget.pages[page].size.width;
+    double top(double width) => CanvasGestureDetector.getTopOfPage(
+      pageIndex: page, pages: widget.pages, screenWidth: width,
+    );
+    final ratio = min(after, pageWidth) / min(before, pageWidth);
+    final nextY = top(after) + (y - top(before)) * ratio;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(controller.value, original) ||
+          containerBounds.maxWidth != after) return;
+      controller.value = original.clone()
+        ..setTranslationRaw(translation.x * after / before, -nextY * scale, translation.z);
+    });
   }
 
   Timer? _snapZoomTimer;
@@ -545,7 +583,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
           child: GestureDetector(
             child: LayoutBuilder(
               builder: (BuildContext context, BoxConstraints containerBounds) {
-                this.containerBounds = containerBounds;
+                _resizeViewport(containerBounds);
 
                 return InteractiveCanvasViewer.builder(
                   minScale: zoomLockedValue ?? CanvasGestureDetector.kMinScale,
@@ -617,6 +655,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     CanvasTransformCache.add(
       widget.filePath,
       widget._transformationController.value,
+      width: containerBounds.maxWidth,
     );
     widget._transformationController.removeListener(onTransformChanged);
     widget._transformationController.dispose();
@@ -699,20 +738,23 @@ class _PagesBuilder extends StatelessWidget {
   }
 }
 
-@visibleForTesting
 class CanvasTransformCache {
   static const _maxCacheSize = 5;
   static final _cache = LinkedList<CanvasTransformCacheItem>();
 
   new _();
 
-  static void add(String filePath, Matrix4 transform) {
+  static void remove(String filePath) {
     for (final entry in _cache) {
       if (entry.filePath != filePath) continue;
       entry.unlink();
       break;
     }
-    _cache.add(CanvasTransformCacheItem(filePath, transform));
+  }
+
+  static void add(String filePath, Matrix4 transform, {double? width}) {
+    remove(filePath);
+    _cache.add(CanvasTransformCacheItem(filePath, transform, width: width));
 
     if (_cache.length > _maxCacheSize) {
       _cache.first.unlink();
@@ -733,13 +775,14 @@ class CanvasTransformCache {
   }
 }
 
-@visibleForTesting
 base class CanvasTransformCacheItem
     extends LinkedListEntry<CanvasTransformCacheItem> {
   final String filePath;
   final Matrix4 transform;
 
-  new(this.filePath, this.transform);
+  final double? width;
+
+  new(this.filePath, this.transform, {this.width});
 }
 
 double _inverseLerp(num value, {required num min, required num max}) {

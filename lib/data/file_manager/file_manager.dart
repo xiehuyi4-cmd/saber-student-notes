@@ -244,7 +244,7 @@ class FileManager {
       if (modified != null) await pending.setLastModified(modified);
       await pending.rename(file.path);
     } finally {
-      if (await pending.exists()) await pending.delete();
+      if (pending.existsSync()) await pending.delete();
     }
   }
 

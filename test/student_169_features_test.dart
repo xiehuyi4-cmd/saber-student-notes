@@ -117,6 +117,39 @@ void main() {
     }
   });
 
+  testWidgets('tablet freezes the selected page, swaps, resizes and closes without changing ink', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: Editor(path: '/compare'))));
+    await tester.pumpAndSettle();
+    final state = tester.state<EditorState>(find.byType(Editor));
+    addTearDown(state.cancelAutosaveAndMarkSaved);
+    state.drawTestStroke();
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('editor-compare')));
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    });
+    await tester.pump();
+    final pane = find.byKey(const ValueKey('reference-zoom'));
+    expect(pane, findsOneWidget);
+    final original = tester.getRect(pane);
+    expect(original.left, lessThan(100));
+    await tester.drag(find.byKey(const ValueKey('reference-divider')), const Offset(80, 0));
+    await tester.pump();
+    expect(tester.getRect(pane).width, greaterThan(original.width));
+    await tester.tap(find.byTooltip('左右互换'));
+    await tester.pump();
+    expect(tester.getRect(pane).left, greaterThan(400));
+    await tester.tap(find.byTooltip('关闭对照'));
+    await tester.pump();
+    expect(pane, findsNothing);
+    expect(state.coreInfo.pages.first.strokes, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('bookmarks follow page insertion, undo and persisted drag order', (tester) async {
     const path = '/new';
     await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: Editor(path: path))));

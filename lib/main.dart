@@ -15,6 +15,7 @@ import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/components/canvas/pencil_shader.dart';
+import 'package:saber/components/editor/reference_pane.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -261,6 +262,8 @@ class const App({super.key}) extends StatefulWidget {
         builder: (context, state) => Editor(
           path: state.uri.queryParameters['path'],
           pdfPath: state.uri.queryParameters['pdfPath'],
+          reference: state.extra is PageReference ? state.extra as PageReference : null,
+          startPage: int.tryParse(state.uri.queryParameters['page'] ?? ''),
         ),
       ),
       GoRoute(

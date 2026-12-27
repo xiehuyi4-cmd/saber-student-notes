@@ -32,7 +32,13 @@ import 'package:saber/pages/home/study_hub.dart';
 
 Color _subjectColor(String name) {
   const palette = StudentFolderStyle.palette;
-  final index = name.runes.fold<int>(0, (sum, rune) => sum + rune) % palette.length;
+  final index = switch (name) {
+    _ when name.contains('数学') => 0,
+    _ when name.contains('物理') => 1,
+    _ when name.contains('电') => 2,
+    _ when name.contains('英语') => 4,
+    _ => name.runes.fold<int>(0, (sum, rune) => sum + rune) % palette.length,
+  };
   return StudentFolderStyle.dotColorFor('/$name', palette[index].color);
 }
 
@@ -347,6 +353,7 @@ class _RecentPageState extends State<RecentPage> {
     useListenable(stows.pinnedNotes);
     useListenable(stows.folderColorsJson);
     useListenable(stows.noteProgressJson);
+    useListenable(stows.noteBookmarks);
     return LayoutBuilder(
       builder: (context, bounds) => _buildLibrary(context, bounds.maxWidth),
     );
@@ -381,6 +388,18 @@ class _RecentPageState extends State<RecentPage> {
     final hasSelection = selectedFiles.value.isNotEmpty;
     final showHeroSection = !filtered && !hasSelection && filePaths.isNotEmpty;
     final shelfFiles = showHeroSection ? displayFiles.skip(4).toList() : displayFiles;
+    final bookmarks = <(String, int)>[];
+    if (isWide && !filtered && !hasSelection) {
+      for (final key in stows.noteBookmarks.value.reversed) {
+        final split = key.lastIndexOf('|');
+        if (split <= 0) continue;
+        final path = key.substring(0, split);
+        final page = int.tryParse(key.substring(split + 1));
+        if (library.contains(path) && page != null && page >= 0) {
+          bookmarks.add((path, page));
+        }
+      }
+    }
     final empty = _loaded && library.isEmpty;
     final browsing = !filtered && !hasSelection;
 
@@ -505,7 +524,6 @@ class _RecentPageState extends State<RecentPage> {
                                   ),
                                   width: 0.75,
                                 ),
-                                boxShadow: isDark ? null : kSaberSoftShadow,
                               ),
                               child: Center(
                                 child: TextField(
@@ -732,6 +750,58 @@ class _RecentPageState extends State<RecentPage> {
                     ),
                   ),
                 ),
+                if (bookmarks.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const .fromLTRB(24, 10, 24, 6),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.bookmark_rounded, size: 18),
+                          const SizedBox(width: 6),
+                          const Text('书签', style: TextStyle(fontWeight: .w600)),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: SizedBox(
+                              height: 48,
+                              child: ListView.separated(
+                                scrollDirection: .horizontal,
+                                itemCount: bookmarks.length,
+                                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                                itemBuilder: (context, i) {
+                                  final (path, page) = bookmarks[i];
+                                  final title = path.substring(path.lastIndexOf('/') + 1);
+                                  return TextButton(
+                                    key: ValueKey('bookmark-$path-$page'),
+                                    onPressed: () => GoRouter.maybeOf(context)?.push(
+                                      '${RoutePaths.editFilePath(path)}&page=$page',
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      backgroundColor: colorScheme.surface,
+                                      shape: const RoundedRectangleBorder(
+                                        borderRadius: .all(.circular(10)),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: .min,
+                                      children: [
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(maxWidth: 154),
+                                          child: Text(title, maxLines: 1, overflow: .ellipsis,
+                                            style: TextStyle(color: colorScheme.onSurface)),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Text('第 ${page + 1} 页'),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (topFolders.isNotEmpty || library.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _SubjectCardGrid(
@@ -889,7 +959,6 @@ class _HeaderActionCapsule extends StatelessWidget {
                   ),
                   width: 0.8,
                 ),
-          boxShadow: (isDark || filled) ? null : kSaberSoftShadow,
         ),
         child: Material(
           type: .transparency,
@@ -1419,7 +1488,6 @@ class _CompactRecentNoteTile extends StatelessWidget {
             color: cs.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.65),
             width: 0.75,
           ),
-          boxShadow: isDark ? null : kSaberSoftShadow,
         ),
         child: Material(
           type: .transparency,
@@ -1593,7 +1661,6 @@ class _TodayReviewStrip extends StatelessWidget {
                         ),
                   width: 0.85,
                 ),
-                boxShadow: isDark ? null : kSaberSoftShadow,
               ),
               child: Material(
                 type: .transparency,
@@ -1841,7 +1908,6 @@ class _TintedPaperSubjectCard extends StatelessWidget {
               color: cardSurface,
               borderRadius: const .all(.circular(14)),
               border: Border.all(color: borderTint, width: 0.85),
-              boxShadow: isDark ? null : kSaberSoftShadow,
             ),
             child: ClipRRect(
               borderRadius: const .all(.circular(14)),

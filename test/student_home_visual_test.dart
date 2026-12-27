@@ -70,6 +70,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         stows.recentFiles.value = [];
         stows.pinnedNotes.value = [];
+        stows.noteBookmarks.value = [];
         if (populated) {
           await tester.runAsync(() async {
             for (final path in notes.reversed) {
@@ -77,6 +78,7 @@ void main() {
             }
           });
           stows.pinnedNotes.value = [notes[1]];
+          stows.noteBookmarks.value = ['${notes[1]}|7', '${notes.first}|11'];
           NoteProgressStore.record(filePath: notes.first, pageIndex: 11, totalPages: 24);
         }
         final key = GlobalKey();
@@ -134,6 +136,7 @@ void main() {
         });
         expect(layoutError, isNull);
         if (populated && size.width == 1024 && brightness == Brightness.light) {
+          expect(find.byKey(ValueKey('bookmark-${notes.first}-11')), findsOneWidget);
           stows.homeLayout.value = .compactList;
           await tester.longPress(find.byKey(const ValueKey('home-hero-card')));
           await tester.pumpAndSettle();

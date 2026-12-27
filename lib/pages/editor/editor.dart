@@ -25,6 +25,7 @@ import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
+import 'package:saber/components/editor/reference_pane.dart';
 import 'package:saber/components/editor/student_scratchpad.dart';
 import 'package:saber/components/editor/vocab_quick_drawer.dart';
 import 'package:saber/components/student_ai/handwriting_recognition_dialog.dart';
@@ -75,7 +76,7 @@ import 'package:super_clipboard/super_clipboard.dart';
 class const _PhotoInfo(final Uint8List bytes, final String extension);
 
 class Editor extends StatefulWidget {
-  new({super.key, String? path, this.customTitle, this.pdfPath})
+  new({super.key, String? path, this.customTitle, this.pdfPath, this.reference, this.startPage})
     : initialPath = path != null
           ? Future.value(path)
           : FileManager.newFilePath('/'),
@@ -86,6 +87,8 @@ class Editor extends StatefulWidget {
 
   final String? customTitle;
   final String? pdfPath;
+  final PageReference? reference;
+  final int? startPage;
 
   /// The file extension used by the app.
   /// Files with this extension are
@@ -304,7 +307,8 @@ class EditorState extends State<Editor> {
     if (_hasDocument) {
       FileManager.markNoteOpened(filePath);
       final cached = NoteProgressStore.of(filePath);
-      final resume = cached?.lastPageIndex ?? coreInfo.initialPageIndex;
+      if (widget.startPage != null) CanvasTransformCache.remove(filePath);
+      final resume = widget.startPage ?? cached?.lastPageIndex ?? coreInfo.initialPageIndex;
       coreInfo.initialPageIndex = resume?.clamp(0, _effectiveReadablePageCount() - 1);
     }
 
@@ -1458,6 +1462,52 @@ class EditorState extends State<Editor> {
     }
   }
 
+  late PageReference? _reference = widget.reference;
+  var _capturing = false;
+  var _captureId = 0;
+
+  void _setReference(PageReference? sheet) {
+    final previous = _reference;
+    if (previous != null && previous.bytes != sheet?.bytes) {
+      unawaited(MemoryImage(previous.bytes).evict());
+    }
+    setState(() {
+      _captureId++;
+      _capturing = false;
+      _reference = sheet;
+      if (sheet != null) _scratchpadOpen = false;
+    });
+  }
+
+  Future<void> _pinReference() async {
+    if (_capturing || coreInfo.pages.isEmpty || coreInfo.filePath.isEmpty) return;
+    final index = currentPageIndex;
+    final page = coreInfo.pages[index];
+    final request = ++_captureId;
+    setState(() => _capturing = true);
+    try {
+      final bytes = await captureStudyPage(index, maxDimension: 2048);
+      if (!mounted || request != _captureId) return;
+      final actualIndex = coreInfo.pages.indexOf(page);
+      if (actualIndex < 0) return;
+      _setReference(PageReference(
+        name: coreInfo.fileName,
+        page: actualIndex + 1,
+        bytes: bytes,
+        right: _reference?.right ?? false,
+        fraction: _reference?.fraction ?? 0.4,
+      ));
+    } catch (e, st) {
+      log.warning('Reference page capture failed', e, st);
+      if (!mounted || request != _captureId) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('对照页加载失败，请等页面显示完整后重试')),
+      );
+    } finally {
+      if (mounted && request == _captureId) setState(() => _capturing = false);
+    }
+  }
+
   var _scratchpadOpen = false;
   var _scratchpadMinimized = false;
   ScratchpadDockMode? _scratchpadDockOverride;
@@ -2578,7 +2628,10 @@ class EditorState extends State<Editor> {
         );
         return;
       }
-      GoRouter.of(context).pushReplacement(RoutePaths.editFilePath(normTarget));
+      GoRouter.of(context).pushReplacement(
+        RoutePaths.editFilePath(normTarget),
+        extra: _reference,
+      );
     } finally {
       _switching = false;
     }
@@ -2649,7 +2702,10 @@ class EditorState extends State<Editor> {
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     final platform = Theme.of(context).platform;
-    final narrow = MediaQuery.sizeOf(context).width < 580;
+    final width = MediaQuery.sizeOf(context).width;
+    final narrow = width < 580;
+    final canCompare = widget.customTitle == null && width >= 720;
+    final comparing = _reference != null && !_scratchpadOpen;
     final isToolbarVertical =
         stows.editorToolbarAlignment.value == .left ||
         stows.editorToolbarAlignment.value == .right;
@@ -2946,7 +3002,7 @@ class EditorState extends State<Editor> {
                         coreInfo.filePath != Whiteboard.filePath &&
                         stows.openDocumentTabs.value.length >= 2)
                     ? PreferredSize(
-                        preferredSize: const Size.fromHeight(34),
+                        preferredSize: const Size.fromHeight(42),
                         child: _EditorDocumentTabsBar(
                           currentPath: coreInfo.filePath,
                           onSelectTab: _switchToDocumentTab,
@@ -3067,6 +3123,20 @@ class EditorState extends State<Editor> {
                       setState(() => _toolbarCollapsed = !_toolbarCollapsed);
                     },
                   ),
+                  if (canCompare)
+                    TextButton.icon(
+                      key: const ValueKey('editor-compare'),
+                      onPressed: _capturing || coreInfo.filePath.isEmpty
+                          ? null
+                          : comparing ? () => _setReference(null) : _pinReference,
+                      icon: _capturing
+                          ? const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(comparing ? Icons.view_column : Icons.view_column_outlined, size: 20),
+                      label: Text(comparing ? '收起对照' : '定格对照'),
+                    ),
                   if (!narrow && widget.customTitle == null &&
                       stows.openDocumentTabs.value.length < 2)
                     IconButton(
@@ -3189,7 +3259,12 @@ class EditorState extends State<Editor> {
                   const SizedBox(width: 6),
                 ],
               ),
-        body: _wrapBodyWithScratchpad(body),
+        body: ReferenceWorkspace(
+          reference: comparing ? _reference : null,
+          onChange: _setReference,
+          onReplace: _capturing ? null : _pinReference,
+          editor: _wrapBodyWithScratchpad(body),
+        ),
         floatingActionButton:
             (DynamicMaterialApp.isFullscreen &&
                 !stows.editorToolbarShowInFullscreen.value)
@@ -3664,7 +3739,7 @@ class _EditorDocumentTabsBar extends StatelessWidget {
             ),
           ),
           child: SizedBox(
-            height: 34,
+            height: 42,
             child: Row(
               children: [
                 Expanded(
@@ -3731,10 +3806,10 @@ class _EditorDocumentTabsBar extends StatelessWidget {
                                     borderRadius: const .all(.circular(6)),
                                     onTap: () => onCloseTab(tabPath),
                                     child: Padding(
-                                      padding: const .all(2),
+                                      padding: const .all(6),
                                       child: Icon(
                                         Icons.close_rounded,
-                                        size: 13,
+                                        size: 15,
                                         color: cs.onSurfaceVariant,
                                       ),
                                     ),
