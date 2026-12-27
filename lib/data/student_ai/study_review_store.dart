@@ -342,10 +342,18 @@ class StudyReviewStore {
     return index;
   }
 
-  static var _writes = Future<void>.value();
+  static Future<void>? _writes;
   static Future<T> _write<T>(Future<T> Function() action) {
-    final task = _writes.then((_) => action());
-    _writes = task.then<void>((_) {}, onError: (Object _) {});
+    final previous = _writes;
+    final task = previous == null ? Future<T>.sync(action) : previous.then((_) => action());
+    // Release completed chains and the originating async context. Only
+    // overlapping writes need to wait for each other.
+    late final Future<void> tail;
+    void release() {
+      if (identical(tail, _writes)) _writes = null;
+    }
+    tail = task.then<void>((_) => release(), onError: (Object _) => release());
+    _writes = tail;
     return task;
   }
 

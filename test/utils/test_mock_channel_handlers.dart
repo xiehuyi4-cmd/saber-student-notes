@@ -30,6 +30,8 @@ void setupMockPathProvider() {
       .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
         if (methodCall.method == 'getApplicationDocumentsDirectory') {
           return '$tmpDir/saber-test-docs';
+        } else if (methodCall.method == 'getApplicationSupportDirectory') {
+          return '$tmpDir/saber-test-support-$pid';
         } else if (methodCall.method == 'getTemporaryDirectory') {
           return '$tmpDir/saber-test-tmp';
         }
