@@ -10,6 +10,7 @@ import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/tactile_press.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/student_ai/study_ai_config.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
@@ -197,6 +198,19 @@ class _StudyHubPageState extends State<StudyHubPage> {
       return;
     }
     GoRouter.of(context).push(RoutePaths.editFilePath(item.notePath));
+  }
+
+  void _openSourcePage(({String path, int index}) source) {
+    final exists = FileManager.doesFileExist(source.path + Editor.extension) ||
+        FileManager.doesFileExist(source.path + Editor.extensionOldJson);
+    final count = NoteProgressStore.of(source.path)?.totalPages;
+    if (!exists || (count != null && source.index >= count)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('找不到原笔记或页码已变化，仍可查看保存的题目截图。'),
+      ));
+      return;
+    }
+    GoRouter.of(context).push('${RoutePaths.editFilePath(source.path)}&page=${source.index}');
   }
 
   Future<void> _exportPdf(List<StudyReviewItem> filtered) async {
@@ -1259,6 +1273,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
     final cleanSource = item.sourceReference == null
         ? ''
         : StudyReviewStore.cleanDisplayPath(item.sourceReference!);
+    final source = StudyReviewStore.sourcePage(item.sourceReference);
 
     void refresh() {
       if (mounted) setState(() {});
@@ -1360,6 +1375,12 @@ class _StudyHubPageState extends State<StudyHubPage> {
                         ),
                       ],
                     ),
+                    if (source != null)
+                      TextButton.icon(
+                        onPressed: () => _openSourcePage(source),
+                        icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        label: Text('回到原题 · 第 ${source.index + 1} 页'),
+                      ),
                     if (item.tags.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Wrap(

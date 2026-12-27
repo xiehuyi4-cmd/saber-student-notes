@@ -16,6 +16,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
 import 'package:saber/data/tools/stylus_calibration.dart';
 import 'package:saber/data/version.dart' as version;
 import 'package:saber/i18n/strings.g.dart';
@@ -90,6 +91,14 @@ void main() {
     expect(await PdfEditorImage.resolvePage(document, 1), same(loaded));
     expect(document.requests, [2]);
     expect(document.pages[2].isLoaded, isFalse);
+  });
+
+  test('source page retains folders and rejects ambiguous or non-note references', () {
+    expect(StudyReviewStore.sourcePage('/力学/平衡 · 第 3 页'), (path: '/力学/平衡', index: 2));
+    for (final ref in ['平衡 · 第 3 页', '/平衡 · 第 0 页', '/力学 · 第 1、3 页',
+      '外部图片 · a.jpg', '/../平衡 · 第 2 页', '/力学/平衡 · 多页摘录']) {
+      expect(StudyReviewStore.sourcePage(ref), isNull);
+    }
   });
 
   test('stylus calibration rejects fixed pressure and ignores outliers', () {

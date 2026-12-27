@@ -53,6 +53,7 @@ class _FocusWritingState extends State<FocusWriting> {
   Timer? _restore;
   double? _dragX;
   double? _dragY;
+  final _paletteKey = GlobalKey();
 
   @override
   void initState() {
@@ -164,7 +165,7 @@ class _FocusWritingState extends State<FocusWriting> {
         button('随笔放大镜', Icons.zoom_in_rounded, () => setState(() {
           _strip = false;
           stows.focusMagnifier.value = !stows.focusMagnifier.value;
-        }), selected: stows.focusMagnifier.value),
+        }), selected: !_strip && stows.focusMagnifier.value),
       if (!compact)
         button('页边草稿', Icons.draw_outlined, widget.scratchpad, selected: widget.scratchpadOpen),
       PopupMenuButton<String>(
@@ -218,22 +219,30 @@ class _FocusWritingState extends State<FocusWriting> {
       clipBehavior: .antiAlias,
       child: Padding(
         padding: const .all(4),
-        child: SingleChildScrollView(
-          scrollDirection: .horizontal,
-          child: Row(
-            mainAxisSize: .min,
-            children: [
-              Icon(Icons.drag_indicator_rounded, color: cs.outline, size: 18),
-              button('退出专注书写', Icons.close_rounded, widget.exit),
-              if (!compact)
-                TextButton(
-                  onPressed: widget.pages,
-                  child: Text(widget.page, maxLines: 1),
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            SizedBox(
+              width: 28, height: 44,
+              child: Icon(Icons.drag_indicator_rounded, color: cs.outline, size: 18),
+            ),
+            button('退出专注书写', Icons.close_rounded, widget.exit),
+            if (!compact)
+              TextButton(
+                onPressed: widget.pages,
+                child: Text(widget.page, maxLines: 1),
+              ),
+            divider,
+            Flexible(
+              child: SingleChildScrollView(
+                scrollDirection: .horizontal,
+                child: Row(
+                  mainAxisSize: .min,
+                  children: left ? palette.reversed.toList() : palette,
                 ),
-              divider,
-              if (left) ...palette.reversed else ...palette,
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -307,12 +316,16 @@ class _FocusWritingState extends State<FocusWriting> {
                     opacity: _writing ? 0 : 1,
                     duration: const Duration(milliseconds: 115),
                     child: GestureDetector(
+                      key: _paletteKey,
+                      behavior: .opaque,
                       onPanUpdate: (event) {
-                        final box = context.findRenderObject()! as RenderBox;
-                        final at = box.globalToLocal(event.globalPosition);
+                        final palette = _paletteKey.currentContext?.size;
+                        if (palette == null) return;
                         setState(() {
-                          _dragX = (2 * at.dx / math.max(1, bounds.maxWidth) - 1).clamp(-1.0, 1.0);
-                          _dragY = (2 * at.dy / math.max(1, bounds.maxHeight) - 1).clamp(-1.0, 1.0);
+                          _dragX = ((_dragX ?? dock.x) + 2 * event.delta.dx /
+                              math.max(1, bounds.maxWidth - palette.width - 20)).clamp(-1.0, 1.0);
+                          _dragY = ((_dragY ?? dock.y) + 2 * event.delta.dy /
+                              math.max(1, bounds.maxHeight - palette.height - 20)).clamp(-1.0, 1.0);
                         });
                       },
                       onPanEnd: (_) => setState(() {

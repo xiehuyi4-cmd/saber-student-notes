@@ -93,6 +93,20 @@ class StudyReviewItem {
 
 /// Lightweight local store for spoiler-free mistake review cards and mastery state.
 class StudyReviewStore {
+  /// Only internal, unambiguous single-page references are navigable.
+  /// Old basename-only cards may refer to several courses with identical titles.
+  static ({String path, int index})? sourcePage(String? reference) {
+    if (reference == null || !reference.startsWith('/')) return null;
+    final match = RegExp(r'^(/.+) · 第 ([1-9][0-9]{0,7}) 页$').firstMatch(reference);
+    if (match == null) return null;
+    final path = match[1]!;
+    if (path.contains('\\') || path.contains('\x00') ||
+        path.substring(1).split('/').any((part) => part.isEmpty || part == '.' || part == '..')) {
+      return null;
+    }
+    return (path: path, index: int.parse(match[2]!) - 1);
+  }
+
   /// Increments whenever review items are added, modified, or deleted.
   static final revision = ValueNotifier<int>(0);
 

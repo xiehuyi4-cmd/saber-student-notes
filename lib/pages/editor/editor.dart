@@ -2722,7 +2722,7 @@ class EditorState extends State<Editor> {
       builder: (_) => StudentAiDialog(
         initialText: wholePage ? pieces.join('\n\n') : '',
         sourceImage: sourceImage,
-        sourceReference: '${coreInfo.fileName} · 第 ${pageIndex + 1} 页',
+        sourceReference: '${coreInfo.filePath} · 第 ${pageIndex + 1} 页',
         sourcePageIndex: pageIndex,
         pageCount: coreInfo.pages.length,
         capturePage: (index) => captureStudyPage(index),
@@ -3217,7 +3217,16 @@ class EditorState extends State<Editor> {
                       setState(() => _toolbarCollapsed = !_toolbarCollapsed);
                     },
                   ),
-                  if (canCompare)
+                  if (canCompare && width < 940)
+                    IconButton(
+                      key: const ValueKey('editor-compare'),
+                      tooltip: comparing ? '收起对照' : '定格对照',
+                      onPressed: _capturing || coreInfo.filePath.isEmpty
+                          ? null
+                          : comparing ? () => _setReference(null) : _pinReference,
+                      icon: Icon(comparing ? Icons.view_column : Icons.view_column_outlined, size: 20),
+                    )
+                  else if (canCompare)
                     TextButton.icon(
                       key: const ValueKey('editor-compare'),
                       onPressed: _capturing || coreInfo.filePath.isEmpty

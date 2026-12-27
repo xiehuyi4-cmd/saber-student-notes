@@ -72,6 +72,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
     ...widget.extraImages.where((e) => e.isNotEmpty),
   ];
   var activeImageIndex = 0;
+  late String? _sourceReference = widget.sourceReference;
 
   var busy = false;
   var generating = false;
@@ -233,6 +234,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         return;
       }
       setState(() {
+        _sourceReference = '按日期汇总 · 共 ${collected.length} 页';
         batchImages
           ..clear()
           ..addAll(collected);
@@ -267,7 +269,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         category: category,
         subject: selectedSubject,
         tags: selectedTags.toList(),
-        sourceReference: widget.sourceReference,
+        sourceReference: _sourceReference,
         targetNotebookPath: targetPath,
         mastery: mastery,
       );
@@ -341,6 +343,8 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         if (!mounted) return;
         final bytes = await capture(pageIndex);
         if (bytes.isNotEmpty) {
+          final source = StudyReviewStore.sourcePage(_sourceReference);
+          if (source != null) _sourceReference = '${source.path} · 多页摘录';
           batchImages.add(bytes);
           added++;
         }
@@ -533,6 +537,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
                                   ? null
                                   : () => setState(() {
                                         batchImages.removeAt(idx);
+                                        if (batchImages.isEmpty) _sourceReference = null;
                                         if (activeImageIndex >=
                                             batchImages.length) {
                                           activeImageIndex =
@@ -867,7 +872,7 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
                                 phonetic: item.phonetic,
                                 partOfSpeech: item.pos,
                                 meaning: item.meaning,
-                                sourceNotePath: widget.sourceReference,
+                                sourceNotePath: _sourceReference,
                                 sourcePageIndex: widget.sourcePageIndex,
                               );
                             }
@@ -984,9 +989,9 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if (widget.sourceReference != null)
+                          if (_sourceReference != null)
                             Text(
-                              '来源：${StudyReviewStore.cleanDisplayPath(widget.sourceReference!)}',
+                              '来源：${StudyReviewStore.cleanDisplayPath(_sourceReference!)}',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Theme.of(
