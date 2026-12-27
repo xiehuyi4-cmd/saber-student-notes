@@ -20,6 +20,7 @@ import 'package:saber/data/tools/shape_pen.dart';
 class CanvasPainter extends CustomPainter {
   const new({
     super.repaint,
+    this.liveOnly = false,
     this.invert = false,
     required this.strokes,
     required this.laserStrokes,
@@ -35,6 +36,7 @@ class CanvasPainter extends CustomPainter {
   });
 
   final bool invert;
+  final bool liveOnly;
   final List<Stroke> strokes;
   final List<LaserStroke> laserStrokes;
   final Stroke? currentStroke;
@@ -49,21 +51,33 @@ class CanvasPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (liveOnly) {
+      _drawCurrentStroke(canvas);
+      _drawDetectedShape(canvas);
+      return;
+    }
     final canvasRect = Offset.zero & size;
 
     _drawHighlighterStrokes(canvas, canvasRect);
     _drawNonHighlighterStrokes(canvas);
     _drawMemoryTapeStrokes(canvas);
+    final playing = page.playbackStroke;
+    if (playing != null && page.visible(playing)) {
+      canvas.drawPath(playing.highQualityPath, Paint()
+        ..style = .stroke
+        ..strokeWidth = 4
+        ..color = primaryColor.withValues(alpha: 0.45));
+    }
     for (final stroke in laserStrokes) _drawLaserStroke(canvas, stroke);
     _drawCurrentStroke(canvas);
-    _drawDetectedShape(canvas);
+    if (currentStroke != null) _drawDetectedShape(canvas);
     _drawSelection(canvas);
     _drawPageIndicator(canvas, size);
   }
 
   @override
   bool shouldRepaint(CanvasPainter oldDelegate) {
-    return false ||
+    return !liveOnly ||
         // Current stroke is being drawn, so always repaint if present
         (currentStroke != null || oldDelegate.currentStroke != null) ||
         // Laser strokes are always fading out, so always repaint if present
@@ -88,6 +102,7 @@ class CanvasPainter extends CustomPainter {
 
     Color? lastColor;
     for (final stroke in strokes) {
+      if (!page.visible(stroke)) continue;
       if (stroke.toolId != .highlighter) continue;
       if (MemoryTape.isTapeStroke(stroke)) continue;
 
@@ -112,6 +127,7 @@ class CanvasPainter extends CustomPainter {
     late final paint = Paint();
 
     for (final stroke in strokes) {
+      if (!page.visible(stroke)) continue;
       if (stroke.toolId == .highlighter) continue;
 
       var color = stroke.color.withInversion(invert);
@@ -160,6 +176,7 @@ class CanvasPainter extends CustomPainter {
   /// so covered formulas/answers stay hidden until tapped to reveal.
   void _drawMemoryTapeStrokes(Canvas canvas) {
     for (final stroke in strokes) {
+      if (!page.visible(stroke)) continue;
       if (!MemoryTape.isTapeStroke(stroke)) continue;
       final pts = stroke.pointVectors;
       if (pts.isEmpty) continue;
@@ -262,6 +279,14 @@ class CanvasPainter extends CustomPainter {
 
     // Current stroke always uses high quality
     canvas.drawPath(currentStroke!.highQualityPath, paint);
+    final tip = currentStroke!.predictedTip;
+    if (tip != null && currentStroke!.length > 0) {
+      final last = currentStroke!.lastSample;
+      canvas.drawLine(last, tip, Paint()
+        ..strokeCap = .round
+        ..strokeWidth = currentStroke!.options.size * 0.65
+        ..color = color);
+    }
   }
 
   void _drawLaserStroke(Canvas canvas, LaserStroke stroke) {

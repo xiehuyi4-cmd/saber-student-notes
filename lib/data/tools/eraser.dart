@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 
 import 'package:saber/data/tools/_tool.dart';
@@ -28,6 +30,57 @@ double sqrDistanceToSegment(Offset p, Offset a, Offset b) {
 }
 
 class Eraser extends Tool {
+  // Split line segments at their intersections with a circular eraser. Even a
+  // long straight line saved with only two vertices can be cut in the middle.
+  static List<Stroke>? cut(Stroke stroke, Offset center, double radius) {
+    if (stroke.isPolygonClosed || stroke.isEmpty) return null;
+    final r = radius + stroke.options.size * 0.35;
+    if (!stroke.lowQualityPath.getBounds().inflate(r).contains(center)) return null;
+    final points = stroke.pointVectors;
+    final result = <Stroke>[];
+    final part = <PointVector>[];
+    void finish() {
+      if (part.length > 1) {
+        result.add(stroke.copy()..replacePoints(List.of(part)));
+      }
+      part.clear();
+    }
+    if (points.length == 1) {
+      return (stroke.lastSample - center).distance <= r ? [] : null;
+    }
+    var hit = false;
+    for (var i = 1; i < points.length; i++) {
+      final a = points[i - 1];
+      final b = points[i];
+      final start = Offset(a.x, a.y) - center;
+      final d = Offset(b.x - a.x, b.y - a.y);
+      final len = d.distanceSquared;
+      if (len < 1e-9) continue;
+      final dot = start.dx * d.dx + start.dy * d.dy;
+      final det = dot * dot - len * (start.distanceSquared - r * r);
+      final roots = [0.0, if (det > 0) ...[
+        ((-dot - math.sqrt(det)) / len).clamp(0.0, 1.0),
+        ((-dot + math.sqrt(det)) / len).clamp(0.0, 1.0),
+      ], 1.0];
+      PointVector sample(double t) => PointVector(a.x + d.dx * t, a.y + d.dy * t,
+          lerpDouble(a.pressure, b.pressure, t));
+      for (var j = 1; j < roots.length; j++) {
+        final lo = roots[j - 1], hi = roots[j];
+        if (hi <= lo) continue;
+        if ((start + d * ((lo + hi) / 2)).distanceSquared < r * r) {
+          hit = true;
+          finish();
+        } else {
+          if (part.isEmpty) part.add(sample(lo));
+          part.add(sample(hi));
+        }
+      }
+    }
+    if (!hit) return null;
+    finish();
+    return result;
+  }
+
   final double size;
   late final double sqrSize = square(size);
 

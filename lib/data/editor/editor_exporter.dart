@@ -90,7 +90,7 @@ abstract class EditorExporter {
                   ).flatten();
 
                   final strokes = page.strokes.where(
-                    (stroke) => !shouldRasterizeStroke(stroke),
+                    (stroke) => page.visible(stroke) && !shouldRasterizeStroke(stroke),
                   );
                   for (final stroke in strokes) {
                     final strokeColor = PdfColor.fromInt(

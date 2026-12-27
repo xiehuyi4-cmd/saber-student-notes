@@ -11,6 +11,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/canvas/pencil_shader.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
+import 'package:saber/data/editor/studio.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:sbn/has_size.dart';
 
@@ -55,6 +56,12 @@ class EditorPage extends ChangeNotifier implements HasSize {
   FragmentShader? _pencilShader;
 
   final List<Stroke> strokes;
+  PageStudio studio = PageStudio();
+  final liveInk = ValueNotifier<int>(0);
+  Stroke? playbackStroke;
+  bool visible(Stroke stroke) => studio.layer(stroke.layerIndex).visible;
+  List<Stroke> get editableInk => strokes.where((s) =>
+      visible(s) && !studio.layer(s.layerIndex).locked).toList();
   final List<LaserStroke> laserStrokes;
   final List<EditorImage> images;
   final QuillStruct quill;
@@ -62,6 +69,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
   EditorImage? backgroundImage;
 
   bool get isEmpty =>
+      studio.empty &&
       strokes.isEmpty &&
       images.isEmpty &&
       quill.controller.document.isEmpty() &&
@@ -176,14 +184,20 @@ class EditorPage extends ChangeNotifier implements HasSize {
               assetCache: assetCache,
             )
           : null,
-    );
+    )..studio = PageStudio.decode(json['studio']);
   }
 
   Map<String, dynamic> toJson(OrderedAssetCache assets) => {
     'w': size.width,
     'h': size.height,
+    if (!studio.empty) 'studio': studio.encode(),
     if (strokes.isNotEmpty)
-      's': strokes.map((stroke) => stroke.toJson()).toList(),
+      's': [for (final stroke in strokes) {
+        ...stroke.toJson(),
+        if (stroke.layerIndex != 0) 'layer': stroke.layerIndex,
+        if (stroke.audioId != null) 'clip': stroke.audioId,
+        if (stroke.audioId != null) 'at': stroke.audioMs,
+      }],
     if (images.isNotEmpty)
       'i': images.map((image) => image.toJson(assets)).toList(),
     if (!quill.controller.document.isEmpty())
@@ -230,7 +244,10 @@ class EditorPage extends ChangeNotifier implements HasSize {
           fileVersion: fileVersion,
           pageIndex: pageIndex,
           page: page,
-        );
+        )
+          ..layerIndex = map['layer'] is int ? map['layer'] : 0
+          ..audioId = map['clip'] as String?
+          ..audioMs = map['at'] is int ? map['at'] : 0;
       })
       .where((element) => element != null)
       .cast<Stroke>()
@@ -291,6 +308,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
 
   @override
   void dispose() {
+    liveInk.dispose();
     quill.dispose();
     _pencilShader?.dispose();
     isRendered = false;
@@ -308,6 +326,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
   /// Call this method instead of [dispose] to dispose only the resources
   /// exclusive to the cloned page.
   void disposeClonedData() {
+    liveInk.dispose();
     quill.dispose();
     _pencilShader?.dispose();
     isRendered = false;
@@ -326,7 +345,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     images: images ?? this.images,
     quill: quill ?? this.quill,
     backgroundImage: backgroundImage ?? this.backgroundImage,
-  );
+  )..studio = studio;
 
   /// Clones this page for use in a screenshot.
   ///

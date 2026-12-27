@@ -20,6 +20,7 @@ class StudentAiDialog extends StatefulWidget {
     this.sourceImage,
     this.extraImages = const [],
     this.sourceReference,
+    this.sourceRegion,
     this.sourcePageIndex = 0,
     this.pageCount = 1,
     this.capturePage,
@@ -33,6 +34,7 @@ class StudentAiDialog extends StatefulWidget {
   final Uint8List? sourceImage;
   final List<Uint8List> extraImages;
   final String? sourceReference;
+  final Rect? sourceRegion;
   final int sourcePageIndex;
   final int pageCount;
   final Future<Uint8List> Function(int pageIndex)? capturePage;
@@ -270,6 +272,11 @@ class _StudentAiDialogState extends State<StudentAiDialog> {
         subject: selectedSubject,
         tags: selectedTags.toList(),
         sourceReference: _sourceReference,
+        sourceRegion: _sourceReference == widget.sourceReference &&
+            batchImages.length == 1 && widget.sourceRegion != null
+            ? [widget.sourceRegion!.left, widget.sourceRegion!.top,
+                widget.sourceRegion!.right, widget.sourceRegion!.bottom].join(',')
+            : null,
         targetNotebookPath: targetPath,
         mastery: mastery,
       );

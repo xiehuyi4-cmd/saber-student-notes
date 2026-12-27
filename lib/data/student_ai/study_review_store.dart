@@ -26,6 +26,7 @@ class StudyReviewItem {
     required this.mastery,
     required this.notePath,
     this.sourceReference,
+    this.sourceRegion,
     this.userNote = '',
     this.aiResult = '',
     this.imagePath,
@@ -39,6 +40,7 @@ class StudyReviewItem {
   final StudyMastery mastery;
   final String notePath;
   final String? sourceReference;
+  final String? sourceRegion;
   final String userNote;
   final String aiResult;
   final String? imagePath;
@@ -57,6 +59,7 @@ class StudyReviewItem {
     mastery: mastery ?? this.mastery,
     notePath: notePath,
     sourceReference: sourceReference,
+    sourceRegion: sourceRegion,
     userNote: userNote ?? this.userNote,
     aiResult: aiResult,
     imagePath: imagePath,
@@ -71,6 +74,7 @@ class StudyReviewItem {
     'mastery': mastery.name,
     'notePath': notePath,
     'sourceReference': sourceReference,
+    if (sourceRegion != null) 'sourceRegion': sourceRegion,
     'userNote': userNote,
     'aiResult': aiResult,
     'imagePath': imagePath,
@@ -85,6 +89,7 @@ class StudyReviewItem {
     mastery: StudyMastery.fromName(json['mastery'] as String?),
     notePath: (json['notePath'] as String?) ?? '',
     sourceReference: json['sourceReference'] as String?,
+    sourceRegion: json['sourceRegion'] as String?,
     userNote: (json['userNote'] as String?) ?? '',
     aiResult: (json['aiResult'] as String?) ?? '',
     imagePath: json['imagePath'] as String?,
@@ -179,6 +184,7 @@ class StudyReviewStore {
     required StudyMastery mastery,
     required String notePath,
     String? sourceReference,
+    String? sourceRegion,
     String userNote = '',
     String aiResult = '',
     Uint8List? imageBytes,
@@ -201,6 +207,7 @@ class StudyReviewStore {
       mastery: mastery,
       notePath: notePath,
       sourceReference: sourceReference,
+      sourceRegion: sourceRegion,
       userNote: userNote.trim(),
       aiResult: aiResult.trim(),
       imagePath: imagePath,

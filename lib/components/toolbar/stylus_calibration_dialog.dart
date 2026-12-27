@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/handwriting_beautifier.dart';
 import 'package:saber/data/tools/stylus_calibration.dart';
 
 class StylusCalibrationDialog extends StatefulWidget {
@@ -15,6 +16,39 @@ class _StylusCalibrationDialogState extends State<StylusCalibrationDialog> {
   StylusCalibration? _result;
   var _finger = false;
   var _preview = false;
+  var _personalize = true;
+
+  // Measure short direction reversals rather than treating a long turn or
+  // the corner of a Chinese character as vibration.
+  bool get _needsSteadying {
+    var count = 0;
+    var jitter = 0;
+    for (final line in _lines) {
+      for (var i = 2; i < line.length; i++) {
+        final a = line[i - 1].$1 - line[i - 2].$1;
+        final b = line[i].$1 - line[i - 1].$1;
+        if (a.distance < 0.15 || b.distance < 0.15) continue;
+        count++;
+        if (a.distance < 3 && b.distance < 3 && a.dx * b.dx + a.dy * b.dy < 0) jitter++;
+      }
+    }
+    return count > 12 && jitter / count > 0.07;
+  }
+
+  void _applyFeel() {
+    final steady = _needsSteadying;
+    final light = _result!.firm < 0.55;
+    final range = _result!.firm - _result!.light;
+    final options = stows.lastFountainPenOptions.value
+      ..smoothing = steady ? 0.62 : 0.42
+      ..streamline = steady ? 0.57 : 0.29
+      ..thinning = range > 0.38 ? 0.48 : 0.3;
+    HandwritingBeautifier.applyTaper(options, steady ? 0.35 : 0.23);
+    stows.handwritingBeautifyLevel.value = steady ? .crisp : .natural;
+    stows.stylusPressureCurve.value = light ? .lightEffortless : .balanced;
+    stows.calligraphyNibProfile.value = range > 0.38 ? .roundPen : .gelBullet;
+    stows.lastFountainPenOptions.notifyListeners();
+  }
 
   void _sample(PointerEvent event) {
     if (event is PointerDownEvent && _pointer == null) {
@@ -70,7 +104,7 @@ class _StylusCalibrationDialogState extends State<StylusCalibrationDialog> {
         ? '已采集到有效压感，可以先试写再应用'
         : count >= 3
         ? '压感变化较小，请再画一条由轻到重的长线'
-        : '用手写笔分别轻写、正常写、稍用力写，每次写完抬笔';
+        : '轻写、正常写、稍用力写三条曲线，再试写「永」和 x²';
     final height = (MediaQuery.sizeOf(context).height * 0.31).clamp(130.0, 238.0);
     return AlertDialog(
       title: const Text('手写笔校准'),
@@ -119,7 +153,15 @@ class _StylusCalibrationDialogState extends State<StylusCalibrationDialog> {
                 TextButton(onPressed: _clear, child: const Text('重写')),
               ],
             ),
-            Text('仅在本机保存钢笔压感范围，试写笔迹不会保存。',
+            if (ready)
+              CheckboxListTile(
+                dense: true,
+                contentPadding: .zero,
+                value: _personalize,
+                title: Text('同时匹配笔感 · ${_needsSteadying ? '清晰工整' : '自然微修'} · ${_result!.firm - _result!.light > 0.38 ? '圆尖钢笔' : '子弹中性笔'}'),
+                onChanged: (v) => setState(() => _personalize = v ?? false),
+              ),
+            Text('仅在本机保存设置，试写笔迹不会保存。移除校准只重置压感范围。',
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
           ],
         ),
@@ -137,6 +179,7 @@ class _StylusCalibrationDialogState extends State<StylusCalibrationDialog> {
         FilledButton(
           onPressed: ready ? () {
             stows.stylusCalibration.value = _result!.encode();
+            if (_personalize) _applyFeel();
             Navigator.pop(context, true);
           } : null,
           child: const Text('应用校准'),

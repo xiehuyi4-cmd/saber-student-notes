@@ -17,6 +17,10 @@ class FocusWriting extends StatefulWidget {
     super.key,
     required this.position,
     required this.writeEnlarged,
+    required this.studio,
+    required this.partial,
+    required this.recording,
+    required this.playing,
     required this.tool,
     required this.choose,
     required this.undo,
@@ -29,6 +33,10 @@ class FocusWriting extends StatefulWidget {
   });
 
   final ValueNotifier<Offset?> position;
+  final ValueChanged<String> studio;
+  final bool partial;
+  final bool recording;
+  final bool playing;
   final void Function(PointerEvent, Offset) writeEnlarged;
   final Tool tool;
   final ValueChanged<Tool> choose;
@@ -49,6 +57,9 @@ class _FocusWritingState extends State<FocusWriting> {
   var _tucked = false;
   var _bottom = false;
   var _strip = false;
+  var _pure = false;
+  var _intro = false;
+  Timer? _welcome;
   Timer? _restore;
   double? _dragX;
   double? _dragY;
@@ -58,6 +69,13 @@ class _FocusWritingState extends State<FocusWriting> {
   void initState() {
     super.initState();
     widget.position.addListener(_handlePen);
+    if (!stows.focusCalibratedIntro.value && stows.stylusCalibration.value.isEmpty) {
+      _intro = true;
+      stows.focusCalibratedIntro.value = true;
+      _welcome = Timer(const Duration(seconds: 7), () {
+        if (mounted) setState(() => _intro = false);
+      });
+    }
   }
 
   void _handlePen() {
@@ -67,7 +85,11 @@ class _FocusWritingState extends State<FocusWriting> {
     } else {
       _restore?.cancel();
       _restore = Timer(const Duration(milliseconds: 550), () {
-        if (mounted) setState(() => _writing = false);
+        if (mounted) setState(() {
+          _writing = false;
+          _intro = false;
+          if (_pure) _tucked = true;
+        });
       });
     }
   }
@@ -75,6 +97,7 @@ class _FocusWritingState extends State<FocusWriting> {
   @override
   void dispose() {
     widget.position.removeListener(_handlePen);
+    _welcome?.cancel();
     _restore?.cancel();
     super.dispose();
   }
@@ -133,7 +156,7 @@ class _FocusWritingState extends State<FocusWriting> {
         }, selected: active),
       button('荧光笔', Icons.border_color_rounded,
         () => widget.choose(Highlighter.currentHighlighter), selected: widget.tool is Highlighter),
-      button('橡皮', Icons.auto_fix_normal_rounded,
+      button(widget.partial ? '局部橡皮' : '橡皮', widget.partial ? Icons.remove_circle_outline : Icons.auto_fix_normal_rounded,
         () => widget.choose(widget.tool is Eraser ? pen : Eraser()), selected: widget.tool is Eraser),
       divider,
       for (final (color, label) in const [
@@ -172,6 +195,20 @@ class _FocusWritingState extends State<FocusWriting> {
         icon: const Icon(Icons.tune_rounded, size: 20),
         onSelected: (choice) {
           switch (choice) {
+            case 'pure':
+              setState(() {
+                _pure = !_pure;
+                _tucked = _pure;
+                _intro = false;
+              });
+            case 'prediction':
+              setState(() => stows.focusPrediction.value = !stows.focusPrediction.value);
+            case 'layers':
+            case 'links':
+            case 'audio':
+            case 'clip':
+            case 'erase':
+              widget.studio(choice);
             case 'calibrate':
               _configure(true);
             case 'pen':
@@ -195,8 +232,15 @@ class _FocusWritingState extends State<FocusWriting> {
           }
         },
         itemBuilder: (_) => [
+          PopupMenuItem(value: 'erase', child: Text(widget.partial ? '切换为整笔橡皮' : '切换为局部橡皮')),
+          const PopupMenuItem(value: 'layers', child: Text('手写图层')),
+          const PopupMenuItem(value: 'links', child: Text('跨页关联')),
+          const PopupMenuItem(value: 'clip', child: Text('摘录错题与 AI 整理')),
+          const PopupMenuItem(value: 'audio', child: Text('课堂录音与回放')),
           const PopupMenuItem(value: 'calibrate', child: Text('校准钢笔压感')),
           const PopupMenuItem(value: 'pen', child: Text('笔感与防抖')),
+          PopupMenuItem(value: 'prediction', child: Text(stows.focusPrediction.value ? '关闭笔迹预测' : '开启笔迹预测')),
+          PopupMenuItem(value: 'pure', child: Text(_pure ? '退出纯净模式' : '纯净模式 · 点边缘唤回')),
           if (compact) PopupMenuItem(value: 'pages', child: Text('页面 · ${widget.page}')),
           PopupMenuItem(value: 'hand', child: Text(left ? '改用右手布局' : '改用左手布局')),
           if (compact) PopupMenuItem(value: 'zoom',
@@ -252,6 +296,32 @@ class _FocusWritingState extends State<FocusWriting> {
     final left = stows.focusLeftHanded.value;
     return Stack(
       children: [
+        if (!widget.scratchpadOpen && !_strip)
+          Positioned(
+            right: left ? null : 6, left: left ? 6 : null, top: 100, bottom: 84,
+            child: Center(child: GestureDetector(
+              behavior: .opaque,
+              onTap: widget.scratchpad,
+              onHorizontalDragEnd: (details) => widget.scratchpad(),
+              child: SizedBox(width: 22, height: 88,
+                child: Center(child: Container(width: 4, height: 42,
+                  decoration: BoxDecoration(
+                    color: ColorScheme.of(context).outline.withValues(alpha: _writing || _pure ? 0 : 0.42),
+                    borderRadius: const .all(.circular(4)),
+                  )))),
+            )),
+          ),
+        if (_intro && !_writing && !_strip)
+          Positioned(left: 0, right: 0, bottom: 26, child: Center(
+            child: FilledButton.tonalIcon(
+              icon: const Icon(Icons.gesture, size: 18),
+              label: const Text('首次试写 · 匹配我的笔感'),
+              onPressed: () {
+                setState(() => _intro = false);
+                _configure(true);
+              },
+            ),
+          )),
         if (_strip)
           Positioned.fill(child: SafeArea(
             child: WritingStrip(
@@ -299,7 +369,15 @@ class _FocusWritingState extends State<FocusWriting> {
               }),
             ),
           ),
-        SafeArea(
+        if (_pure && _tucked)
+          Positioned(
+            top: 0, left: 0, right: 0, height: 42,
+            child: GestureDetector(
+              behavior: .opaque,
+              onTap: () => setState(() => _tucked = false),
+            ),
+          )
+        else SafeArea(
           child: LayoutBuilder(builder: (context, bounds) {
             final dock = Alignment(
               _dragX ?? (left ? -0.75 : 0.75),
@@ -345,6 +423,16 @@ class _FocusWritingState extends State<FocusWriting> {
             );
           }),
         ),
+        if (widget.recording || widget.playing)
+          Positioned(
+            left: 14, top: 80,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: widget.recording ? const Color(0xffa33131) : null),
+              icon: const Icon(Icons.stop_rounded, size: 18),
+              onPressed: () => widget.studio('stop'),
+              label: Text(widget.recording ? '录音中 · 停止' : '回放中 · 点笔迹定位 · 停止'),
+            ),
+          ),
       ],
     );
   }

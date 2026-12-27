@@ -175,6 +175,12 @@ class Stows {
   final focusMagnifier = PlainStow(
     'focusMagnifier', false, volatile: !_isOnMainIsolate,
   );
+  final focusPrediction = PlainStow(
+    'focusPrediction', true, volatile: !_isOnMainIsolate,
+  );
+  final focusCalibratedIntro = PlainStow(
+    'focusCalibratedIntro', false, volatile: !_isOnMainIsolate,
+  );
   final editorFingerDrawing = PlainStow(
     'editorFingerDrawing',
     true,

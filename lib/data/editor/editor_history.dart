@@ -24,6 +24,9 @@ class EditorHistory {
   /// The last saved state in the history.
   /// This is used to determine whether an autosave is needed.
   Historic? _lastSaved;
+  var _metadata = 0;
+  var _savedMetadata = 0;
+  void metadataChanged() => _metadata++;
 
   /// True if redo is possible.
   /// We don't directly clear [_future] because we sometimes need to
@@ -90,7 +93,11 @@ class EditorHistory {
   /// Later strokes and undo operations must remain dirty after that write.
   void Function() captureSavePoint() {
     final snapshot = _past.lastOrNull;
-    return () => _lastSaved = snapshot;
+    final revision = _metadata;
+    return () {
+      _lastSaved = snapshot;
+      _savedMetadata = revision;
+    };
   }
 
   /// Marks the last change as saved to disk.
@@ -98,6 +105,7 @@ class EditorHistory {
   /// whether the current state is saved or not.
   void markLastChangeAsSaved() {
     _lastSaved = _past.lastOrNull;
+    _savedMetadata = _metadata;
   }
 
   /// Whether the current state is saved to disk.
@@ -106,7 +114,7 @@ class EditorHistory {
   /// not whether _past is empty. This is because _past items can be discarded
   /// if the history exceeds [maxHistoryLength].
   bool get isCurrentStateSaved {
-    return _past.lastOrNull == _lastSaved;
+    return _past.lastOrNull == _lastSaved && _metadata == _savedMetadata;
   }
 
   /// Discard only the exact change created by the rejected touch gesture.
@@ -167,6 +175,11 @@ sealed class Historic {
   /// The reverse of this change,
   /// e.g. switching between [HistoricAdd] and [HistoricDelete].
   Historic reverse();
+}
+
+class const HistoricEdit(final VoidCallback restore, final VoidCallback apply) extends Historic {
+  @override
+  HistoricEdit reverse() => HistoricEdit(apply, restore);
 }
 
 /// A stroke or image was drawn/added.

@@ -48,6 +48,11 @@ class Stroke {
   bool get isPolygonClosed => false;
 
   int pageIndex;
+  var layerIndex = 0;
+  String? audioId;
+  var audioMs = 0;
+  Offset? predictedTip;
+  Offset get lastSample => Offset(points.last.x, points.last.y);
   HasSize page;
   final ToolId toolId;
 
@@ -505,7 +510,11 @@ class Stroke {
     pageIndex: pageIndex,
     page: page,
     toolId: toolId,
-  )..points.addAll(points);
+  )
+    ..layerIndex = layerIndex
+    ..audioId = audioId
+    ..audioMs = audioMs
+    ..points.addAll(points);
 }
 
 class StrokeQuality {

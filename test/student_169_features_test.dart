@@ -13,11 +13,15 @@ import 'package:saber/components/toolbar/stylus_calibration_dialog.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/studio.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/student_ai/study_review_store.dart';
+import 'package:saber/data/student_scratchpad_store.dart';
+import 'package:saber/data/tools/eraser.dart';
+import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/stylus_calibration.dart';
 import 'package:saber/data/version.dart' as version;
 import 'package:saber/i18n/strings.g.dart';
@@ -100,6 +104,61 @@ void main() {
       '外部图片 · a.jpg', '/../平衡 · 第 2 页', '/力学/平衡 · 多页摘录']) {
       expect(StudyReviewStore.sourcePage(ref), isNull);
     }
+  });
+
+  test('page metadata and drafts survive a save without sharing state', () {
+    final p = PageStudio();
+    final anchor = p.ensureAnchor();
+    p.links.add(PageStudio.id());
+    p.layers.add(InkLayer('推导', locked: true, visible: false));
+    p.recordings[PageStudio.id()] = '第一讲';
+    p.margin = ScratchpadData(pages: [[ScratchpadStroke(colorValue: 1,
+      strokeWidth: 3, points: [const Offset(-132, 2500)])]]);
+    final saved = PageStudio.decode(p.encode());
+    expect(saved.anchor, anchor);
+    expect(saved.links, p.links);
+    expect(saved.recordings, p.recordings);
+    expect(saved.layers.last.locked, isTrue);
+    expect(saved.layers.last.visible, isFalse);
+    expect(saved.margin!.pages.first.first.points.single, const Offset(-132, 2500));
+    expect(PageStudio.decode(null).empty, isTrue);
+    final history = EditorHistory();
+    history.metadataChanged();
+    final acknowledge = history.captureSavePoint();
+    history.metadataChanged();
+    acknowledge();
+    expect(history.isCurrentStateSaved, isFalse);
+  });
+
+  test('partial eraser splits sparse strokes and keeps layer and recording cues', () {
+    final page = EditorPage();
+    final pen = Pen.fountainPen();
+    pen.onDragStart(const Offset(100, 120), page, 0, 0.2);
+    pen.onDragUpdate(const Offset(340, 120), 0.6);
+    final line = pen.onDragEnd()!;
+    line.layerIndex = 1;
+    line.audioMs = 250;
+    line.audioId = 'sample';
+    final result = Eraser.cut(line, const Offset(210, 120), 9)!;
+    expect(result, hasLength(2));
+    expect(result.first.lastSample.dx, lessThan(210));
+    expect(result.last.pointVectors.first.x, greaterThan(210));
+    expect(result.last.audioMs, 250);
+    expect(result.last.layerIndex, 1);
+    expect(line.length, 2);
+    expect(Eraser.cut(line, const Offset(400, 200), 5), isNull);
+    page.dispose();
+  });
+
+  test('prediction is bounded and disappears at a corner or a pause', () {
+    final tip = InkPrediction()..start(Offset.zero, Duration.zero);
+    tip.update(const Offset(10, 0), const Duration(milliseconds: 6));
+    tip.update(const Offset(20, 0), const Duration(milliseconds: 12));
+    expect(tip.tip!.dx, inInclusiveRange(20, 26));
+    tip.update(const Offset(20, 10), const Duration(milliseconds: 18));
+    expect(tip.tip, isNull);
+    tip.update(const Offset(20, 50), const Duration(milliseconds: 100));
+    expect(tip.tip, isNull);
   });
 
   test('stylus calibration rejects fixed pressure and ignores outliers', () {

@@ -28,6 +28,8 @@ class StudentScratchpadPanel extends StatefulWidget {
     required this.onMinimize,
     required this.onClose,
     this.penOnly = false,
+    this.draft,
+    this.onDraftChanged,
     this.opacity = 0.94,
     this.onOpacityChanged,
     this.onHeaderPanUpdate,
@@ -39,6 +41,8 @@ class StudentScratchpadPanel extends StatefulWidget {
   final VoidCallback onMinimize;
   final VoidCallback onClose;
   final bool penOnly;
+  final ScratchpadData? draft;
+  final ValueChanged<ScratchpadData>? onDraftChanged;
   final double opacity;
   final ValueChanged<double>? onOpacityChanged;
   final GestureDragUpdateCallback? onHeaderPanUpdate;
@@ -88,25 +92,38 @@ class _StudentScratchpadPanelState extends State<StudentScratchpadPanel> {
   @override
   void initState() {
     super.initState();
-    _loadInitial();
+    if (widget.onDraftChanged != null) {
+      data = widget.draft ?? data;
+    } else {
+      _loadInitial();
+    }
   }
 
   @override
   void dispose() {
     saveTimer?.cancel();
-    unawaited(StudentScratchpadStore.save(data));
+    if (widget.onDraftChanged == null && _loaded) {
+      unawaited(StudentScratchpadStore.save(data));
+    }
     super.dispose();
   }
 
+  var _loaded = false;
   Future<void> _loadInitial() async {
     final loaded = await StudentScratchpadStore.load();
     if (!mounted) return;
     setState(() {
-      data = loaded;
+      if (!_loaded) data = loaded;
+      _loaded = true;
     });
   }
 
   void _scheduleSave() {
+    if (widget.onDraftChanged != null) {
+      widget.onDraftChanged!(data);
+      return;
+    }
+    _loaded = true;
     saveTimer?.cancel();
     saveTimer = Timer(const Duration(milliseconds: 450), () {
       unawaited(StudentScratchpadStore.save(data));

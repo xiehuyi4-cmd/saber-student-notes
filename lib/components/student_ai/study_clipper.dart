@@ -313,6 +313,7 @@ abstract class StudyClipper {
           barrierDismissible: false,
           builder: (_) => StudentAiDialog(
             sourceImage: selection.bytes,
+            sourceRegion: selection.wholePage ? null : selection.pageFraction,
             sourceReference: formatPagesReference(path, [pageIndex]),
             sourcePageIndex: pageIndex,
             pageCount: core.pages.length,

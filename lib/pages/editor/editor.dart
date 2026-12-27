@@ -17,6 +17,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas.dart';
@@ -46,6 +47,7 @@ import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/studio.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -74,10 +76,12 @@ import 'package:saber/pages/home/whiteboard.dart';
 import 'package:sbn/change.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 
+part 'studio_actions.dart';
+
 class const _PhotoInfo(final Uint8List bytes, final String extension);
 
 class Editor extends StatefulWidget {
-  new({super.key, String? path, this.customTitle, this.pdfPath, this.reference, this.startPage})
+  new({super.key, String? path, this.customTitle, this.pdfPath, this.reference, this.startPage, this.startRegion})
     : initialPath = path != null
           ? Future.value(path)
           : FileManager.newFilePath('/'),
@@ -90,6 +94,7 @@ class Editor extends StatefulWidget {
   final String? pdfPath;
   final PageReference? reference;
   final int? startPage;
+  final String? startRegion;
 
   /// The file extension used by the app.
   /// Files with this extension are
@@ -208,6 +213,14 @@ class EditorState extends State<Editor> {
   var _exitingAfterSave = false;
   late var _toolbarCollapsed = !needsNaming && widget.pdfPath == null;
   var _focusWriting = false;
+  var _partial = false;
+  List<Stroke>? _beforeCut;
+  Offset? _lastCut;
+  final _prediction = InkPrediction();
+  final _sound = _Lecture();
+  void _refreshStudio() {
+    if (mounted) setState(() {});
+  }
   final _penPosition = ValueNotifier<Offset?>(null);
 
   void _chooseFocusTool(Tool tool) {
@@ -221,6 +234,11 @@ class EditorState extends State<Editor> {
 
   void _toggleFocusWriting() {
     if (_penPosition.value != null) return;
+    if (_focusWriting) {
+      _partial = false;
+      unawaited(_stopLecture());
+      if (_scratchpadOpen) _scratchpadOpen = false;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     if (!_focusWriting) {
       Select.currentSelect.unselect();
@@ -265,7 +283,8 @@ class EditorState extends State<Editor> {
     DynamicMaterialApp.addFullscreenListener(_setState);
     Pen.onHoldShapeChanged = _onHoldShapeChanged;
 
-    _lifecycle = AppLifecycleListener(onInactive: _rememberPage);
+    _lifecycle = AppLifecycleListener(onInactive: _rememberPage,
+        onHide: () => unawaited(_stopLecture()));
     _transformationController.addListener(_onViewportChanged);
     _initAsync();
     _assignKeybindings();
@@ -372,6 +391,9 @@ class EditorState extends State<Editor> {
     } else {
       _syncNoteProgressAndTabs(page: coreInfo.initialPageIndex ?? 0);
       setState(() {});
+      if (widget.startRegion != null && widget.startPage != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _revealRegion());
+      }
       if (!coreInfo.readOnly &&
           coreInfo.pages.isNotEmpty &&
           coreInfo.pages.first.backgroundImage != null) {
@@ -564,6 +586,8 @@ class EditorState extends State<Editor> {
     if (changesPages) _beforePageChange();
 
     switch (historic) {
+      case (final HistoricEdit edit):
+        edit.restore();
       case (final HistoricPageMove historic):
         coreInfo.pages.insert(historic.from, coreInfo.pages.removeAt(historic.to));
 
@@ -814,6 +838,18 @@ class EditorState extends State<Editor> {
     }
 
     dragPageIndex = onWhichPageIsFocalPoint(details.focalPoint);
+    if (dragPageIndex != null) {
+      final page = coreInfo.pages[dragPageIndex!];
+      if (_focusWriting && _sound.playing != null) {
+        _seekInk(page, details.focalPoint);
+        return false;
+      }
+      if (currentTool is Pen &&
+          (page.studio.writing.locked || !page.studio.writing.visible)) {
+        _notice('当前图层已锁定或隐藏，请在图层中切换');
+        return false;
+      }
+    }
     return dragPageIndex != null;
   }
 
@@ -829,17 +865,23 @@ class EditorState extends State<Editor> {
     history.canRedo = false;
 
     if (currentTool is Pen) {
+      _prediction.start(position, details.sourceTimeStamp);
+      _sound.penTime = _sound.watch.elapsedMilliseconds;
       (currentTool as Pen).onDragStart(
         position,
         page,
         dragPageIndex!,
         currentPressure,
       );
+    } else if (currentTool is Eraser && _focusWriting && _partial) {
+      _beforeCut = List.of(page.strokes);
+      _lastCut = null;
+      _cutInk(page, position);
     } else if (currentTool is Eraser) {
       _erasureIndices.clear();
       for (final stroke in (currentTool as Eraser).checkForOverlappingStrokes(
         position,
-        page.strokes,
+        page.editableInk,
       )) {
         _eraseStroke(page, stroke);
       }
@@ -879,14 +921,20 @@ class EditorState extends State<Editor> {
 
     if (currentTool is Pen) {
       (currentTool as Pen).onDragUpdate(position, currentPressure);
-      page.redrawStrokes();
+      if (_focusWriting && stows.focusPrediction.value && currentTool is! Highlighter) {
+        _prediction.update(position, details.sourceTimeStamp);
+        Pen.currentStroke?.predictedTip = _prediction.tip;
+      }
+      page.liveInk.value++;
+    } else if (currentTool is Eraser && _beforeCut != null) {
+      _cutInk(page, position);
     } else if (currentTool is Eraser) {
       // A second finger turns this gesture into a pinch-to-zoom:
       // stop erasing (already-erased strokes are restored in isDrawGesture).
       if (lastSeenPointerCount >= 2) return;
       final overlapping = (currentTool as Eraser).checkForOverlappingStrokes(
         position,
-        page.strokes,
+        page.editableInk,
       );
       if (overlapping.isNotEmpty) {
         for (final stroke in overlapping) {
@@ -1038,6 +1086,12 @@ class EditorState extends State<Editor> {
         final newStroke = (currentTool as Pen).onDragEnd();
         if (newStroke == null) return;
         if (newStroke.isEmpty) return;
+        newStroke.predictedTip = null;
+        newStroke.layerIndex = page.studio.active;
+        if (_sound.recording != null) {
+          newStroke.audioId = _sound.recording;
+          newStroke.audioMs = _sound.penTime;
+        }
 
         // Short tap on an existing Memory Tape strip toggles reveal/cover
         // instead of committing an accidental ink dot on top of the tape.
@@ -1047,7 +1101,7 @@ class EditorState extends State<Editor> {
             .distance;
         if (pts.length <= 8 && tapSpan < 11.0) {
           final hitTape = MemoryTape.hitTestTape(
-            page.strokes,
+            page.editableInk,
             Offset(pts.last.x, pts.last.y),
           );
           if (hitTape != null) {
@@ -1077,7 +1131,7 @@ class EditorState extends State<Editor> {
             currentTool is! Highlighter) {
           final erased = ScribbleEraser.findStrokesToErase(
             newStroke,
-            page.strokes,
+            page.editableInk,
           );
           if (erased.isNotEmpty) {
             for (final stroke in erased) {
@@ -1125,6 +1179,21 @@ class EditorState extends State<Editor> {
         if (_drawPointerKind == PointerDeviceKind.touch) {
           _lastTouchGestureChange = change;
         }
+      } else if (currentTool is Eraser && _beforeCut != null) {
+        final before = _beforeCut!;
+        final after = List<Stroke>.of(page.strokes);
+        _beforeCut = null;
+        _lastCut = null;
+        void restore(List<Stroke> ink) {
+          page.strokes..clear()..addAll(ink);
+          page.redrawStrokes();
+        }
+        if (before.length != after.length ||
+            before.asMap().entries.any((e) => after[e.key] != e.value)) {
+          history.recordChange(HistoricEdit(() => restore(before), () => restore(after)));
+        } else {
+          shouldSave = false;
+        }
       } else if (currentTool is Eraser) {
         final erased = (currentTool as Eraser).onDragEnd();
         if (stylusButtonWasPressed || stows.disableEraserAfterUse.value) {
@@ -1161,7 +1230,7 @@ class EditorState extends State<Editor> {
           select.selectResult.pageIndexStart = select.selectResult.pageIndex;
         } else {
           shouldSave = false;
-          select.onDragEnd(page.strokes, page.images);
+          select.onDragEnd(page.editableInk, page.images);
 
           if (select.selectResult.isEmpty) {
             Select.currentSelect.unselect();
@@ -1650,7 +1719,11 @@ class EditorState extends State<Editor> {
         final maxH = constraints.maxHeight;
 
         Widget buildPanel({GestureDragUpdateCallback? onHeaderPanUpdate}) {
+          final page = coreInfo.pages[currentPageIndex];
           return StudentScratchpadPanel(
+            key: _focusWriting ? ObjectKey(page) : null,
+            draft: _focusWriting ? page.studio.margin : null,
+            onDraftChanged: _focusWriting ? (data) => _saveMargin(page, data) : null,
             penOnly: _focusWriting,
             dockMode: mode,
             onDockModeChanged: _setScratchpadDockMode,
@@ -2705,6 +2778,7 @@ class EditorState extends State<Editor> {
     }
     if (!mounted) return;
     var wholePage = true;
+    Rect? sourceRegion;
     if (sourceImage != null) {
       final selected = await showDialog<StudyRegionSelection>(
         context: context, barrierDismissible: false,
@@ -2713,6 +2787,7 @@ class EditorState extends State<Editor> {
       if (!mounted || selected == null) return;
       sourceImage = selected.bytes;
       wholePage = selected.wholePage;
+      if (!wholePage) sourceRegion = selected.pageFraction;
     }
     final warning = '${pdfFailed ? '部分 PDF 文字提取失败。' : ''}'
         '${captureFailed ? '原页截图失败。' : ''}';
@@ -2722,6 +2797,7 @@ class EditorState extends State<Editor> {
       builder: (_) => StudentAiDialog(
         initialText: wholePage ? pieces.join('\n\n') : '',
         sourceImage: sourceImage,
+        sourceRegion: sourceRegion,
         sourceReference: '${coreInfo.filePath} · 第 ${pageIndex + 1} 页',
         sourcePageIndex: pageIndex,
         pageCount: coreInfo.pages.length,
@@ -2974,6 +3050,10 @@ class EditorState extends State<Editor> {
         children: [
           SafeArea(child: canvas),
           FocusWriting(
+            studio: _studioAction,
+            partial: _partial,
+            recording: _sound.recording != null,
+            playing: _sound.playing != null,
             writeEnlarged: (event, target) =>
                 _canvasGestureDetectorKey.currentState?.writeEnlarged(event, target),
             position: _penPosition,
@@ -3747,6 +3827,7 @@ class EditorState extends State<Editor> {
   @override
   void dispose() {
     _positionTimer?.cancel();
+    _sound.dispose();
     _penPosition.dispose();
     _lifecycle.dispose();
     _transformationController.removeListener(_onViewportChanged);

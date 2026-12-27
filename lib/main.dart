@@ -264,6 +264,7 @@ class const App({super.key}) extends StatefulWidget {
           pdfPath: state.uri.queryParameters['pdfPath'],
           reference: state.extra is PageReference ? state.extra as PageReference : null,
           startPage: int.tryParse(state.uri.queryParameters['page'] ?? ''),
+          startRegion: state.uri.queryParameters['region'],
         ),
       ),
       GoRoute(

@@ -200,7 +200,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
     GoRouter.of(context).push(RoutePaths.editFilePath(item.notePath));
   }
 
-  void _openSourcePage(({String path, int index}) source) {
+  void _openSourcePage(({String path, int index}) source, String? region) {
     final exists = FileManager.doesFileExist(source.path + Editor.extension) ||
         FileManager.doesFileExist(source.path + Editor.extensionOldJson);
     final count = NoteProgressStore.of(source.path)?.totalPages;
@@ -210,7 +210,8 @@ class _StudyHubPageState extends State<StudyHubPage> {
       ));
       return;
     }
-    GoRouter.of(context).push('${RoutePaths.editFilePath(source.path)}&page=${source.index}');
+    final target = region == null ? '' : '&region=${Uri.encodeQueryComponent(region)}';
+    GoRouter.of(context).push('${RoutePaths.editFilePath(source.path)}&page=${source.index}$target');
   }
 
   Future<void> _exportPdf(List<StudyReviewItem> filtered) async {
@@ -1377,9 +1378,9 @@ class _StudyHubPageState extends State<StudyHubPage> {
                     ),
                     if (source != null)
                       TextButton.icon(
-                        onPressed: () => _openSourcePage(source),
+                        onPressed: () => _openSourcePage(source, item.sourceRegion),
                         icon: const Icon(Icons.menu_book_outlined, size: 18),
-                        label: Text('回到原题 · 第 ${source.index + 1} 页'),
+                        label: Text('回到原题 · 第 ${source.index + 1} 页${hasImage ? '   双击摘录也可返回' : ''}'),
                       ),
                     if (item.tags.isNotEmpty) ...[
                       const SizedBox(height: 12),
@@ -1441,6 +1442,7 @@ class _StudyHubPageState extends State<StudyHubPage> {
                     children: [
                       GestureDetector(
                         onTap: () => _openImageLightbox(item.imagePath!),
+                        onDoubleTap: source == null ? null : () => _openSourcePage(source, item.sourceRegion),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(
                             minHeight: 160,

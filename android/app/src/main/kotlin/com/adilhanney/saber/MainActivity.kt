@@ -19,6 +19,12 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val lecture by lazy { LectureAudio(this) }
+
+    override fun onStop() {
+        lecture.finish()
+        super.onStop()
+    }
     private val importExecutor = Executors.newSingleThreadExecutor()
 
     // Let VIEW and SEND use the same background content-URI import path.
@@ -35,6 +41,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/lecture")
+            .setMethodCallHandler(lecture)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.saberstudent.notes/import")
             .setMethodCallHandler { call, result ->
                 if (call.method != "copyContentUri") {

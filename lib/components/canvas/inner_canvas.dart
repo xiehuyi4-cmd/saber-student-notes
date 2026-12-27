@@ -117,7 +117,8 @@ class _InnerCanvasState extends State<InnerCanvas> {
           )
         : null;
 
-    return RepaintBoundary(
+    final live = widget.currentStroke;
+    final paper = RepaintBoundary(
       child: CustomPaint(
         painter: CanvasBackgroundPainter(
           invert: invert,
@@ -148,7 +149,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
           invert: invert,
           strokes: page.strokes,
           laserStrokes: page.laserStrokes,
-          currentStroke: widget.currentStroke,
+          currentStroke: null,
           currentSelection: widget.currentSelection,
           primaryColor: primaryColor,
           page: page,
@@ -160,7 +161,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
           defaultTextStyle: theme.textTheme.bodyMedium!,
         ),
         isComplex: true,
-        willChange: true,
+        willChange: false,
         child: SizedBox(
           width: widget.width,
           height: widget.height,
@@ -210,5 +211,33 @@ class _InnerCanvasState extends State<InnerCanvas> {
         ),
       ),
     );
+    return Stack(fit: .passthrough, children: [
+      paper,
+      if (live != null) Positioned.fill(
+        child: IgnorePointer(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              willChange: true,
+              painter: CanvasPainter(
+                liveOnly: true,
+                repaint: Listenable.merge([page.liveInk, widget.redrawPageListenable]),
+                invert: invert,
+                strokes: const [],
+                laserStrokes: const [],
+                currentStroke: live,
+                currentSelection: null,
+                primaryColor: primaryColor,
+                page: page,
+                showPageIndicator: false,
+                pageIndex: widget.pageIndex,
+                totalPages: widget.coreInfo.readablePageCount,
+                currentScale: widget.currentScale,
+                defaultTextStyle: theme.textTheme.bodyMedium!,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 }

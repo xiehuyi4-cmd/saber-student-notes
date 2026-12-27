@@ -8,6 +8,12 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
 
+## Student build 1720000
+
+- Separate live ink painting from committed ink and support transient pen prediction, personal nib settings, partial erasure and a pure writing mode.
+- Keep per-page scratch space, handwriting layers, links and local audio cue times in optional page data. Android recording requires explicit microphone permission and remains local.
+- Double-tap a review crop to return to the corresponding region. Add direct access to existing offline and optional AI study tools from focus mode.
+
 ## Student build 1710001
 
 - Keep scratchpad and reference controls clear of Android status and navigation bars in focus mode.
