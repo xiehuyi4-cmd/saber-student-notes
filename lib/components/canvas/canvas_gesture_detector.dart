@@ -113,8 +113,8 @@ class CanvasGestureDetector extends StatefulWidget {
     );
     transformationController.value = Matrix4.translationValues(
       0,
-      // Slight upwards offset so that the page is not flush with the top of the screen
-      topOfPage + 50,
+      // The canvas already supplies two leading page gaps.
+      topOfPage,
       0,
     );
   }

@@ -40,7 +40,7 @@ class NoteProgressEntry {
   }
 }
 
-/// O(1) persistent cache for note reading/writing progress and recent tabs.
+/// Bounded persistent cache for note reading/writing progress and recent tabs.
 ///
 /// Updated passively whenever a note is opened, paged, or saved in `Editor`,
 /// avoiding expensive BSON deserialization on the Home screen.
@@ -121,11 +121,40 @@ abstract final class NoteProgressStore {
       });
     }
 
-    final tabs = List<String>.from(stows.openDocumentTabs.value);
-    final tabIdx = tabs.indexWhere((t) => _canonicalKey(t) == oldKey);
-    if (tabIdx != -1) {
-      tabs[tabIdx] = newKey;
-      stows.openDocumentTabs.value = tabs;
+    _updateReferences(oldKey, newKey);
+  }
+
+  static void _updateReferences(String key, String? replacement) {
+    List<String> remap(List<String> paths) => {
+      for (final path in paths)
+        if (_canonicalKey(path) != key)
+          path
+        else if (replacement != null)
+          replacement,
+    }.toList();
+
+    final tabs = stows.openDocumentTabs;
+    if (tabs.value.any((path) => _canonicalKey(path) == key)) {
+      tabs.value = remap(tabs.value);
+    }
+    final pins = stows.pinnedNotes;
+    if (pins.value.any((path) => _canonicalKey(path) == key)) {
+      pins.value = remap(pins.value);
+    }
+    final bookmarks = stows.noteBookmarks;
+    bool matches(String entry) {
+      final separator = entry.lastIndexOf('|');
+      return separator > 0 && _canonicalKey(entry.substring(0, separator)) == key;
+    }
+
+    if (bookmarks.value.any(matches)) {
+      bookmarks.value = {
+        for (final entry in bookmarks.value)
+          if (!matches(entry))
+            entry
+          else if (replacement != null)
+            '$replacement${entry.substring(entry.lastIndexOf('|'))}',
+      }.toList();
     }
   }
 
@@ -139,7 +168,7 @@ abstract final class NoteProgressStore {
         for (final e in current.entries) e.key: e.value.toJson(),
       });
     }
-    closeTab(key);
+    _updateReferences(key, null);
   }
 
   /// Registers [filePath] in the Editor's recent document tabs bar.

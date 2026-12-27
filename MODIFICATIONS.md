@@ -3,10 +3,15 @@
 This repository contains a modified version of **Saber** (upstream v1.38.0, originally created by [Adil Hanney](https://github.com/adil192) and contributors at <https://github.com/saber-notes/saber>, licensed under GNU General Public License v3.0 — see [LICENSE.md](LICENSE.md)).
 
 - **Upstream repository**: <https://github.com/saber-notes/saber> (based on tag `v1.38.0`)
-- **Date of modifications**: 2026-12-03 to 2026-12-21
+- **Date of modifications**: 2026-12-03 to 2026-12-27
 - **Modified by**: `xiehuyi4-cmd` (personal fork)
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
+
+## Student build 1690000
+
+- Preserve reading position between sessions, keep bookmarks and pins with moved notes, and serialize saves during rapid edits.
+- Refresh the responsive study desk, pinned library, cross-folder search, and editor page navigation.
 
 ## Summary of Changes from Upstream Saber v1.38.0
 1. **Android PDF Sharing & Chinese Font Fallback**:

@@ -86,6 +86,13 @@ class EditorHistory {
     _isRedoPossible = false;
   }
 
+  /// Capture the state that was actually serialized, before asynchronous I/O.
+  /// Later strokes and undo operations must remain dirty after that write.
+  void Function() captureSavePoint() {
+    final snapshot = _past.lastOrNull;
+    return () => _lastSaved = snapshot;
+  }
+
   /// Marks the last change as saved to disk.
   /// This does not modify the history stacks, but allows us to know
   /// whether the current state is saved or not.

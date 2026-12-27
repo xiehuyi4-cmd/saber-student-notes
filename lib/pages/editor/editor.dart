@@ -8,7 +8,6 @@ import 'dart:ui' as ui;
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as flutter_quill;
@@ -183,6 +182,24 @@ class EditorState extends State<Editor> {
 
   ValueNotifier<SavingState> savingState = ValueNotifier(SavingState.saved);
   Future<void>? _inFlightSave;
+  Timer? _positionTimer;
+  bool _hasDocument = false;
+  bool _switching = false;
+  late final AppLifecycleListener _lifecycle;
+
+  void _onViewportChanged() {
+    if (!_hasDocument) return;
+    _positionTimer?.cancel();
+    _positionTimer = Timer(const Duration(milliseconds: 280), _rememberPage);
+  }
+
+  void _rememberPage() {
+    if (!mounted || !_hasDocument) return;
+    _positionTimer?.cancel();
+    final previous = NoteProgressStore.of(coreInfo.filePath)?.lastPageIndex;
+    _syncNoteProgressAndTabs();
+    if (previous != currentPageIndex) setState(() {});
+  }
   var _exitingAfterSave = false;
   late var _toolbarCollapsed = !needsNaming && widget.pdfPath == null;
   Timer? _delayedSaveTimer;
@@ -210,6 +227,8 @@ class EditorState extends State<Editor> {
     DynamicMaterialApp.addFullscreenListener(_setState);
     Pen.onHoldShapeChanged = _onHoldShapeChanged;
 
+    _lifecycle = AppLifecycleListener(onInactive: _rememberPage);
+    _transformationController.addListener(_onViewportChanged);
     _initAsync();
     _assignKeybindings();
 
@@ -229,6 +248,7 @@ class EditorState extends State<Editor> {
 
   void _initAsync() async {
     final filePath = await widget.initialPath;
+    if (!mounted) return;
     filenameTextEditingController.text = p.basename(filePath);
 
     if (needsNaming) {
@@ -240,13 +260,18 @@ class EditorState extends State<Editor> {
 
     await _loadCoreInfo(filePath);
 
-    if (widget.pdfPath != null) {
+    if (mounted && widget.pdfPath != null) {
       await importPdfFromFilePath(widget.pdfPath!);
     }
   }
 
   Future _loadCoreInfo(String filePath) async {
-    coreInfo = await EditorCoreInfo.loadFromFilePath(filePath);
+    final loaded = await EditorCoreInfo.loadFromFilePath(filePath);
+    if (!mounted) {
+      loaded.dispose();
+      return;
+    }
+    coreInfo = loaded;
     if (coreInfo.readOnly) {
       log.info('Loaded file as read-only: ${coreInfo.readOnlyReason}');
     }
@@ -268,6 +293,18 @@ class EditorState extends State<Editor> {
           image.onMiscChange = autosaveAfterDelay;
         }
       }
+    }
+
+    _hasDocument = widget.customTitle == null &&
+        filePath.isNotEmpty &&
+        !Editor.isReservedPath(filePath) &&
+        coreInfo.readOnlyReason != .corrupted &&
+        FileManager.existingNoteFile(filePath) != null;
+    if (_hasDocument) {
+      FileManager.markNoteOpened(filePath);
+      final cached = NoteProgressStore.of(filePath);
+      final resume = cached?.lastPageIndex ?? coreInfo.initialPageIndex;
+      coreInfo.initialPageIndex = resume?.clamp(0, _effectiveReadablePageCount() - 1);
     }
 
     if (currentTool == Tool.textEditing) {
@@ -293,7 +330,7 @@ class EditorState extends State<Editor> {
       await saveToFile();
       Whiteboard.needsToAutoClearWhiteboard = false;
     } else {
-      _syncNoteProgressAndTabs();
+      _syncNoteProgressAndTabs(page: coreInfo.initialPageIndex ?? 0);
       setState(() {});
       if (!coreInfo.readOnly &&
           coreInfo.pages.isNotEmpty &&
@@ -311,16 +348,16 @@ class EditorState extends State<Editor> {
     return coreInfo.pages.length;
   }
 
-  void _syncNoteProgressAndTabs() {
+  void _syncNoteProgressAndTabs({int? page}) {
     final path = coreInfo.filePath;
     if (path.isEmpty || path == Whiteboard.filePath || widget.customTitle != null) {
       return;
     }
-    if (!needsNaming) {
+    if (_hasDocument) {
       NoteProgressStore.registerOpenTab(path);
       NoteProgressStore.record(
         filePath: path,
-        pageIndex: currentPageIndex,
+        pageIndex: page ?? currentPageIndex,
         totalPages: _effectiveReadablePageCount(),
       );
     }
@@ -1253,7 +1290,9 @@ class EditorState extends State<Editor> {
   }
 
   void autosaveAfterDelay() {
-    if (history.isCurrentStateSaved) return cancelAutosaveAndMarkSaved();
+    if (_inFlightSave == null && history.isCurrentStateSaved) {
+      return cancelAutosaveAndMarkSaved();
+    }
 
     late final void Function() callback;
 
@@ -1287,32 +1326,39 @@ class EditorState extends State<Editor> {
 
   Future<void> saveToFile() {
     if (coreInfo.readOnly) return Future.value();
+    final pending = _inFlightSave;
+    if (pending != null) return pending;
+    if (savingState.value == .saved) return Future.value();
 
-    switch (savingState.value) {
-      case .saved:
-        // avoid saving if nothing has changed
-        return _inFlightSave ?? Future.value();
-      case .saving:
-        // wait for the ongoing save instead of returning prematurely
-        return _inFlightSave ?? Future.value();
-      case .waitingToSave:
-        _delayedSaveTimer?.cancel();
-        savingState.value = .saving;
-    }
-
-    final future = _performSaveToFile();
+    final future = _flushChanges();
     _inFlightSave = future;
     return future.whenComplete(() {
       if (identical(_inFlightSave, future)) _inFlightSave = null;
     });
   }
 
-  Future<void> _performSaveToFile() async {
-    if (history.isCurrentStateSaved) return cancelAutosaveAndMarkSaved();
+  // A save may overlap another stroke, an undo or an exit request. Only
+  // acknowledge the exact snapshot written, and serialize subsequent writes.
+  Future<void> _flushChanges() async {
+    try {
+      while (!history.isCurrentStateSaved) {
+        _delayedSaveTimer?.cancel();
+        savingState.value = .saving;
+        await _performSaveToFile();
+      }
+      _delayedSaveTimer?.cancel();
+      savingState.value = .saved;
+    } catch (e, st) {
+      log.severe('Failed to save file: $e', e, st);
+      savingState.value = .waitingToSave;
+    }
+  }
 
+  Future<void> _performSaveToFile() async {
     await _renameFileNow();
 
     final filePath = coreInfo.filePath + Editor.extension;
+    final markWritten = history.captureSavePoint();
     final Uint8List bson;
     final OrderedAssetCache assets;
     coreInfo.assetCache.allowRemovingAssets = false;
@@ -1323,32 +1369,27 @@ class EditorState extends State<Editor> {
     } finally {
       coreInfo.assetCache.allowRemovingAssets = true;
     }
-    try {
-      await Future.wait([
-        FileManager.writeFile(filePath, bson, awaitWrite: true),
-        for (int i = 0; i < assets.length; ++i)
-          assets
-              .getBytes(i)
-              .then(
-                (bytes) => FileManager.writeFile(
-                  '$filePath.$i',
-                  bytes,
-                  awaitWrite: true,
-                ),
-              ),
-        FileManager.removeUnusedAssets(filePath, numAssets: assets.length),
-      ]);
-      savingState.value = .saved;
-      history.markLastChangeAsSaved();
-      _syncNoteProgressAndTabs();
-    } catch (e, st) {
-      log.severe('Failed to save file: $e', e, st);
-      savingState.value = .waitingToSave;
-      if (kDebugMode) rethrow;
-      return;
-    }
+    await Future.wait([
+      for (int i = 0; i < assets.length; ++i)
+        assets.getBytes(i).then(
+          (bytes) => FileManager.writeFile('$filePath.$i', bytes, awaitWrite: true),
+        ),
+    ]);
+    await FileManager.writeFile(filePath, bson, awaitWrite: true);
+    markWritten();
+    _hasDocument = widget.customTitle == null && !Editor.isReservedPath(coreInfo.filePath);
+    _syncNoteProgressAndTabs();
 
-    if (!mounted) return;
+    // A failed preview must never mark an otherwise saved note as unsaved.
+    try {
+      await FileManager.removeUnusedAssets(filePath, numAssets: assets.length);
+      if (mounted && history.isCurrentStateSaved) await _writeCover(filePath);
+    } catch (e, st) {
+      log.warning('Could not update note preview or clean up assets', e, st);
+    }
+  }
+
+  Future<void> _writeCover(String filePath) async {
     final page = coreInfo.pages.first;
     final previewHeight = page.previewHeight(lineHeight: coreInfo.lineHeight);
     final thumbnailSize = Size(720, 720 * previewHeight / page.size.width);
@@ -1373,7 +1414,7 @@ class EditorState extends State<Editor> {
   /// Saves pending changes silently and exits the editor in one action,
   /// avoiding blocking SnackBars and double back taps.
   Future<void> saveAndExit() async {
-    if (_exitingAfterSave) return;
+    if (_exitingAfterSave || _switching) return;
     _exitingAfterSave = true;
     try {
       await saveToFile();
@@ -2019,9 +2060,7 @@ class EditorState extends State<Editor> {
       },
     );
     if (chosen == null || !mounted) return;
-    await saveToFile();
-    if (!mounted) return;
-    GoRouter.of(context).pushReplacement(RoutePaths.editFilePath(chosen));
+    await _switchToDocumentTab(chosen);
   }
 
   late final _filenameFormKey = GlobalKey<FormState>();
@@ -2038,7 +2077,6 @@ class EditorState extends State<Editor> {
 
     if (_filenameFormKey.currentState?.validate() ??
         _validateFilenameTextField(newName) == null) {
-      final oldPath = coreInfo.filePath;
       coreInfo.filePath = await FileManager.moveFile(
         coreInfo.filePath + Editor.extension,
         newName.trim() + Editor.extension,
@@ -2048,7 +2086,6 @@ class EditorState extends State<Editor> {
         coreInfo.filePath.lastIndexOf(Editor.extension),
       );
       needsNaming = false;
-      NoteProgressStore.rename(oldPath, coreInfo.filePath);
       _syncNoteProgressAndTabs();
     }
 
@@ -2496,10 +2533,30 @@ class EditorState extends State<Editor> {
       coreInfo.filePath,
     );
     if (normTarget.isEmpty || normTarget == normCurrent) return;
-    _syncNoteProgressAndTabs();
-    await saveToFile();
-    if (!mounted) return;
-    GoRouter.of(context).pushReplacement(RoutePaths.editFilePath(normTarget));
+    if (_switching || _exitingAfterSave) return;
+    _switching = true;
+    try {
+      _syncNoteProgressAndTabs();
+      await saveToFile();
+      if (!mounted) return;
+      if (!coreInfo.readOnly && savingState.value != .saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前笔记未保存，已暂停切换。请重试。')),
+        );
+        return;
+      }
+      if (FileManager.existingNoteFile(normTarget) == null) {
+        NoteProgressStore.remove(normTarget);
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('找不到这份笔记，已移除失效的标签页')),
+        );
+        return;
+      }
+      GoRouter.of(context).pushReplacement(RoutePaths.editFilePath(normTarget));
+    } finally {
+      _switching = false;
+    }
   }
 
   Future<void> openStudentReview() async {
@@ -2839,7 +2896,10 @@ class EditorState extends State<Editor> {
         return PopScope(
           canPop: savingState == .saved,
           onPopInvokedWithResult: (didPop, _) {
-            if (didPop) return;
+            if (didPop) {
+              _syncNoteProgressAndTabs();
+              return;
+            }
             unawaited(saveAndExit());
           },
           child: child!,
@@ -3382,15 +3442,20 @@ class EditorState extends State<Editor> {
 
   late int _lastCurrentPageIndex = coreInfo.initialPageIndex ?? 0;
 
-  /// The index of the page that is currently centered on screen.
+  /// Page at the reading edge of the viewport.
   int get currentPageIndex {
     if (!mounted) return _lastCurrentPageIndex;
 
-    final screenWidth = MediaQuery.sizeOf(context).width;
-
+    final bounds = _canvasGestureDetectorKey.currentState?.containerBounds;
+    final width = bounds != null && bounds.hasBoundedWidth
+        ? bounds.maxWidth
+        : MediaQuery.sizeOf(context).width;
+    final transform = _transformationController.value;
+    // Sample just inside the visible page, allowing for the two leading gaps.
+    final offset = -transform.getTranslation().y / transform.approxScale;
     return _lastCurrentPageIndex = getPageIndexFromScrollPosition(
-      scrollY: -scrollY,
-      screenWidth: screenWidth,
+      scrollY: offset + 2 * Editor.gapBetweenPages,
+      screenWidth: width,
       pages: coreInfo.pages,
     );
   }
@@ -3400,24 +3465,17 @@ class EditorState extends State<Editor> {
     required double scrollY,
     required double screenWidth,
     required List<EditorPage> pages,
-  }) {
-    for (int pageIndex = 0; pageIndex < pages.length; pageIndex++) {
-      final bottomOfPage = CanvasGestureDetector.getTopOfPage(
-        pageIndex: pageIndex + 1, // top of next page
-        pages: pages,
-        screenWidth: screenWidth,
-      );
-
-      if (scrollY < bottomOfPage) {
-        return pageIndex;
-      }
-    }
-    // below the last page
-    return pages.length - 1;
-  }
+  }) => CanvasGestureDetector.getPageIndex(
+    scrollY: scrollY,
+    screenWidth: screenWidth,
+    pages: pages,
+  );
 
   @override
   void dispose() {
+    _positionTimer?.cancel();
+    _lifecycle.dispose();
+    _transformationController.removeListener(_onViewportChanged);
     unawaited(_cleanUpAsync());
 
     DynamicMaterialApp.removeFullscreenListener(_setState);
@@ -3447,11 +3505,11 @@ class EditorState extends State<Editor> {
       if (_renameTimer?.isActive ?? false) {
         _renameTimer!.cancel();
         await _renameFileNow();
-        filenameTextEditingController.dispose();
       }
       await saveToFile();
     } finally {
-      coreInfo.dispose();
+      filenameTextEditingController.dispose();
+      if (!identical(coreInfo, EditorCoreInfo.placeholder)) coreInfo.dispose();
     }
   }
 }

@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -244,8 +245,6 @@ class FileManager {
     filePath = _sanitisePath(filePath);
     log.fine('Writing to $filePath');
 
-    await _saveFileAsRecentlyAccessed(filePath);
-
     final file = getFile(filePath);
     await _createFileDirectory(filePath);
     Future writeFuture = Future.wait([
@@ -263,6 +262,7 @@ class FileManager {
     ]);
 
     void afterWrite() {
+      _saveFileAsRecentlyAccessed(filePath);
       broadcastFileWrite(FileOperationType.write, filePath);
       if (alsoUpload) syncer.uploader.enqueueRel(filePath);
       if (filePath.endsWith(Editor.extension)) {
@@ -452,6 +452,10 @@ class FileManager {
 
     if (alsoUpload) syncer.uploader.enqueueRel(filePath);
 
+    final note = _notePath(filePath);
+    if (note != null && existingNoteFile(note) == null) {
+      NoteProgressStore.remove(note);
+    }
     _removeReferences(filePath);
     broadcastFileWrite(FileOperationType.delete, filePath);
 
@@ -907,40 +911,52 @@ class FileManager {
         .create(recursive: true);
   }
 
-  static Future _renameReferences(String fromPath, String toPath) async {
-    // rename file in recently accessed
-    bool replaced = false;
-    for (int i = 0; i < stows.recentFiles.value.length; i++) {
-      if (stows.recentFiles.value[i] != fromPath) continue;
-      if (!replaced) {
-        stows.recentFiles.value[i] = toPath;
-        replaced = true;
-      } else {
-        stows.recentFiles.value.removeAt(i);
-      }
+  static String? _notePath(String path) {
+    for (final ext in [Editor.extension, Editor.extensionOldJson]) {
+      if (path.endsWith(ext)) return path.substring(0, path.length - ext.length);
     }
-    stows.recentFiles.notifyListeners();
+    return null;
   }
 
-  static Future _removeReferences(String filePath) async {
-    // remove file from recently accessed
-    for (int i = 0; i < stows.recentFiles.value.length; i++) {
-      if (stows.recentFiles.value[i] != filePath) continue;
-      stows.recentFiles.value.removeAt(i);
+  static String? existingNoteFile(String note) {
+    for (final ext in [Editor.extension, Editor.extensionOldJson]) {
+      if (doesFileExist(note + ext)) return note + ext;
     }
-    stows.recentFiles.notifyListeners();
+    return null;
   }
 
-  static Future _saveFileAsRecentlyAccessed(String filePath) async {
-    // don't add assets to recently accessed
+  /// Opening a file changes recency even if the user only reads it.
+  static void markNoteOpened(String path) {
+    final file = existingNoteFile(path);
+    if (file != null) _saveFileAsRecentlyAccessed(file);
+  }
+
+  static void _renameReferences(String fromPath, String toPath) {
+    final source = _notePath(fromPath);
+    final target = _notePath(toPath);
+    if (source != null && target != null) {
+      NoteProgressStore.rename(source, target);
+    }
+    final recent = stows.recentFiles.value;
+    if (!recent.contains(fromPath)) return;
+    stows.recentFiles.value = {
+      for (final item in recent) item == fromPath ? toPath : item,
+    }.toList();
+  }
+
+  static void _removeReferences(String filePath) {
+    final recent = stows.recentFiles.value;
+    if (!recent.contains(filePath)) return;
+    stows.recentFiles.value = recent.where((item) => item != filePath).toList();
+  }
+
+  static void _saveFileAsRecentlyAccessed(String filePath) {
     if (assetFileRegex.hasMatch(filePath)) return;
-
-    stows.recentFiles.value.remove(filePath);
-    stows.recentFiles.value.insert(0, filePath);
-    if (stows.recentFiles.value.length > maxRecentlyAccessedFiles)
-      stows.recentFiles.value.removeLast();
-
-    stows.recentFiles.notifyListeners();
+    final recent = stows.recentFiles.value;
+    if (recent.firstOrNull == filePath) return;
+    stows.recentFiles.value = {filePath, ...recent}
+        .take(maxRecentlyAccessedFiles)
+        .toList();
   }
 
   static const maxRecentlyAccessedFiles = 30;
