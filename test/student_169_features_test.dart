@@ -143,8 +143,13 @@ void main() {
     await tester.tap(find.byTooltip('左右互换'));
     await tester.pump();
     expect(tester.getRect(pane).left, greaterThan(400));
-    await tester.tap(find.byTooltip('关闭对照'));
+    await tester.tap(find.byKey(const ValueKey('editor-quick-undo')));
     await tester.pump();
+    expect(state.coreInfo.pages.first.strokes, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('editor-quick-redo')));
+    await tester.pump();
+    await tester.tap(find.byTooltip('关闭对照'));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(pane, findsNothing);
     expect(state.coreInfo.pages.first.strokes, hasLength(1));
     expect(tester.takeException(), isNull);

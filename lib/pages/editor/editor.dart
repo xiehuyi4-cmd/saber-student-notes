@@ -1402,9 +1402,11 @@ class EditorState extends State<Editor> {
     ]);
     await FileManager.writeFile(filePath, bson, awaitWrite: true);
     markWritten();
+    final firstSave = !_hasDocument;
     _hasDocument = widget.customTitle == null &&
         !Editor.isReservedPath(coreInfo.filePath);
     _syncNoteProgressAndTabs();
+    if (firstSave && _hasDocument && mounted) setState(() {});
 
     // A failed preview must never mark an otherwise saved note as unsaved.
     try {
@@ -2160,6 +2162,7 @@ class EditorState extends State<Editor> {
       coreInfo.filePath = moved.substring(0, moved.length - ext.length);
       needsNaming = false;
       _syncNoteProgressAndTabs();
+      if (mounted) setState(() {});
     }
 
     final actualName = coreInfo.fileName;
@@ -3100,6 +3103,20 @@ class EditorState extends State<Editor> {
                         );
                       },
                     ),
+                  if (width >= 840 && !coreInfo.readOnly) ...[
+                    IconButton(
+                      key: const ValueKey('editor-quick-undo'),
+                      tooltip: '撤销',
+                      icon: const Icon(Icons.undo_rounded, size: 20),
+                      onPressed: history.canUndo ? undo : null,
+                    ),
+                    IconButton(
+                      key: const ValueKey('editor-quick-redo'),
+                      tooltip: '重做',
+                      icon: const Icon(Icons.redo_rounded, size: 20),
+                      onPressed: history.canRedo ? redo : null,
+                    ),
+                  ],
                   IconButton(
                     key: const ValueKey('editor-toolbar-toggle'),
                     style: IconButton.styleFrom(

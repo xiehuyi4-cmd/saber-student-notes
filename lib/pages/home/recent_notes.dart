@@ -776,6 +776,7 @@ class _RecentPageState extends State<RecentPage> {
                                       '${RoutePaths.editFilePath(path)}&page=$page',
                                     ),
                                     style: TextButton.styleFrom(
+                                      textStyle: Theme.of(context).textTheme.labelLarge,
                                       backgroundColor: colorScheme.surface,
                                       shape: const RoundedRectangleBorder(
                                         borderRadius: .all(.circular(10)),
@@ -1027,7 +1028,7 @@ class _HeroAndRecentDeck extends StatelessWidget {
       return hero;
     }
 
-    if (!wideSplit) {
+    if (!wideSplit || sidePaths.length == 1) {
       return Column(
         crossAxisAlignment: .stretch,
         children: [
@@ -1253,6 +1254,7 @@ class _TiltedNotePreviewSheet extends StatelessWidget {
     const sheetAmberBorder = Color(0xFFD4843E);
 
     return Stack(
+      fit: .expand,
       clipBehavior: .none,
       children: [
         // Back stacked sheet for realistic lecture-handout depth
@@ -1295,7 +1297,7 @@ class _TiltedNotePreviewSheet extends StatelessWidget {
                       invert: invertThumbnail,
                       child: Image(
                         image: cover,
-                        fit: .cover,
+                        fit: .fitWidth,
                         alignment: .topCenter,
                         errorBuilder: (_, _, _) => _RealisticSheetSketch(
                           title: title,

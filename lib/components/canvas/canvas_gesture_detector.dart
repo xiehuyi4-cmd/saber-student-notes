@@ -306,10 +306,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
   @override
   void initState() {
-    setInitialTransform();
+    super.initState();
     widget._transformationController.addListener(onTransformChanged);
     _assignKeybindings();
-    super.initState();
   }
 
   /// When the widget is created, we still have an empty coreInfo.
@@ -327,15 +326,13 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   /// Has no effect if note hasn't yet loaded or if the user has already scrolled.
   void setInitialTransform() {
     // wait for note to be loaded
-    if (widget.filePath.isEmpty) return;
+    if (widget.filePath.isEmpty || !containerBounds.hasBoundedWidth) return;
 
     // don't override user's scroll
     if (!widget._transformationController.value.isIdentity()) return;
 
     final cached = CanvasTransformCache.get(widget.filePath);
-    final width = containerBounds.hasBoundedWidth
-        ? containerBounds.maxWidth
-        : MediaQuery.sizeOf(context).width;
+    final width = containerBounds.maxWidth;
     final transformCacheItem = cached == null || cached.width == null || cached.width == width
         ? cached
         : null;
@@ -363,7 +360,12 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     final before = containerBounds.maxWidth;
     final after = next.maxWidth;
     containerBounds = next;
-    if (!before.isFinite || before <= 0 || after <= 0 || before == after ||
+    // The first layout knows the actual writing area, even in split view.
+    if (!before.isFinite || before <= 0) {
+      if (after > 0) setInitialTransform();
+      return;
+    }
+    if (after <= 0 || before == after ||
         widget.filePath.isEmpty || widget.pages.isEmpty) return;
     final controller = widget._transformationController;
     final original = controller.value;
