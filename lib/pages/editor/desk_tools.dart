@@ -282,6 +282,7 @@ extension _DeskTools on EditorState {
     if (!mounted || !coreInfo.pages.contains(page)) return;
     final original = page.studio.margin;
     var compare = false;
+    var recording = false;
     final draft = page.studio.practice ?? ScratchpadData(pages: [[]]);
     await showDialog<void>(
       context: context,
@@ -340,6 +341,33 @@ extension _DeskTools on EditorState {
                           style: Theme.of(ctx).textTheme.titleMedium,
                         ),
                       ),
+                      IconButton(
+                        tooltip: '记录错因并安排复习',
+                        icon: const Icon(Icons.event_available_outlined),
+                        onPressed: recording ? null : () async {
+                          final result = await chooseReviewGrade(ctx);
+                          if (result == null || !mounted || !ctx.mounted) return;
+                          refresh(() => recording = true);
+                          try {
+                            await StudyReviewStore.recordPagePractice(
+                              source: '${coreInfo.filePath} · 第 ${index + 1} 页',
+                              image: question,
+                              draft: page.studio.practice ?? draft,
+                              grade: result.$1,
+                              cause: result.$2,
+                            );
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            _notice('已收入错题本，下次复习 · ${result.$1.interval}');
+                          } on Object {
+                            if (!ctx.mounted) return;
+                            refresh(() => recording = false);
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              const SnackBar(content: Text('复习计划未保存，请检查可用空间后重试')),
+                            );
+                          }
+                        },
+                      ),
                       if (original != null)
                         FilledButton.tonalIcon(
                           onPressed: () => refresh(() => compare = !compare),
@@ -395,6 +423,7 @@ extension _DeskTools on EditorState {
       _desk.lastArchive = DateTime.now();
       if (manual) _notice(saved ? '已保留本机版本' : '最近一个版本与当前内容相同');
     } on Object catch (e, stack) {
+      _desk.lastArchive = DateTime.now();
       log.warning('Version storage failed', e, stack);
       if (mounted) _notice('笔记已保存，本机版本未能写入。请检查剩余空间。');
     } finally {
@@ -422,7 +451,7 @@ extension _DeskTools on EditorState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '最多保留 12 份。本页恢复会把历史笔迹追加为新图层，整册恢复会另存副本。录音文件不在版本内。当前第 ${index + 1} 页。',
+                  '最多保留 12 份。本页恢复按页码把历史笔迹追加为新图层，整册恢复会另存副本。录音文件不在版本内。当前第 ${index + 1} 页。',
                 ),
                 const SizedBox(height: 12),
                 if (versions.isEmpty) const Text('暂无版本，请先保存一次。'),
@@ -468,7 +497,9 @@ extension _DeskTools on EditorState {
           _notice('写下内容后再保留版本');
           return;
         }
-        final (_, assets) = coreInfo.toJson();
+        final assets = _desk.assets ??= OrderedAssetCache.forDocument(
+          FileManager.getFile(path + Editor.extension),
+        );
         await _archive(assets.length, true);
         return;
       }
@@ -490,6 +521,10 @@ extension _DeskTools on EditorState {
         return;
       }
       final previous = PageStudio.decode(stored['studio']);
+      if (previous.anchor != null && previous.anchor != page.studio.anchor) {
+        _notice('页序已变化，请还原为整册副本后检查原页');
+        return;
+      }
       final strokes = EditorPage.parseStrokesJson(
         stored['s'] as List?,
         page: page,

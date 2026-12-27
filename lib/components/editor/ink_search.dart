@@ -11,15 +11,17 @@ import 'package:saber/data/file_manager/file_manager.dart';
 const tabletChannel = MethodChannel('org.saberstudent.notes/tablet');
 
 class InkMatch {
-  const new(this.note, this.page, this.line, this.region);
+  new(this.note, this.page, this.line, this.region);
   final String note;
   final int page;
   final String line;
   final Rect region;
+  late final normalized = normalize(line);
+  static final _space = RegExp(r'\s+');
 
   static String normalize(String text) => text
       .toLowerCase()
-      .replaceAll(RegExp(r'\s+'), '')
+      .replaceAll(_space, '')
       .replaceAll('−', '-')
       .replaceAll('×', '*')
       .replaceAll('²', '^2')
@@ -71,7 +73,9 @@ class InkSearch extends StatefulWidget {
 }
 
 class _InkSearchState extends State<InkSearch> {
-  final _hits = <InkMatch>[];
+  final _pages = <int, List<InkMatch>>{};
+  final _others = <InkMatch>[];
+  List<InkMatch> _results = const [];
   final _done = <int>{};
   var _text = '';
   var _progress = '';
@@ -79,6 +83,7 @@ class _InkSearchState extends State<InkSearch> {
   var _stop = false;
   var _ready = false;
   var _everywhere = false;
+  var _othersRead = false;
   late File _index;
 
   @override
@@ -87,7 +92,24 @@ class _InkSearchState extends State<InkSearch> {
     _load();
   }
 
-  Future<void> _load() async {
+  // Progress updates rebuild the dialog for each page. Search only on a new
+  // query, scope change or completed batch, not on every progress tick.
+  void _filter() {
+    if (_text.isEmpty) {
+      _results = const [];
+      return;
+    }
+    _results = [
+      for (final lines in _pages.values)
+        for (final hit in lines)
+          if (hit.normalized.contains(_text)) hit,
+      if (_everywhere)
+        for (final hit in _others)
+          if (hit.normalized.contains(_text)) hit,
+    ];
+  }
+
+  Future<void> _load({bool otherNotes = false}) async {
     try {
       final root = await getApplicationSupportDirectory();
       final dir = await Directory(
@@ -96,28 +118,55 @@ class _InkSearchState extends State<InkSearch> {
       _index = File(
         p.join(dir.path, '${sha256.convert(utf8.encode(widget.path))}.json'),
       );
-      await for (final f in dir.list(followLinks: false)) {
+      final files = otherNotes
+          ? dir.list(followLinks: false)
+          : Stream<FileSystemEntity>.value(_index);
+      await for (final f in files) {
         if (!mounted) return;
         if (f is! File || !f.path.endsWith('.json')) continue;
+        if (otherNotes && f.path == _index.path) continue;
         try {
           final data = jsonDecode(await f.readAsString()) as Map;
           final path = data['note'] as String;
-          if (path != widget.path && FileManager.existingNoteFile(path) == null)
+          if (otherNotes != (path != widget.path)) continue;
+          if (otherNotes && FileManager.existingNoteFile(path) == null)
             continue;
           if (path == widget.path)
-            _done.addAll((data['pages'] as List).whereType<int>());
+            _done.addAll(
+              (data['pages'] as List).whereType<int>().where(
+                (n) => n >= 0 && n < widget.count,
+              ),
+            );
           for (final item in data['lines'] as List) {
             final hit = InkMatch.parse(path, item[0], item[1]);
-            if (hit != null && (path != widget.path || hit.page < widget.count))
-              _hits.add(hit);
+            if (hit == null || hit.page < 0) continue;
+            if (otherNotes) {
+              _others.add(hit);
+            } else if (hit.page < widget.count) {
+              (_pages[hit.page] ??= []).add(hit);
+            }
           }
         } on Object {
           // Indexes are replaceable. Keep other notes searchable.
         }
       }
-      if (mounted) setState(() => _ready = true);
+      if (mounted)
+        setState(() {
+          if (otherNotes) _othersRead = true;
+          _ready = true;
+          _filter();
+        });
     } on Object {
-      if (mounted) setState(() => _progress = '索引目录无法读取，请检查存储空间');
+      if (mounted)
+        setState(() {
+          _progress = '索引目录无法读取，请检查存储空间';
+          if (otherNotes) {
+            _others.clear();
+            _everywhere = false;
+            _ready = true;
+            _filter();
+          }
+        });
     }
   }
 
@@ -128,8 +177,8 @@ class _InkSearchState extends State<InkSearch> {
         'note': widget.path,
         'pages': _done.toList(),
         'lines': [
-          for (final h in _hits)
-            if (h.note == widget.path) [h.page, h.row],
+          for (final lines in _pages.values)
+            for (final h in lines) [h.page, h.row],
         ],
       }),
       flush: true,
@@ -155,11 +204,12 @@ class _InkSearchState extends State<InkSearch> {
               .invokeListMethod<Object?>('read', image)
               .timeout(const Duration(seconds: 30));
           if (!mounted) return;
-          _hits.removeWhere((h) => h.note == widget.path && h.page == i);
+          final lines = <InkMatch>[];
           for (final row in result ?? const []) {
             final hit = InkMatch.parse(widget.path, i, row);
-            if (hit != null) _hits.add(hit);
+            if (hit != null) lines.add(hit);
           }
+          _pages[i] = lines;
           _done.add(i);
           success++;
           if (success % 10 == 0) await _persist();
@@ -174,20 +224,17 @@ class _InkSearchState extends State<InkSearch> {
     } on Object {
       _progress = '索引写入失败，请检查存储空间';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _filter();
+        });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final query = InkMatch.normalize(_text);
-    final hits = _hits
-        .where(
-          (h) =>
-              (_everywhere || h.note == widget.path) &&
-              InkMatch.normalize(h.line).contains(query),
-        )
-        .toList();
+    final hits = _results;
     return AlertDialog(
       title: const Text('查找手写与讲义'),
       scrollable: true,
@@ -199,7 +246,10 @@ class _InkSearchState extends State<InkSearch> {
             const Text('安卓本机识别，索引保存在本机。潦草手写和公式可能有误，修改或重排页面后请重新识别。'),
             const SizedBox(height: 12),
             TextField(
-              onChanged: (t) => setState(() => _text = t),
+              onChanged: (t) => setState(() {
+                _text = InkMatch.normalize(t);
+                _filter();
+              }),
               decoration: const InputDecoration(
                 hintText: '搜索弯矩、Force、x²…',
                 prefixIcon: Icon(Icons.search),
@@ -231,16 +281,33 @@ class _InkSearchState extends State<InkSearch> {
                 FilterChip(
                   label: const Text('跨笔记'),
                   selected: _everywhere,
-                  onSelected: (v) => setState(() => _everywhere = v),
+                  onSelected: !_ready || _busy
+                      ? null
+                      : (v) {
+                          final load = v && !_othersRead;
+                          setState(() {
+                            _everywhere = v;
+                            if (load) _ready = false;
+                            _filter();
+                          });
+                          if (load) _load(otherNotes: true);
+                        },
                 ),
               ],
             ),
-            if (_busy) const LinearProgressIndicator(),
+            if (_busy || (!_ready && _progress.isEmpty))
+              const LinearProgressIndicator(),
             Text(_progress.isEmpty ? '本册已索引 ${_done.length} 页' : _progress),
             if (hits.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Text(_done.isEmpty ? '先识别本页，或搜索其他已索引的笔记。' : '未找到相关文字。'),
+                child: Text(
+                  _text.isEmpty
+                      ? '输入关键字查找已识别的文字。'
+                      : _done.isEmpty && !_everywhere
+                      ? '先识别本页，或搜索其他已索引的笔记。'
+                      : '未找到相关文字。',
+                ),
               ),
             if (hits.isNotEmpty)
               SizedBox(
@@ -275,8 +342,9 @@ class _InkSearchState extends State<InkSearch> {
               if (_index.existsSync()) await _index.delete();
               if (mounted)
                 setState(() {
-                  _hits.removeWhere((h) => h.note == widget.path);
+                  _pages.clear();
                   _done.clear();
+                  _filter();
                   _progress = '本册索引已清除';
                 });
             },

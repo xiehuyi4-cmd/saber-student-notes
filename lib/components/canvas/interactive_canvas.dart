@@ -39,6 +39,8 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.minScale = 0.8,
     this.isDrawGesture,
     this.penOnly = false,
+    this.penPriority = false,
+    this.onPalmRejected,
     this.penInContact,
     this.interactionEndFrictionCoefficient = kDrag,
     this.onInteractionEnd,
@@ -88,6 +90,8 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.minScale = 0.8,
     this.isDrawGesture,
     this.penOnly = false,
+    this.penPriority = false,
+    this.onPalmRejected,
     this.penInContact,
     this.interactionEndFrictionCoefficient = kDrag,
     this.onInteractionEnd,
@@ -341,6 +345,8 @@ class InteractiveCanvasViewer extends StatefulWidget {
   /// A function to distinguish a draw gesture and a pan/zoom gesture.
   final bool Function(ScaleStartDetails scaleDetails)? isDrawGesture;
   final bool penOnly;
+  final bool penPriority;
+  final VoidCallback? onPalmRejected;
   final bool Function()? penInContact;
 
   /// Called when any gesture ends.
@@ -735,6 +741,10 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
 
   void _penDown(PointerDownEvent event) {
     if (event.kind != .stylus && event.kind != .invertedStylus) return;
+    if (isCurrentGestureADrawGesture) {
+      isCurrentGestureADrawGesture = false;
+      widget.onPalmRejected?.call();
+    }
     _activePen = event.pointer;
     _blockedPan = true;
     _stopMotion();
@@ -747,8 +757,8 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // Handle the start of a gesture. All of pan, scale, and rotate are handled
   // with GestureDetector's scale gesture.
   void _onScaleStart(ScaleStartDetails details) {
-    _blockedPan = widget.penOnly && (_activePen != null ||
-        widget.penInContact?.call() == true || details.pointerCount < 2);
+    _blockedPan = _activePen != null || widget.penInContact?.call() == true ||
+        (widget.penOnly && details.pointerCount < 2);
     if (_controller.isAnimating) {
       _controller.stop();
       _controller.reset();
@@ -768,7 +778,8 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
     _referenceFocalPoint = _transformer.toScene(details.localFocalPoint);
     _rotationStart = _currentRotation;
 
-    if (!widget.penOnly && (widget.isDrawGesture?.call(details) ?? false)) {
+    if (!widget.penOnly && !_blockedPan &&
+        (widget.isDrawGesture?.call(details) ?? false)) {
       isCurrentGestureADrawGesture = true;
       widget.onDrawStart?.call(details);
     }
@@ -777,8 +788,8 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // Handle an update to an ongoing gesture. All of pan, scale, and rotate are
   // handled with GestureDetector's scale gesture.
   void _onScaleUpdate(ScaleUpdateDetails details) {
-    if (widget.penOnly && (_blockedPan || _activePen != null ||
-        widget.penInContact?.call() == true || details.pointerCount < 2)) {
+    if (_blockedPan || _activePen != null || widget.penInContact?.call() == true ||
+        (widget.penOnly && details.pointerCount < 2)) {
       return;
     }
     final double scale = _transformer.value.getMaxScaleOnAxis();
@@ -876,7 +887,7 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // are handled with GestureDetector's scale gesture.
   void _onScaleEnd(ScaleEndDetails details) {
     widget.onInteractionEnd?.call(details);
-    if (widget.penOnly) {
+    if (widget.penOnly || _blockedPan) {
       _gestureType = null;
       _referenceFocalPoint = null;
       return;
@@ -1149,12 +1160,14 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
     return Listener(
       key: _parentKey,
       onPointerSignal: _receivedPointerSignal,
-      onPointerDown: widget.penOnly ? _penDown : null,
+      onPointerDown: widget.penOnly || widget.penPriority ? _penDown : null,
       onPointerUp: _penUp,
       onPointerCancel: _penUp,
       child: GestureDetector(
         supportedDevices: widget.penOnly
             ? const {PointerDeviceKind.touch, PointerDeviceKind.trackpad}
+            : widget.penPriority
+            ? const {PointerDeviceKind.touch, PointerDeviceKind.trackpad, PointerDeviceKind.mouse}
             : null,
         behavior: HitTestBehavior.opaque, // Necessary when panning off screen.
         onScaleEnd: _onScaleEnd,

@@ -67,6 +67,89 @@ void main() {
     expect(StudyReviewStore.practiceExam([b, a, d, a, c], DateTime(2026, 1, 2), limit: 3), [a, c, b]);
   });
 
+  test('restored images resolve under this installation and reject foreign files', () async {
+    final dir = Directory.systemTemp.createTempSync('saber-review-rebase-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final root = await StudyReviewStore.reviewDirectory();
+    final index = File('${root.path}/index.json');
+    final image = File('${root.path}/123.png')..writeAsBytesSync([1, 2, 3]);
+    final sibling = File('${root.path}/456.png')..writeAsBytesSync([4]);
+    final outside = File('${dir.path}/123.png')..writeAsBytesSync([5]);
+    for (final legacy in const [
+      '/data/user/0/old.app/files/student_review/123.png',
+      r'C:\Old\student_review\123.png',
+      '123.png',
+    ]) {
+      index.writeAsStringSync(jsonEncode([{..._item('123').toJson(), 'imagePath': legacy}]));
+      final item = (await StudyReviewStore.loadAll()).single;
+      expect(FileSystemEntity.identicalSync(item.imagePath!, image.path), isTrue);
+      expect(item.toJson()['imagePath'], '123.png');
+    }
+    for (final bad in [outside.path, '../123.png', '456.png', 'sub/123.png', 22]) {
+      index.writeAsStringSync(jsonEncode([{..._item('123').toJson(), 'imagePath': bad}]));
+      expect((await StudyReviewStore.loadAll()).single.imagePath, isNull);
+      await StudyReviewStore.deleteItem('123');
+    }
+    expect(outside.readAsBytesSync(), [5]);
+    expect(sibling.readAsBytesSync(), [4]);
+    expect(image.readAsBytesSync(), [1, 2, 3]);
+    final invalid = ReviewAttempt(now, .blank, '', sheet: '../ink-1.json');
+    expect(await StudyReviewStore.readSheet(invalid), isNull);
+    expect(ReviewAttempt.decode({...invalid.toJson(), 'sheet': outside.path})!.sheet, isNull);
+    if (!Platform.isWindows) {
+      Link('${root.path}/ink-1.json').createSync(outside.path);
+      Link('${root.path}/789.png').createSync(outside.path);
+      expect(await StudyReviewStore.readSheet(ReviewAttempt(now, .blank, '', sheet: 'ink-1.json')), isNull);
+      index.writeAsStringSync(jsonEncode([{..._item('789').toJson(), 'imagePath': '789.png'}]));
+      expect((await StudyReviewStore.loadAll()).single.imagePath, isNull);
+      await StudyReviewStore.deleteItem('789');
+      expect(outside.readAsBytesSync(), [5]);
+    }
+  });
+
+  test('page practice groups attempts by source, independently of archive excerpts', () async {
+    final dir = Directory.systemTemp.createTempSync('saber-page-practice-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const source = '/理论力学 · 第 3 页';
+    final excerpt = await StudyReviewStore.add(
+      category: '错题本', subject: '理论力学', tags: const ['页边重做'],
+      mastery: .needsReview, notePath: '/错题本/静力学', sourceReference: source,
+      sourceRegion: '0.1,0.1,0.2,0.2',
+    );
+    final draft = ScratchpadData(pages: [[
+      ScratchpadStroke(colorValue: 0xff000000, strokeWidth: 2, points: const [Offset(8, 12)]),
+    ]]);
+    Future<void> record(String reference, ReviewGrade grade, int image) =>
+        StudyReviewStore.recordPagePractice(
+          source: reference, image: Uint8List.fromList([image]), draft: draft,
+          grade: grade, cause: '符号',
+        );
+    await Future.wait([
+      record(source, .approach, 1),
+      record(source, .understood, 2),
+      record('/理论力学 · 第 4 页', .fluent, 3),
+    ]);
+    final all = await StudyReviewStore.loadAll();
+    expect(all, hasLength(3));
+    expect(all.singleWhere((item) => item.id == excerpt.id).attempts, isEmpty);
+    final full = all.singleWhere((i) => i.sourceReference == source && i.sourceRegion == null);
+    expect(full.tags, contains('页边重做'));
+    expect(full.attempts.map((a) => a.grade), [ReviewGrade.approach, ReviewGrade.understood]);
+    expect(full.attempts.first.sheet, isNot(full.attempts.last.sheet));
+    expect((await StudyReviewStore.readSheet(full.attempts.last))!.toJson(), draft.toJson());
+    expect(File(full.imagePath!).readAsBytesSync(), [1]);
+    expect(full.dueAt, ReviewGrade.understood.nextDue(full.attempts.last.at));
+    await expectLater(record('无效来源', .blank, 4), throwsFormatException);
+  });
+
   test('retries persist, concurrent note writes survive, masks export without changing source', () async {
     final dir = Directory.systemTemp.createTempSync('saber-review-173-');
     addTearDown(() => dir.deleteSync(recursive: true));

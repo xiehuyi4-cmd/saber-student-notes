@@ -21,6 +21,9 @@ class CanvasGestureDetector extends StatefulWidget {
     super.key,
     required this.filePath,
     this.penOnly = false,
+    this.penPriority = false,
+    this.onPalmRejected,
+    this.onInverted,
     this.showHud,
     this.onPressInk,
     this.onWheelMove,
@@ -50,6 +53,9 @@ class CanvasGestureDetector extends StatefulWidget {
 
   final String filePath;
   final bool penOnly;
+  final bool penPriority;
+  final VoidCallback? onPalmRejected;
+  final ValueChanged<bool>? onInverted;
   final bool? showHud;
   final bool Function(Offset)? onPressInk;
   final ValueChanged<Offset>? onWheelMove;
@@ -486,7 +492,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   }
 
   void _listenerPointerEvent(PointerEvent event, [Offset? target]) {
-    if (widget.penOnly && event.kind == .touch && _penPointer != null) {
+    if (event.kind == .touch && _penPointer != null) {
       _touchGestureCancelled = true;
       return;
     }
@@ -518,8 +524,16 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus;
     if (isStylus && event is PointerDownEvent) {
+      if (stows.autoDisableFingerDrawingWhenStylusDetected.value &&
+          !stows.hideFingerDrawingToggle.value && stows.editorFingerDrawing.value) {
+        stows.editorFingerDrawing.value = false;
+      }
       _hoverTip.value = null;
-      _detectStylusButton(event);
+      if (event.kind == .invertedStylus && widget.onInverted != null) {
+        widget.onInverted!(true);
+      } else {
+        _detectStylusButton(event);
+      }
     }
 
     final double? pressure;
@@ -542,7 +556,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     } else {
       pressure = null;
     }
-    if (widget.penOnly) {
+    if (widget.penOnly || (widget.penPriority && isStylus)) {
       if (!isStylus) return;
       final at = target ?? event.position;
       if (event is PointerDownEvent && _penPointer == null) {
@@ -587,13 +601,6 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       return;
     }
     widget.updatePointerData(event.kind, pressure);
-
-    if (isStylus &&
-        stows.autoDisableFingerDrawingWhenStylusDetected.value &&
-        // Don't change if the user has a fixed value for finger drawing
-        !stows.hideFingerDrawingToggle.value) {
-      stows.editorFingerDrawing.value = false;
-    }
   }
 
   var stylusButtonWasPressed = false;
@@ -614,7 +621,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       widget.onHovering();
     }
 
-    _detectStylusButton(event);
+    if (!event.synthesized && event.kind != .invertedStylus) {
+      _detectStylusButton(event);
+    }
   }
 
   void _detectStylusButton(PointerEvent event) {
@@ -666,7 +675,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
             }
           } else if (_maxTouchPointersInGesture == 2 && stows.reviewGestures.value) {
             widget.undo();
-          } else if (_maxTouchPointersInGesture == 3 && stows.reviewGestures.value) {
+          } else if (_maxTouchPointersInGesture == 3 && stows.redoGesture.value) {
             widget.redo();
           }
         }
@@ -675,9 +684,12 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         _touchGestureCancelled = false;
       }
     }
-    if (widget.penOnly && event.kind == .touch) return;
+    if ((widget.penOnly || _penPointer != null) && event.kind == .touch) return;
     widget.updatePointerData(event.kind, null);
-    if (stylusButtonWasPressed) {
+    if (event.kind == .invertedStylus) widget.onInverted?.call(false);
+    // Lifting the tip is not a second side-button click. Require an observed
+    // release (hover or the next tip down with no button) before rearming.
+    if (stylusButtonWasPressed && !stows.sideDouble.value) {
       stylusButtonWasPressed = false;
       widget.onStylusButtonChanged(false);
     }
@@ -703,6 +715,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
                 return InteractiveCanvasViewer.builder(
                   penOnly: widget.penOnly,
+                  penPriority: widget.penPriority,
+                  onPalmRejected: widget.onPalmRejected,
                   penInContact: () => _penPointer != null,
                   minScale: zoomLockedValue ?? CanvasGestureDetector.kMinScale,
                   maxScale: zoomLockedValue ?? CanvasGestureDetector.kMaxScale,

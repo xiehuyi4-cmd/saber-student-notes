@@ -2,12 +2,31 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/editor/ink_search.dart';
 import 'package:saber/data/editor/folio_archive.dart';
 import 'package:saber/data/editor/studio.dart';
 import 'package:saber/data/student_scratchpad_store.dart';
 
 void main() {
+  test('reordering and adding images keeps PDF and undo references stable', () async {
+    final root = await Directory.systemTemp.createTemp('slots-test-');
+    addTearDown(() => root.delete(recursive: true));
+    final file = await File('${root.path}/n.sbn2').create();
+    final old = await File('${file.path}.0').writeAsBytes([1]);
+    final pdf = await File('${file.path}.1').writeAsBytes([2]);
+    final slots = OrderedAssetCache.forDocument(file);
+    expect(slots.addBytes([3]), 2);
+    expect(slots.addFile(pdf), 1);
+    expect(slots.addFile(old), 0);
+    final image = await File('${file.path}.2').writeAsBytes([3]);
+    expect(slots.usesFile(2, image), isFalse);
+    slots.committed();
+    expect(slots.addBytes([3]), 2);
+    expect(slots.usesFile(2, image), isTrue);
+    expect(await slots.getBytes(slots.addFile(pdf)), [2]);
+    expect(await slots.getBytes(slots.addFile(old)), [1]);
+  });
   test('practice is independent and survives a page round trip', () {
     final original = ScratchpadData(
       pages: [

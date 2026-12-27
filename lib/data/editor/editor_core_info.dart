@@ -476,9 +476,8 @@ class EditorCoreInfo {
 
   /// Returns the json map and a list of assets.
   /// Assets are stored in separate files.
-  (Map<String, dynamic> json, OrderedAssetCache) toJson() {
-    /// This will be populated in various [toJson] methods.
-    final OrderedAssetCache assets = OrderedAssetCache();
+  (Map<String, dynamic> json, OrderedAssetCache) toJson({OrderedAssetCache? slots}) {
+    final assets = slots ?? OrderedAssetCache();
 
     final json = {
       'v': sbnVersion,
@@ -527,9 +526,10 @@ class EditorCoreInfo {
   /// Returns the bson bytes and the assets.
   (Uint8List bson, OrderedAssetCache assets) saveToBinary({
     required int? currentPageIndex,
+    OrderedAssetCache? slots,
   }) {
     initialPageIndex = currentPageIndex ?? initialPageIndex;
-    final (json, assets) = toJson();
+    final (json, assets) = toJson(slots: slots);
     final bson = BsonCodec.serialize(json);
     return (bson.byteList, assets);
   }

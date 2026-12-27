@@ -64,6 +64,48 @@ class ReviewImage extends StatelessWidget {
   }
 }
 
+Future<(ReviewGrade, String)?> chooseReviewGrade(BuildContext context) async {
+  var cause = '';
+  final grade = await showDialog<ReviewGrade>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(builder: (context, refresh) {
+      return AlertDialog(
+        title: const Text('这次做得怎样？'),
+        scrollable: true,
+        content: SizedBox(
+          width: 410,
+          child: Column(crossAxisAlignment: .start, children: [
+            const Text('错因 · 可选'),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, children: [
+              for (final c in const ['概念', '审题', '思路', '符号', '单位', '计算', '作图'])
+                ChoiceChip(
+                  label: Text(c), selected: cause == c, showCheckmark: false,
+                  onSelected: (on) => refresh(() => cause = on ? c : ''),
+                ),
+            ]),
+            const Divider(),
+            for (final grade in ReviewGrade.values)
+              ListTile(
+                contentPadding: .zero,
+                title: Text(grade.label),
+                trailing: Text(grade == ReviewGrade.blank ? '今天稍后' : '${grade.interval}后'),
+                onTap: () => Navigator.pop(dialog, grade),
+              ),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('继续写'))],
+      );
+    }),
+  );
+  if (grade == null) return null;
+  return (grade, cause.isNotEmpty ? cause : switch (grade) {
+    ReviewGrade.approach => '思路',
+    ReviewGrade.arithmetic => '计算',
+    _ => '',
+  });
+}
+
 class ReviewPractice extends StatefulWidget {
   const new({super.key, required this.item, this.history});
 
@@ -106,49 +148,14 @@ class _ReviewPracticeState extends State<ReviewPractice> {
   }
 
   Future<void> _grade() async {
-    var cause = '';
-    final grade = await showDialog<ReviewGrade>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(builder: (context, refresh) {
-        return AlertDialog(
-          title: const Text('这次做得怎样？'),
-          scrollable: true,
-          content: SizedBox(
-            width: 410,
-            child: Column(crossAxisAlignment: .start, children: [
-              const Text('错因 · 可选'),
-              const SizedBox(height: 8),
-              Wrap(spacing: 6, children: [
-                for (final c in const ['概念', '审题', '思路', '符号', '单位', '计算', '作图'])
-                  ChoiceChip(
-                    label: Text(c), selected: cause == c, showCheckmark: false,
-                    onSelected: (on) => refresh(() => cause = on ? c : ''),
-                  ),
-              ]),
-              const Divider(),
-              for (final grade in ReviewGrade.values)
-                ListTile(
-                  contentPadding: .zero,
-                  title: Text(grade.label),
-                  trailing: Text(grade == ReviewGrade.blank ? '今天稍后' : '${grade.interval}后'),
-                  onTap: () => Navigator.pop(dialog, grade),
-                ),
-            ]),
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('继续写'))],
-        );
-      }),
-    );
-    if (grade == null || !mounted) return;
+    final result = await chooseReviewGrade(context);
+    if (result == null || !mounted) return;
+    final (grade, cause) = result;
     setState(() => saving = true);
     try {
       await StudyReviewStore.recordAttempt(
         widget.item.id, grade,
-        cause: cause.isNotEmpty ? cause : switch (grade) {
-          ReviewGrade.approach => '思路',
-          ReviewGrade.arithmetic => '计算',
-          _ => '',
-        },
+        cause: cause,
         draft: draft, masks: masks,
       );
       if (mounted) Navigator.pop(context, true);

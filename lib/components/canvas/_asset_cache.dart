@@ -82,6 +82,26 @@ class OrderedAssetCache {
   final log = Logger('OrderedAssetCache');
 
   final List<Object> _cache = [];
+  var _committed = 0;
+
+  new();
+
+  /// Keep disk slots stable across edits and undo. Inserting an image before
+  /// a PDF must never overwrite the file still used by the PDF's live pages.
+  /// Exports use a new, compact cache containing only visible references.
+  factory forDocument(File main) {
+    final slots = OrderedAssetCache();
+    if (!main.existsSync()) return slots;
+    for (var i = 0; ; i++) {
+      final file = File('${main.path}.$i');
+      if (!file.existsSync()) break;
+      slots._cache.add(file);
+    }
+    slots.committed();
+    return slots;
+  }
+
+  void committed() => _committed = _cache.length;
 
   /// Adds [file] to the cache if not already present
   /// and returns the index of the added item.
@@ -155,7 +175,8 @@ class OrderedAssetCache {
 
   bool usesFile(int index, File target) {
     final source = _cache[index];
-    return source is File && source.path == target.path && target.existsSync();
+    return (index < _committed || source is File && source.path == target.path) &&
+        target.existsSync();
   }
 
   /// Converts the item at position [index]

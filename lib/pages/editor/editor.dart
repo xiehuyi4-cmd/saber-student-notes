@@ -32,6 +32,7 @@ import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/editor/reference_pane.dart';
 import 'package:saber/components/editor/student_scratchpad.dart';
 import 'package:saber/components/editor/vocab_quick_drawer.dart';
+import 'package:saber/components/home/review_practice.dart' show chooseReviewGrade;
 import 'package:saber/components/student_ai/handwriting_recognition_dialog.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
 import 'package:saber/components/student_ai/study_region_dialog.dart';
@@ -829,6 +830,22 @@ class EditorState extends State<Editor> {
     }
   }
 
+  // The very first stylus down may arrive after a palm has started a finger
+  // stroke. Discard only that in-progress stroke, never an earlier edit.
+  void _rejectActivePalm() {
+    if (_drawPointerKind != .touch || dragPageIndex == null) return;
+    final page = coreInfo.pages[dragPageIndex!];
+    if (currentTool is Pen) {
+      Pen.cancelHoldToShape();
+      Pen.currentStroke = null;
+      page.liveInk.value++;
+    } else if (currentTool is Eraser) {
+      _cancelAccidentalErasure();
+    }
+    history.canRedo = _redoWasPossibleBeforeTouch;
+    dragPageIndex = null;
+  }
+
   bool isDrawGesture(ScaleStartDetails details) {
     if (coreInfo.readOnly) return false;
 
@@ -1325,6 +1342,12 @@ class EditorState extends State<Editor> {
 
   void onHovering() {
     isHovering = true;
+    if (mounted && Platform.isAndroid && _activeContactCount == 0 &&
+        stows.editorFingerDrawing.value &&
+        stows.autoDisableFingerDrawingWhenStylusDetected.value &&
+        !stows.hideFingerDrawingToggle.value) {
+      setState(() => stows.editorFingerDrawing.value = false);
+    }
   }
 
   void onHoveringEnd() {
@@ -1344,22 +1367,18 @@ class EditorState extends State<Editor> {
       }
       return;
     }
-    stylusButtonWasPressed |= buttonIsPressed;
+    _temporaryEraser(buttonIsPressed);
+  }
 
-    if (!isHovering) return;
-    if (buttonIsPressed) {
-      // button pressed while hovering, switch to Eraser
-      if (currentTool is! Eraser) {
-        currentTool = Eraser();
-      }
-    } else {
-      // button was released while hovering, switch back to non-Eraser
-      if (currentTool is Eraser) {
-        currentTool = _lastNonEraserTool;
-      }
+  void _temporaryEraser(bool pressed) {
+    if (!mounted || _penPosition.value != null || Pen.currentStroke != null) return;
+    if (pressed && currentTool is! Eraser) {
+      stylusButtonWasPressed = true;
+      setState(() => currentTool = Eraser());
+    } else if (!pressed && stylusButtonWasPressed) {
+      stylusButtonWasPressed = false;
+      if (currentTool is Eraser) setState(() => currentTool = _lastNonEraserTool);
     }
-
-    if (mounted) setState(() {});
   }
 
   void onMoveImage(EditorImage image, Rect offset) {
@@ -1536,6 +1555,9 @@ class EditorState extends State<Editor> {
   }
 
   Future<void> _performSaveToFile() async {
+    final slots = _desk.assets ??= OrderedAssetCache.forDocument(
+      FileManager.getFile(coreInfo.filePath + Editor.extension),
+    );
     await _renameFileNow();
 
     final filePath = coreInfo.filePath + Editor.extension;
@@ -1547,21 +1569,18 @@ class EditorState extends State<Editor> {
     try {
       (bson, assets) = coreInfo.saveToBinary(
         currentPageIndex: currentPageIndex,
+        slots: slots,
       );
     } finally {
       coreInfo.assetCache.allowRemovingAssets = true;
     }
-    // Read any reordered sources before atomically replacing their destinations.
-    final changed = <int,List<int>>{};
+    // Write new assets first. An interrupted save leaves existing references valid.
     for (var i = 0; i < assets.length; i++) {
-      if (!assets.usesFile(i, FileManager.getFile('$filePath.$i'))) {
-        changed[i] = await assets.getBytes(i);
-      }
-    }
-    for (final item in changed.entries) {
-      await FileManager.writeFile('$filePath.${item.key}', item.value, awaitWrite: true);
+      if (assets.usesFile(i, FileManager.getFile('$filePath.$i'))) continue;
+      await FileManager.writeFile('$filePath.$i', await assets.getBytes(i), awaitWrite: true);
     }
     await FileManager.writeFile(filePath, bson, awaitWrite: true);
+    assets.committed();
     markWritten();
     if (stows.keepVersions.value && widget.customTitle == null &&
         !Editor.isReservedPath(coreInfo.filePath)) {
@@ -2330,6 +2349,9 @@ class EditorState extends State<Editor> {
       final source = FileManager.existingNoteFile(coreInfo.filePath) ??
           coreInfo.filePath + Editor.extension;
       final ext = p.extension(source);
+      _desk.assets ??= OrderedAssetCache.forDocument(
+        FileManager.getFile(coreInfo.filePath + Editor.extension),
+      );
       final moved = await FileManager.moveFile(source, newName + ext);
       coreInfo.filePath = moved.substring(0, moved.length - ext.length);
       needsNaming = false;
@@ -2894,6 +2916,12 @@ class EditorState extends State<Editor> {
     final Widget canvas = CanvasGestureDetector(
       key: _canvasGestureDetectorKey,
       penOnly: _directPen,
+      penPriority: Platform.isAndroid && !coreInfo.readOnly &&
+          currentTool != Tool.textEditing &&
+          stows.autoDisableFingerDrawingWhenStylusDetected.value &&
+          !stows.hideFingerDrawingToggle.value,
+      onPalmRejected: _rejectActivePalm,
+      onInverted: _temporaryEraser,
       showHud: !_focusWriting,
       onPressInk: _holdInk,
       onWheelMove: _wheelMove,

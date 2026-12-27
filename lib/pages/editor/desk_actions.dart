@@ -1,6 +1,7 @@
 part of 'editor.dart';
 
 class _Desk {
+  OrderedAssetCache? assets;
   DateTime? sideTime;
   DateTime? lastArchive;
   var archiving = false;
@@ -431,9 +432,14 @@ extension _DeskActions on EditorState {
                     (v) => stows.pressInk.value = v,
                   ),
                   toggle(
-                    '双指撤销与三指重做',
+                    '双指轻点撤销',
                     stows.reviewGestures.value,
                     (v) => stows.reviewGestures.value = v,
+                  ),
+                  toggle(
+                    '三指轻点重做',
+                    stows.redoGesture.value,
+                    (v) => stows.redoGesture.value = v,
                   ),
                   toggle(
                     '涂划擦除',

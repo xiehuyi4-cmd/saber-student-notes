@@ -12,11 +12,18 @@ import 'package:saber/data/file_manager/file_manager.dart';
 /// A saved revision references immutable assets. Repeated saves of a large PDF
 /// keep just one extra copy of the PDF, not one per checkpoint.
 class FolioRevision {
-  const new(this.folder, this.stamp, this.blocks, this.page);
+  const new(
+    this.folder,
+    this.stamp,
+    this.blocks,
+    this.page, [
+    this.assetStamps = const [],
+  ]);
   final Directory folder;
   final int stamp;
   final List<String> blocks;
   final int page;
+  final List<String> assetStamps;
   DateTime get time => DateTime.fromMicrosecondsSinceEpoch(stamp);
 
   Future<Uint8List> read(int i) async {
@@ -74,8 +81,20 @@ abstract final class FolioArchive {
       try {
         final map = jsonDecode(await f.readAsString()) as Map;
         final blocks = List<String>.from(map['blocks']);
-        if (blocks.isNotEmpty)
-          result.add(FolioRevision(dir, stamp, blocks, map['page'] as int));
+        final metadata = map['assets'];
+        if (blocks.isNotEmpty) {
+          result.add(
+            FolioRevision(
+              dir,
+              stamp,
+              blocks,
+              map['page'] as int,
+              metadata is List && metadata.every((v) => v is String)
+                  ? metadata.cast<String>()
+                  : const [],
+            ),
+          );
+        }
       } on Object {
         // A damaged manifest must never make other revisions inaccessible.
       }
@@ -88,6 +107,21 @@ abstract final class FolioArchive {
     final temp = File('${target.path}.pending');
     await temp.writeAsBytes(data, flush: true);
     await temp.rename(target.path);
+  }
+
+  // Only reuse settled file-backed assets. Whole-second timestamps can alias
+  // multiple writes on removable media. Never cache those or the note itself.
+  static String _fingerprint(FileStat stat, DateTime now) {
+    final m = stat.modified.microsecondsSinceEpoch;
+    final c = stat.changed.microsecondsSinceEpoch;
+    if (stat.type != FileSystemEntityType.file ||
+        stat.size <= 0 ||
+        m.remainder(Duration.microsecondsPerSecond) == 0 ||
+        c.remainder(Duration.microsecondsPerSecond) == 0 ||
+        now.difference(stat.modified).inSeconds < 2 ||
+        now.difference(stat.changed).inSeconds < 2)
+      return '';
+    return '${stat.size}:$m:$c';
   }
 
   static Future<bool> snapshot(
@@ -116,14 +150,44 @@ abstract final class FolioArchive {
       return false;
     await dir.create(recursive: true);
     final ids = <String>[];
+    final stamps = <String>[];
+    final latest = existing.isEmpty ? null : existing.first;
     for (var i = -1; i < count; i++) {
       final file = i == -1 ? main : File('${main.path}.$i');
+      final before = file.statSync();
+      if (i >= 0) {
+        final stamp = _fingerprint(before, now);
+        stamps.add(stamp);
+        if (!force &&
+            stamp.isNotEmpty &&
+            latest != null &&
+            i < latest.assetStamps.length &&
+            i + 1 < latest.blocks.length &&
+            latest.assetStamps[i] == stamp) {
+          final cached = latest.blocks[i + 1];
+          if (RegExp(r'^[0-9a-f]{64}$').hasMatch(cached)) {
+            final stored = File(p.join(dir.path, cached)).statSync();
+            if (stored.type == FileSystemEntityType.file &&
+                stored.size == before.size) {
+              ids.add(cached);
+              continue;
+            }
+          }
+        }
+      }
       final hash = (await sha256.bind(file.openRead()).first).toString();
       final block = File(p.join(dir.path, hash));
-      if (!block.existsSync()) {
-        final pending = await file.copy('${block.path}.pending');
-        await pending.rename(block.path);
+      final copy = !block.existsSync() || block.lengthSync() != before.size
+          ? await file.copy('${block.path}.pending')
+          : null;
+      final after = file.statSync();
+      if (before.size != after.size ||
+          before.modified != after.modified ||
+          before.changed != after.changed) {
+        if (copy != null && copy.existsSync()) await copy.delete();
+        throw const FileSystemException('Note changed during backup');
       }
+      if (copy != null) await copy.rename(block.path);
       ids.add(hash);
     }
     if (existing.isNotEmpty && existing.first.blocks.join() == ids.join())
@@ -133,7 +197,7 @@ abstract final class FolioArchive {
     );
     await _write(
       manifest,
-      utf8.encode(jsonEncode({'blocks': ids, 'page': page})),
+      utf8.encode(jsonEncode({'blocks': ids, 'page': page, 'assets': stamps})),
     );
     final keep = {
       ...ids,
