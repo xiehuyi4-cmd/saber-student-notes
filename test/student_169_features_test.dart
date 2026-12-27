@@ -139,7 +139,7 @@ void main() {
     expect(original.left, lessThan(100));
     await tester.drag(find.byKey(const ValueKey('reference-divider')), const Offset(80, 0));
     await tester.pump();
-    expect(tester.getRect(pane).width, greaterThan(original.width));
+    expect(tester.getRect(pane).width, closeTo(original.width + 80, 1));
     await tester.tap(find.byTooltip('左右互换'));
     await tester.pump();
     expect(tester.getRect(pane).left, greaterThan(400));
@@ -153,6 +153,16 @@ void main() {
     expect(pane, findsNothing);
     expect(state.coreInfo.pages.first.strokes, hasLength(1));
     expect(tester.takeException(), isNull);
+  });
+
+  test('only the trailing writing sheet is excluded from document progress', () {
+    final book = EditorCoreInfo(filePath: '/count');
+    addTearDown(book.dispose);
+    expect(book.readablePageCount, 1);
+    book.pages.add(EditorPage());
+    expect(book.readablePageCount, 1);
+    book.pages.addAll([EditorPage(), EditorPage()]);
+    expect(book.readablePageCount, 2);
   });
 
   testWidgets('bookmarks follow page insertion, undo and persisted drag order', (tester) async {

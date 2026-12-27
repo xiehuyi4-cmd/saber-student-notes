@@ -76,6 +76,9 @@ class _EditorPageManagerState extends State<EditorPageManager> {
   void scrollToPage(int pageIndex, {bool closeAfter = false}) {
     if (widget.coreInfo.pages.isEmpty) return;
     final clamped = pageIndex.clamp(0, widget.coreInfo.pages.length - 1);
+    if (sliderPage != clamped + 1) {
+      setState(() => sliderPage = (clamped + 1).toDouble());
+    }
     CanvasGestureDetector.scrollToPage(
       pageIndex: clamped,
       pages: widget.coreInfo.pages,
@@ -90,7 +93,10 @@ class _EditorPageManagerState extends State<EditorPageManager> {
   void _jumpFromInput() {
     final parsed = int.tryParse(jumpController.text.trim());
     if (parsed == null) return;
-    scrollToPage(parsed - 1, closeAfter: true);
+    scrollToPage(
+      parsed.clamp(1, widget.coreInfo.readablePageCount) - 1,
+      closeAfter: true,
+    );
   }
 
   String _bookmarkKey(int pageIndex) => '${widget.coreInfo.filePath}|$pageIndex';
@@ -184,7 +190,8 @@ class _EditorPageManagerState extends State<EditorPageManager> {
             final isEmptyLastPage =
                 pageIndex == widget.coreInfo.pages.length - 1 &&
                 widget.coreInfo.pages[pageIndex].isEmpty;
-            final isCurrent = widget.currentPageIndex == pageIndex;
+            final isCurrent = sliderPage.round() == pageIndex + 1;
+            final spare = pageIndex >= widget.coreInfo.readablePageCount;
             final bookmarked = _isBookmarked(bookmarks, pageIndex);
             return InkWell(
               key: ValueKey(pageIndex),
@@ -209,7 +216,7 @@ class _EditorPageManagerState extends State<EditorPageManager> {
                         Column(
                           children: [
                             Text(
-                              '${pageIndex + 1} / ${widget.coreInfo.pages.length}',
+                              spare ? '续写页' : '${pageIndex + 1} / ${widget.coreInfo.readablePageCount}',
                               style: TextStyle(
                                 fontWeight: isCurrent ? .bold : .normal,
                               ),
@@ -242,71 +249,73 @@ class _EditorPageManagerState extends State<EditorPageManager> {
                             ),
                           ),
                         ),
-                        MouseRegion(
-                          cursor: SystemMouseCursors.resizeUpDown,
-                          child: ReorderableDragStartListener(
-                            index: pageIndex,
-                            child: const Padding(
-                              padding: .all(8),
-                              child: Icon(Icons.drag_handle),
+                        if (!widget.coreInfo.readOnly)
+                          MouseRegion(
+                            cursor: SystemMouseCursors.resizeUpDown,
+                            child: ReorderableDragStartListener(
+                              index: pageIndex,
+                              child: const Padding(
+                                padding: .all(8),
+                                child: Icon(Icons.drag_handle),
+                              ),
                             ),
                           ),
-                        ),
                       ],
                     ),
-                    Wrap(
-                      alignment: .center,
-                      children: [
-                        IconButton(
-                          tooltip: t.editor.menu.insertPage,
-                          icon: const AdaptiveIcon(
-                            icon: Icons.insert_page_break,
-                            cupertinoIcon: CupertinoIcons.add,
+                    if (!widget.coreInfo.readOnly)
+                      Wrap(
+                        alignment: .center,
+                        children: [
+                          IconButton(
+                            tooltip: t.editor.menu.insertPage,
+                            icon: const AdaptiveIcon(
+                              icon: Icons.insert_page_break,
+                              cupertinoIcon: CupertinoIcons.add,
+                            ),
+                            onPressed: () => setState(() {
+                              widget.insertPageAfter(pageIndex);
+                              scrollToPage(pageIndex + 1);
+                            }),
                           ),
-                          onPressed: () => setState(() {
-                            widget.insertPageAfter(pageIndex);
-                            scrollToPage(pageIndex + 1);
-                          }),
-                        ),
-                        IconButton(
-                          tooltip: t.editor.menu.duplicatePage,
-                          icon: const AdaptiveIcon(
-                            icon: Icons.content_copy,
-                            cupertinoIcon: CupertinoIcons.doc_on_clipboard,
+                          IconButton(
+                            tooltip: t.editor.menu.duplicatePage,
+                            icon: const AdaptiveIcon(
+                              icon: Icons.content_copy,
+                              cupertinoIcon: CupertinoIcons.doc_on_clipboard,
+                            ),
+                            onPressed: () => setState(() {
+                              widget.duplicatePage(pageIndex);
+                              scrollToPage(pageIndex + 1);
+                            }),
                           ),
-                          onPressed: () => setState(() {
-                            widget.duplicatePage(pageIndex);
-                            scrollToPage(pageIndex + 1);
-                          }),
-                        ),
-                        IconButton(
-                          tooltip: t.editor.menu.clearPage(
-                            page: pageIndex + 1,
-                            totalPages: widget.coreInfo.pages.length,
+                          IconButton(
+                            tooltip: t.editor.menu.clearPage(
+                              page: pageIndex + 1,
+                              totalPages: widget.coreInfo.pages.length,
+                            ),
+                            icon: const Icon(Icons.cleaning_services),
+                            onPressed: isEmptyLastPage
+                                ? null
+                                : () => setState(() {
+                                    widget.clearPage(pageIndex);
+                                    scrollToPage(pageIndex);
+                                  }),
                           ),
-                          icon: const Icon(Icons.cleaning_services),
-                          onPressed: isEmptyLastPage
-                              ? null
-                              : () => setState(() {
-                                  widget.clearPage(pageIndex);
-                                  scrollToPage(pageIndex);
-                                }),
-                        ),
-                        IconButton(
-                          tooltip: t.editor.menu.deletePage,
-                          icon: const AdaptiveIcon(
-                            icon: Icons.delete,
-                            cupertinoIcon: CupertinoIcons.delete,
+                          IconButton(
+                            tooltip: t.editor.menu.deletePage,
+                            icon: const AdaptiveIcon(
+                              icon: Icons.delete,
+                              cupertinoIcon: CupertinoIcons.delete,
+                            ),
+                            onPressed: isEmptyLastPage
+                                ? null
+                                : () => setState(() {
+                                    widget.deletePage(pageIndex);
+                                    scrollToPage(pageIndex);
+                                  }),
                           ),
-                          onPressed: isEmptyLastPage
-                              ? null
-                              : () => setState(() {
-                                  widget.deletePage(pageIndex);
-                                  scrollToPage(pageIndex);
-                                }),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -394,7 +403,7 @@ class _EditorPageManagerState extends State<EditorPageManager> {
   }
 
   Widget _buildBookmarksTab() {
-    final currentPage = widget.currentPageIndex ?? 0;
+    final currentPage = sliderPage.round() - 1;
     return ValueListenableBuilder(
       valueListenable: stows.noteBookmarks,
       builder: (context, bookmarks, _) {
@@ -440,7 +449,9 @@ class _EditorPageManagerState extends State<EditorPageManager> {
                       leading: const Icon(Icons.bookmark, size: 18),
                       title: Text('第 ${pageIdx + 1} 页'),
                       subtitle: Text(
-                        '共 ${widget.coreInfo.pages.length} 页',
+                        pageIdx >= widget.coreInfo.readablePageCount
+                            ? '续写页'
+                            : '共 ${widget.coreInfo.readablePageCount} 页',
                         style: const TextStyle(fontSize: 11),
                       ),
                       trailing: IconButton(
@@ -463,7 +474,7 @@ class _EditorPageManagerState extends State<EditorPageManager> {
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
     final cupertino = platform.isCupertino;
-    final pageCount = widget.coreInfo.pages.length;
+    final pageCount = widget.coreInfo.readablePageCount;
 
     return DefaultTabController(
       length: 3,
@@ -499,7 +510,7 @@ class _EditorPageManagerState extends State<EditorPageManager> {
               Row(
                 children: [
                   Text(
-                    'P.${sliderPage.round()}',
+                    sliderPage.round() > pageCount ? '续写页' : 'P.${sliderPage.round()}',
                     style: const TextStyle(fontSize: 12),
                   ),
                   Expanded(

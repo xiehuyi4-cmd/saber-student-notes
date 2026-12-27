@@ -68,9 +68,13 @@ class const ReferenceWorkspace({
                     behavior: .opaque,
                     onDoubleTap: () => onChange(sheet.layout(fraction: 0.4)),
                     onHorizontalDragUpdate: (details) {
-                      final delta = details.delta.dx / bounds.maxWidth;
+                      // Multiple pointer updates can arrive before the next
+                      // frame. Anchor to the pointer rather than a stale width.
+                      final box = context.findRenderObject()! as RenderBox;
+                      final x = box.globalToLocal(details.globalPosition).dx;
+                      final extent = (right ? bounds.maxWidth - x : x) - 9;
                       onChange(sheet.layout(
-                        fraction: (sheet.fraction + (right ? -delta : delta)).clamp(0.34, 0.58),
+                        fraction: (extent / bounds.maxWidth).clamp(0.34, 0.58),
                       ));
                     },
                     child: Center(

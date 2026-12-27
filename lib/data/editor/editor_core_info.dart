@@ -98,6 +98,13 @@ class EditorCoreInfo {
   bool get isEmpty => pages.every((EditorPage page) => page.isEmpty);
   bool get isNotEmpty => !isEmpty;
 
+  /// The editor keeps a blank sheet after the last page for continuous writing.
+  /// It is a target for new ink, not another page of an imported document.
+  int get readablePageCount {
+    if (pages.length <= 1) return 1;
+    return pages.last.isEmpty ? pages.length - 1 : pages.length;
+  }
+
   @visibleForTesting
   new({required this.filePath, this.readOnlyReason})
     : nextImageId = 0,

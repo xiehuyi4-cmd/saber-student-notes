@@ -309,7 +309,8 @@ class EditorState extends State<Editor> {
       final cached = NoteProgressStore.of(filePath);
       if (widget.startPage != null) CanvasTransformCache.remove(filePath);
       final resume = widget.startPage ?? cached?.lastPageIndex ?? coreInfo.initialPageIndex;
-      coreInfo.initialPageIndex = resume?.clamp(0, _effectiveReadablePageCount() - 1);
+      final count = widget.startPage == null ? coreInfo.readablePageCount : coreInfo.pages.length;
+      coreInfo.initialPageIndex = resume?.clamp(0, count - 1);
     }
 
     if (currentTool == Tool.textEditing) {
@@ -345,14 +346,6 @@ class EditorState extends State<Editor> {
     }
   }
 
-  int _effectiveReadablePageCount() {
-    if (coreInfo.pages.isEmpty) return 1;
-    if (coreInfo.pages.length > 1 && coreInfo.pages.last.isEmpty) {
-      return coreInfo.pages.length - 1;
-    }
-    return coreInfo.pages.length;
-  }
-
   void _syncNoteProgressAndTabs({int? page}) {
     final path = coreInfo.filePath;
     if (path.isEmpty || path == Whiteboard.filePath || widget.customTitle != null) {
@@ -363,7 +356,7 @@ class EditorState extends State<Editor> {
       NoteProgressStore.record(
         filePath: path,
         pageIndex: page ?? currentPageIndex,
-        totalPages: _effectiveReadablePageCount(),
+        totalPages: coreInfo.readablePageCount,
       );
     }
   }
@@ -3103,7 +3096,8 @@ class EditorState extends State<Editor> {
                         );
                       },
                     ),
-                  if (width >= 840 && !coreInfo.readOnly) ...[
+                  if (width >= 840 && !coreInfo.readOnly &&
+                      (comparing || _toolbarCollapsed || _scratchpadOpen)) ...[
                     IconButton(
                       key: const ValueKey('editor-quick-undo'),
                       tooltip: '撤销',

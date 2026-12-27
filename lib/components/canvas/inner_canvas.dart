@@ -148,9 +148,10 @@ class _InnerCanvasState extends State<InnerCanvas> {
           currentSelection: widget.currentSelection,
           primaryColor: primaryColor,
           page: page,
-          showPageIndicator: widget.showPageIndicator,
+          showPageIndicator: widget.showPageIndicator &&
+              widget.pageIndex < widget.coreInfo.readablePageCount,
           pageIndex: widget.pageIndex,
-          totalPages: widget.coreInfo.pages.length,
+          totalPages: widget.coreInfo.readablePageCount,
           currentScale: widget.currentScale,
           defaultTextStyle: theme.textTheme.bodyMedium!,
         ),

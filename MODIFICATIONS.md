@@ -8,10 +8,11 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
 
-## Student build 1700001
+## Student build 1700002
 
 - Pin a local page snapshot next to the active notebook, zoom it independently, swap sides and carry it across tab switches.
 - Keep undo/redo in reach on wide tablets and restore the page using actual canvas bounds.
+- Label the trailing writing sheet separately from the document and follow the pointer while resizing the reference pane.
 - Preserve reading position between sessions, keep bookmarks and pins with moved notes, and serialize saves during rapid edits.
 - Refresh the responsive study desk, pinned library, cross-folder search, and editor page navigation.
 
