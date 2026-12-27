@@ -46,7 +46,10 @@ class _RecentPageState extends State<RecentPage> {
   List<String> allLibraryFiles = [];
   List<String> topFolders = [];
   Map<String, int> topFolderCounts = const {};
-  var failed = false;
+  var _loaded = false;
+  var _scan = 0;
+  Timer? _refreshTimer;
+  final _scroll = ScrollController();
   var searching = false;
   var pinnedOnly = false;
   var showAllSubjects = false;
@@ -80,6 +83,7 @@ class _RecentPageState extends State<RecentPage> {
 
   @override
   void initState() {
+    stows.recentFiles.addListener(findRecentlyAccessedNotes);
     findRecentlyAccessedNotes();
     _refreshSubjectFolders();
     unawaited(StudyReviewStore.loadAll());
@@ -95,6 +99,9 @@ class _RecentPageState extends State<RecentPage> {
 
   @override
   void dispose() {
+    stows.recentFiles.removeListener(findRecentlyAccessedNotes);
+    _refreshTimer?.cancel();
+    _scroll.dispose();
     searchController.dispose();
     selectedFiles.removeListener(_setState);
     selectedFiles.dispose();
@@ -118,37 +125,8 @@ class _RecentPageState extends State<RecentPage> {
     selectedFiles.value = [];
   }
 
-  Future<void> _refreshAllLibraryFiles() async {
-    final all = await FileManager.getAllFiles();
-    if (!mounted) return;
-    setState(() {
-      allLibraryFiles = all;
-    });
-  }
-
-  String? _currentRouterLocation() {
-    final router = GoRouter.maybeOf(context);
-    if (router == null) return null;
-    try {
-      return GoRouterState.of(context).uri.toString();
-    } catch (_) {
-      try {
-        return router.routerDelegate.currentConfiguration.uri.toString();
-      } catch (_) {
-        return null;
-      }
-    }
-  }
-
-  Future<void> _refreshSubjectFolders({bool fromFileListener = false}) async {
-    if (!mounted) return;
-    if (fromFileListener) {
-      final location = _currentRouterLocation();
-      if (location != null && !location.startsWith(RoutePaths.prefixOfHome)) {
-        return;
-      }
-    }
-
+  Future<void> _refreshSubjectFolders() async {
+    final request = ++_scan;
     final root = await FileManager.getChildrenOfDirectory('/');
     final dirs = root?.directories ?? const <String>[];
     final all = await FileManager.getAllFiles();
@@ -165,8 +143,9 @@ class _RecentPageState extends State<RecentPage> {
       }
     }
 
-    if (!mounted) return;
+    if (!mounted || request != _scan) return;
     setState(() {
+      _loaded = true;
       topFolders = dirs;
       topFolderCounts = counts;
       allLibraryFiles = all;
@@ -175,32 +154,41 @@ class _RecentPageState extends State<RecentPage> {
 
   StreamSubscription? fileWriteSubscription;
   void fileWriteListener(FileOperation event) {
-    findRecentlyAccessedNotes(fromFileListener: true);
-    _refreshSubjectFolders(fromFileListener: true);
+    if (FileManager.assetFileRegex.hasMatch(event.filePath)) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer(const Duration(milliseconds: 250), () {
+      findRecentlyAccessedNotes();
+      _refreshSubjectFolders();
+    });
   }
 
   void _setState() => setState(() {});
 
-  Future<void> findRecentlyAccessedNotes({bool fromFileListener = false}) async {
-    if (!mounted) return;
-
-    if (fromFileListener) {
-      final location = _currentRouterLocation();
-      if (location != null && !location.startsWith(RoutePaths.prefixOfHome)) {
-        return;
-      }
-    }
-
+  Future<void> findRecentlyAccessedNotes() async {
     final children = await FileManager.getRecentlyAccessed();
-    filePaths.clear();
-    if (children.isEmpty) {
-      failed = true;
-    } else {
-      failed = false;
-      filePaths.addAll(children);
-    }
+    if (!mounted) return;
+    setState(() {
+      filePaths
+        ..clear()
+        ..addAll(children);
+    });
+  }
 
-    if (mounted) setState(() {});
+  void _changeFilter([String? value]) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    selectedFiles.value = [];
+    setState(() {});
+  }
+
+  void _clearSearch() {
+    searchController.clear();
+    FocusScope.of(context).unfocus();
+    _changeFilter();
+  }
+
+  void _select(String file) {
+    FocusScope.of(context).unfocus();
+    selectedFiles.value = [file];
   }
 
   Future<void> _promptCreateSubjectFolder() async {
@@ -340,52 +328,46 @@ class _RecentPageState extends State<RecentPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == .dark;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isWide = screenWidth >= 640;
-    final showTopInlineActions = screenWidth >= 780;
-    final contentWidth = screenWidth >= 600 ? screenWidth - 80 : screenWidth;
-    final crossAxisCount = (contentWidth / 225).floor().clamp(2, 4);
     useListenable(stows.homeLayout);
     useListenable(stows.pinnedNotes);
     useListenable(stows.folderColorsJson);
     useListenable(stows.noteProgressJson);
+    return LayoutBuilder(
+      builder: (context, bounds) => _buildLibrary(context, bounds.maxWidth),
+    );
+  }
 
+  Widget _buildLibrary(BuildContext context, double contentWidth) {
+    final colorScheme = ColorScheme.of(context);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == .dark;
+    final isWide = contentWidth >= 590;
+    final showTopInlineActions = contentWidth >= 760;
+    final crossAxisCount = (contentWidth / 225).floor().clamp(2, 4);
     final query = searchController.text.trim().toLowerCase();
-    final pinnedSet = stows.pinnedNotes.value.toSet();
-    final sourcePool = query.isEmpty
-        ? filePaths
-        : (allLibraryFiles.isNotEmpty ? allLibraryFiles : filePaths);
-    final hasAnyPinned = filePaths.any(pinnedSet.contains);
-    final effectivePinnedOnly = query.isEmpty && pinnedOnly && hasAnyPinned;
-    final orderedFiles = [
-      for (final p in stows.pinnedNotes.value)
-        if (sourcePool.contains(p)) p,
-      if (!effectivePinnedOnly)
-        for (final p in sourcePool)
-          if (!pinnedSet.contains(p)) p,
+    final library = {...filePaths, ...allLibraryFiles};
+    final pins = stows.pinnedNotes.value.where(library.contains).toSet();
+    final effectivePinnedOnly = pinnedOnly && pins.isNotEmpty;
+    final filtered = effectivePinnedOnly || query.isNotEmpty;
+    final terms = query.split(RegExp(r'\s+'));
+    final matches = <String>[
+      if (filtered)
+        for (final path in (effectivePinnedOnly ? pins : {...pins, ...library}))
+          if (terms.every(path.toLowerCase().contains)) path,
     ];
-    final visibleFiles = query.isEmpty
-        ? orderedFiles
-        : orderedFiles.where((p) => p.toLowerCase().contains(query)).toList();
-    final hasOverflowRecent =
-        query.isEmpty && visibleFiles.length > _maxHomeRecentFiles;
-    final displayFiles = hasOverflowRecent
-        ? visibleFiles.take(_maxHomeRecentFiles).toList(growable: false)
-        : visibleFiles;
-
+    final visibleFiles = filtered ? matches : [
+      if (filePaths.isEmpty) ...library else filePaths.first,
+      if (filePaths.isNotEmpty) ...pins.where((file) => file != filePaths.first),
+      for (final path in filePaths.skip(1)) if (!pins.contains(path)) path,
+    ];
+    final displayFiles = filtered
+        ? visibleFiles
+        : visibleFiles.take(_maxHomeRecentFiles).toList();
     final hasSelection = selectedFiles.value.isNotEmpty;
-    final showHeroSection =
-        !failed && query.isEmpty && !effectivePinnedOnly && displayFiles.isNotEmpty;
-    final heroFile = showHeroSection ? displayFiles.first : null;
-    final sideRecentFiles = showHeroSection
-        ? displayFiles.skip(1).take(3).toList(growable: false)
-        : const <String>[];
-    final shelfFiles = showHeroSection
-        ? displayFiles.skip(4).toList(growable: false)
-        : displayFiles;
+    final showHeroSection = !filtered && !hasSelection && filePaths.isNotEmpty;
+    final shelfFiles = showHeroSection ? displayFiles.skip(4).toList() : displayFiles;
+    final empty = _loaded && library.isEmpty;
+    final browsing = !filtered && !hasSelection;
 
     final now = DateTime.now();
     const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -393,10 +375,16 @@ class _RecentPageState extends State<RecentPage> {
         '${now.month}月${now.day}日 · ${weekdays[(now.weekday - 1).clamp(0, 6)]}';
 
     return PopScope(
-      canPop: !hasSelection,
+      canPop: !hasSelection && query.isEmpty && !searching && !effectivePinnedOnly,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && selectedFiles.value.isNotEmpty) {
+        if (didPop) return;
+        if (hasSelection) {
           selectedFiles.value = [];
+        } else if (query.isNotEmpty || searching) {
+          searching = false;
+          _clearSearch();
+        } else {
+          setState(() => pinnedOnly = false);
         }
       },
       child: Scaffold(
@@ -408,9 +396,11 @@ class _RecentPageState extends State<RecentPage> {
             }
           },
           child: CustomScrollView(
+            controller: _scroll,
+            keyboardDismissBehavior: .onDrag,
             slivers: [
               SliverAppBar(
-                toolbarHeight: 74,
+                toolbarHeight: 72,
                 pinned: true,
                 floating: false,
                 scrolledUnderElevation: 0,
@@ -452,7 +442,7 @@ class _RecentPageState extends State<RecentPage> {
                                   ),
                                 ),
                               ),
-                              if (visibleFiles.isNotEmpty) ...[
+                              if (library.isNotEmpty && contentWidth >= 400) ...[
                                 const SizedBox(width: 8),
                                 DecoratedBox(
                                   decoration: BoxDecoration(
@@ -465,7 +455,7 @@ class _RecentPageState extends State<RecentPage> {
                                       vertical: 2,
                                     ),
                                     child: Text(
-                                      '${visibleFiles.length} 份',
+                                      '${filtered ? matches.length : library.length} 份',
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: .w500,
@@ -507,17 +497,8 @@ class _RecentPageState extends State<RecentPage> {
                                   controller: searchController,
                                   textAlignVertical: .center,
                                   maxLines: 1,
-                                  onTap: () {
-                                    if (allLibraryFiles.isEmpty) {
-                                      _refreshAllLibraryFiles();
-                                    }
-                                  },
-                                  onChanged: (_) {
-                                    if (allLibraryFiles.isEmpty) {
-                                      _refreshAllLibraryFiles();
-                                    }
-                                    setState(() {});
-                                  },
+                                  onChanged: _changeFilter,
+                                  textInputAction: .search,
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     height: 1.2,
@@ -542,7 +523,7 @@ class _RecentPageState extends State<RecentPage> {
                                       minWidth: 34,
                                       minHeight: 38,
                                     ),
-                                    hintText: '搜索笔记…',
+                                    hintText: '搜索笔记或学科',
                                     hintStyle: TextStyle(
                                       fontSize: 13.5,
                                       height: 1.2,
@@ -570,9 +551,8 @@ class _RecentPageState extends State<RecentPage> {
                                               Icons.close_rounded,
                                               size: 15,
                                             ),
-                                            onPressed: () => setState(
-                                              searchController.clear,
-                                            ),
+                                            tooltip: '清空搜索',
+                                            onPressed: _clearSearch,
                                           ),
                                   ),
                                 ),
@@ -605,6 +585,18 @@ class _RecentPageState extends State<RecentPage> {
                     ),
                     const SizedBox(width: 4),
                   ],
+                  if (pins.isNotEmpty || pinnedOnly)
+                    IconButton(
+                      key: const ValueKey('home-pins'),
+                      tooltip: effectivePinnedOnly ? '显示全部' : '只看置顶',
+                      isSelected: effectivePinnedOnly,
+                      selectedIcon: Icon(Icons.push_pin, color: colorScheme.primary),
+                      icon: const Icon(Icons.push_pin_outlined, size: 20),
+                      onPressed: () {
+                        pinnedOnly = !effectivePinnedOnly;
+                        _changeFilter();
+                      },
+                    ),
                   if (!isWide)
                     IconButton(
                       tooltip: searching ? '关闭搜索' : '全库搜索笔记',
@@ -619,7 +611,7 @@ class _RecentPageState extends State<RecentPage> {
                           searching = next;
                           if (!next) searchController.clear();
                         });
-                        if (next) _refreshAllLibraryFiles();
+                        _changeFilter();
                       },
                     ),
                   const HomeLayoutButton(),
@@ -633,7 +625,8 @@ class _RecentPageState extends State<RecentPage> {
                     child: TextField(
                       controller: searchController,
                       autofocus: true,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: _changeFilter,
+                      textInputAction: .search,
                       decoration: InputDecoration(
                         isDense: true,
                         prefixIcon: const Icon(Icons.search, size: 18),
@@ -645,14 +638,14 @@ class _RecentPageState extends State<RecentPage> {
                             ? null
                             : IconButton(
                                 icon: const Icon(Icons.clear, size: 18),
-                                onPressed: () =>
-                                    setState(searchController.clear),
+                                tooltip: '清空搜索',
+                                onPressed: _clearSearch,
                               ),
                       ),
                     ),
                   ),
                 ),
-              if (!showTopInlineActions && query.isEmpty)
+              if (!showTopInlineActions && browsing)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
@@ -690,8 +683,8 @@ class _RecentPageState extends State<RecentPage> {
                     ),
                   ),
                 ),
-              if (query.isEmpty) ...[
-                if (showHeroSection && heroFile != null)
+              if (browsing) ...[
+                if (showHeroSection)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
@@ -701,9 +694,10 @@ class _RecentPageState extends State<RecentPage> {
                         6,
                       ),
                       child: _HeroAndRecentDeck(
-                        heroPath: heroFile,
-                        sidePaths: sideRecentFiles,
-                        wideSplit: contentWidth >= 700,
+                        heroPath: displayFiles.first,
+                        sidePaths: displayFiles.skip(1).take(3).toList(),
+                        onSelect: _select,
+                        wideSplit: contentWidth >= 720,
                         onOpenNote: _openNote,
                         onQuickMove: _openQuickMove,
                       ),
@@ -723,7 +717,7 @@ class _RecentPageState extends State<RecentPage> {
                     ),
                   ),
                 ),
-                if (topFolders.isNotEmpty || !failed)
+                if (topFolders.isNotEmpty || library.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _SubjectCardGrid(
                       key: const ValueKey('home-subject-shelf'),
@@ -745,87 +739,57 @@ class _RecentPageState extends State<RecentPage> {
                   ),
               ] else
                 const SliverToBoxAdapter(child: SizedBox(height: 6)),
-              if ((!failed &&
-                      (shelfFiles.isNotEmpty ||
-                          hasAnyPinned ||
-                          effectivePinnedOnly)) ||
-                  query.isNotEmpty)
+              if (filtered || shelfFiles.isNotEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
                     key: const ValueKey('home-recent-section'),
-                    padding: EdgeInsets.fromLTRB(
-                      isWide ? 24 : 16,
-                      14,
-                      isWide ? 24 : 16,
-                      4,
-                    ),
+                    padding: EdgeInsets.fromLTRB(isWide ? 24 : 16, 12, isWide ? 24 : 16, 4),
                     child: Row(
-                      crossAxisAlignment: .center,
                       children: [
-                        Text(
-                          query.isNotEmpty
-                              ? '搜索结果'
-                              : (effectivePinnedOnly ? '已置顶笔记' : '更多最近笔记'),
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: .w600,
-                            letterSpacing: -0.2,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
                         Expanded(
-                          child: Wrap(
-                            alignment: .end,
-                            crossAxisAlignment: .center,
-                            spacing: 10,
-                            runSpacing: 6,
-                            children: [
-                              if (query.isEmpty && !failed && hasAnyPinned)
-                                SegmentedButton<bool>(
-                                  showSelectedIcon: false,
-                                  style: const ButtonStyle(
-                                    visualDensity: .compact,
-                                    tapTargetSize: .shrinkWrap,
-                                  ),
-                                  segments: const [
-                                    ButtonSegment(
-                                      value: false,
-                                      label: Text('全部'),
-                                    ),
-                                    ButtonSegment(
-                                      value: true,
-                                      label: Text('已置顶'),
-                                    ),
-                                  ],
-                                  selected: {effectivePinnedOnly},
-                                  onSelectionChanged: (s) =>
-                                      setState(() => pinnedOnly = s.first),
-                                ),
-                              if (hasOverflowRecent || showHeroSection)
-                                _SectionLinkButton(
-                                  label: '全部笔记 ›',
-                                  onTap: () => GoRouter.maybeOf(context)?.go(
-                                    HomeRoutes.browseFilePath('/'),
-                                  ),
-                                ),
-                            ],
+                          child: Text(
+                            effectivePinnedOnly
+                                ? '已置顶笔记'
+                                : query.isNotEmpty
+                                    ? '搜索结果'
+                                    : hasSelection ? '选择笔记' : filePaths.isEmpty ? '我的笔记' : '更多最近笔记',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: .w600,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
                         ),
+                        if (filtered)
+                          TextButton(
+                            onPressed: () {
+                              pinnedOnly = false;
+                              searching = false;
+                              _clearSearch();
+                            },
+                            child: const Text('清除筛选'),
+                          )
+                        else if (!hasSelection)
+                          _SectionLinkButton(
+                            label: '全部笔记 ›',
+                            onTap: () => GoRouter.maybeOf(context)?.go(
+                              HomeRoutes.browseFilePath('/'),
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ),
-              if (failed && query.isEmpty) ...[
+              if (empty && browsing) ...[
                 const SliverSafeArea(
                   sliver: SliverToBoxAdapter(child: Welcome()),
                 ),
-              ] else if (displayFiles.isEmpty && query.isNotEmpty) ...[
+              ] else if (displayFiles.isEmpty && filtered && _loaded) ...[
                 const SliverSafeArea(
                   sliver: SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.all(32),
-                      child: Center(child: Text('未找到匹配的笔记')),
+                      child: Center(child: Text('未找到匹配的笔记。试试学科名或更短的关键词。')),
                     ),
                   ),
                 ),
@@ -841,7 +805,7 @@ class _RecentPageState extends State<RecentPage> {
                   ),
                 ),
               ] else ...[
-                const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                const SliverSafeArea(top: false, sliver: SliverToBoxAdapter(child: SizedBox(height: 28))),
               ],
             ],
           ),
@@ -849,17 +813,17 @@ class _RecentPageState extends State<RecentPage> {
         bottomNavigationBar: hasSelection
             ? NoteSelectionBar(
                 selectedFiles: selectedFiles.value,
-                allVisibleFiles: shelfFiles,
+                allVisibleFiles: displayFiles,
                 onCancel: () => selectedFiles.value = [],
                 onTogglePin: _togglePinSelected,
                 onToggleSelectAll: () {
-                  final visibleSet = shelfFiles.toSet();
+                  final visibleSet = displayFiles.toSet();
                   final allSelected =
                       visibleSet.isNotEmpty &&
                       visibleSet.every(selectedFiles.value.contains);
                   selectedFiles.value = allSelected
                       ? []
-                      : List<String>.from(shelfFiles);
+                      : List<String>.from(displayFiles);
                 },
               )
             : null,
@@ -918,7 +882,7 @@ class _HeaderActionCapsule extends StatelessWidget {
             onTap: onTap,
             borderRadius: const .all(.circular(11)),
             child: Padding(
-              padding: const .symmetric(horizontal: 13, vertical: 8),
+              padding: const .symmetric(horizontal: 13, vertical: 12),
               child: Row(
                 mainAxisSize: expandWidth ? .max : .min,
                 mainAxisAlignment: .center,
@@ -955,6 +919,7 @@ class _HeroAndRecentDeck extends StatelessWidget {
     required this.sidePaths,
     required this.wideSplit,
     required this.onOpenNote,
+    required this.onSelect,
     required this.onQuickMove,
   });
 
@@ -962,6 +927,7 @@ class _HeroAndRecentDeck extends StatelessWidget {
   final List<String> sidePaths;
   final bool wideSplit;
   final ValueChanged<String> onOpenNote;
+  final ValueChanged<String> onSelect;
   final ValueChanged<String> onQuickMove;
 
   @override
@@ -970,6 +936,7 @@ class _HeroAndRecentDeck extends StatelessWidget {
       key: const ValueKey('home-hero-card'),
       filePath: heroPath,
       onTap: () => onOpenNote(heroPath),
+      onSelect: () => onSelect(heroPath),
     );
 
     if (sidePaths.isEmpty) {
@@ -987,6 +954,7 @@ class _HeroAndRecentDeck extends StatelessWidget {
             _CompactRecentNoteTile(
               filePath: sidePaths[i],
               onTap: () => onOpenNote(sidePaths[i]),
+              onSelect: () => onSelect(sidePaths[i]),
               onQuickMove: () => onQuickMove(sidePaths[i]),
             ),
           ],
@@ -994,32 +962,29 @@ class _HeroAndRecentDeck extends StatelessWidget {
       );
     }
 
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: .stretch,
+    return Row(
+        crossAxisAlignment: .center,
         children: [
           Expanded(flex: 12, child: hero),
           const SizedBox(width: 12),
           Expanded(
             flex: 9,
             child: Column(
-              mainAxisAlignment: .spaceBetween,
+              mainAxisSize: .min,
               children: [
                 for (var i = 0; i < sidePaths.length; i++) ...[
                   if (i > 0) const SizedBox(height: 8),
-                  Expanded(
-                    child: _CompactRecentNoteTile(
-                      filePath: sidePaths[i],
-                      onTap: () => onOpenNote(sidePaths[i]),
-                      onQuickMove: () => onQuickMove(sidePaths[i]),
-                    ),
+                  _CompactRecentNoteTile(
+                    filePath: sidePaths[i],
+                    onTap: () => onOpenNote(sidePaths[i]),
+                    onSelect: () => onSelect(sidePaths[i]),
+                    onQuickMove: () => onQuickMove(sidePaths[i]),
                   ),
                 ],
               ],
             ),
           ),
         ],
-      ),
     );
   }
 }
@@ -1029,7 +994,10 @@ class _ContinueStudyHeroCard extends StatelessWidget {
     super.key,
     required this.filePath,
     required this.onTap,
+    required this.onSelect,
   });
+
+  final VoidCallback onSelect;
 
   final String filePath;
   final VoidCallback onTap;
@@ -1049,285 +1017,116 @@ class _ContinueStudyHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = ColorScheme.of(context);
-    final isDark = Theme.brightnessOf(context) == .dark;
-    // Light mode: warm charcoal-umber (#22201D); Dark mode: inverted warm parchment (#EAE3D5).
-    final cardBg = isDark ? const Color(0xFFEAE3D5) : const Color(0xFF22201D);
-    final titleColor = isDark
-        ? const Color(0xFF1C1A17)
-        : const Color(0xFFF7F4EC);
-    final mutedColor = isDark
-        ? const Color(0xFF5C564D)
-        : const Color(0xFFB7B0A4);
-    const accentAmber = Color(0xFFD4843E);
-
+    final dark = Theme.brightnessOf(context) == .dark;
+    const paper = Color(0xFFF2FBF7);
+    const mint = Color(0xFFAAE6D0);
+    const muted = Color(0xFFBCD6D3);
     final title = _titleOf(filePath);
     final subject = _subjectOf(filePath);
-    final subjectDot = subject != null
-        ? StudentFolderStyle.dotColorFor('/$subject', accentAmber)
-        : accentAmber;
     final progress = NoteProgressStore.of(filePath);
-    final modifiedAt = PreviewCard.readModifiedTime(filePath);
-    final dateText = PreviewCard.formatSubtitle('/$title', modifiedAt);
+    final date = PreviewCard.formatSubtitle('/$title', PreviewCard.readModifiedTime(filePath));
+    final pinned = PreviewCard.isPinned(filePath);
 
     return TactilePress(
       pressedScale: 0.988,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: const .all(.circular(18)),
-          boxShadow: isDark ? null : kSaberBookShadow,
-        ),
-        child: ClipRRect(
-          borderRadius: const .all(.circular(18)),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _SubtlePaperGrainPainter(
-                        seed: 17,
-                        dotColor: titleColor.withValues(alpha: 0.035),
+      child: Material(
+        clipBehavior: .antiAlias,
+        borderRadius: const .all(.circular(18)),
+        color: dark ? const Color(0xFF193337) : const Color(0xFF153F43),
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onSelect,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final sheet = width >= 310 ? (width * 0.32).clamp(96.0, 178.0) : 0.0;
+              return Stack(
+                children: [
+                  const Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _SubtlePaperGrainPainter(seed: 17, dotColor: Color(0x14FFFFFF)),
                       ),
                     ),
                   ),
-                ),
-              ),
-              Material(
-                type: .transparency,
-                child: InkWell(
-                  onTap: onTap,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final showTiltedSheet = constraints.maxWidth >= 330;
-                      return ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 198),
-                        child: Stack(
+                  if (sheet > 0)
+                    Positioned(
+                      right: 18,
+                      bottom: -22,
+                      width: sheet,
+                      height: math.min(191.0, sheet * 1.49),
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: dark ? 0.74 : 1,
+                          child: _TiltedNotePreviewSheet(
+                            filePath: filePath, title: title, subject: subject,
+                            invertThumbnail: false,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(20, 18, sheet > 0 ? sheet + 32 : 20, 18),
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      mainAxisSize: .min,
+                      children: [
+                        Row(
                           children: [
-                            if (showTiltedSheet)
-                              Positioned(
-                                right: 14,
-                                bottom: -16,
-                                width: (constraints.maxWidth * 0.35).clamp(
-                                  118.0,
-                                  168.0,
-                                ),
-                                height: 174,
-                                child: IgnorePointer(
-                                  child: _TiltedNotePreviewSheet(
-                                    filePath: filePath,
-                                    title: title,
-                                    subject: subject,
-                                    invertThumbnail: false,
-                                  ),
-                                ),
-                              ),
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                22,
-                                18,
-                                showTiltedSheet
-                                    ? (constraints.maxWidth * 0.39).clamp(
-                                        136.0,
-                                        188.0,
-                                      )
-                                    : 22,
-                                18,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: .start,
-                                mainAxisAlignment: .spaceBetween,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment: .start,
-                                    children: [
-                                      Wrap(
-                                        spacing: 8,
-                                        runSpacing: 4,
-                                        crossAxisAlignment: .center,
-                                        children: [
-                                          Text(
-                                            '继续上次学习',
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: .w500,
-                                              letterSpacing: 0.3,
-                                              color: mutedColor,
-                                            ),
-                                          ),
-                                          if (subject != null)
-                                            DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color: titleColor.withValues(
-                                                  alpha: 0.09,
-                                                ),
-                                                borderRadius: const .all(
-                                                  .circular(6),
-                                                ),
-                                              ),
-                                              child: Padding(
-                                                padding: const .symmetric(
-                                                  horizontal: 7,
-                                                  vertical: 2,
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize: .min,
-                                                  children: [
-                                                    Container(
-                                                      width: 6,
-                                                      height: 6,
-                                                      decoration: BoxDecoration(
-                                                        color: subjectDot,
-                                                        shape: .circle,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 5),
-                                                    Text(
-                                                      subject,
-                                                      style: TextStyle(
-                                                        fontSize: 11,
-                                                        fontWeight: .w600,
-                                                        color: titleColor
-                                                            .withValues(
-                                                              alpha: 0.88,
-                                                            ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        title,
-                                        maxLines: 2,
-                                        overflow: .ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: .w700,
-                                          height: 1.22,
-                                          letterSpacing: -0.4,
-                                          color: titleColor,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 14),
-                                  Row(
-                                    children: [
-                                      SizedBox(
-                                        width: 30,
-                                        height: 30,
-                                        child: CustomPaint(
-                                          painter: _ProgressRingPainter(
-                                            progress: progress?.fraction ?? 0.0,
-                                            hasProgress: progress != null,
-                                            trackColor: titleColor.withValues(
-                                              alpha: 0.16,
-                                            ),
-                                            activeColor: accentAmber,
-                                          ),
-                                          child: progress == null
-                                              ? const Icon(
-                                                  Icons.menu_book_rounded,
-                                                  size: 14,
-                                                  color: accentAmber,
-                                                )
-                                              : null,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: .start,
-                                          children: [
-                                            Text(
-                                              progress != null
-                                                  ? '上次看到第 ${progress.displayPage} / ${progress.totalPages} 页'
-                                                  : '上次编辑 · $dateText',
-                                              maxLines: 1,
-                                              overflow: .ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: .w600,
-                                                color: titleColor.withValues(
-                                                  alpha: 0.92,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 1),
-                                            Text(
-                                              progress != null
-                                                  ? '已完成 ${progress.percent}% · $dateText'
-                                                  : (PreviewCard.isPinned(
-                                                          filePath,
-                                                        )
-                                                        ? '已置顶 · 轻点继续批注'
-                                                        : '轻点接着上次位置继续'),
-                                              maxLines: 1,
-                                              overflow: .ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: mutedColor,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 14),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? cs.primary
-                                          : accentAmber,
-                                      borderRadius: const .all(.circular(20)),
-                                    ),
-                                    child: Padding(
-                                      padding: const .symmetric(
-                                        horizontal: 15,
-                                        vertical: 7.5,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: .min,
-                                        children: [
-                                          Text(
-                                            '继续学习',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: .w700,
-                                              color: isDark
-                                                  ? cs.onPrimary
-                                                  : const Color(0xFFFFFDF9),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Icon(
-                                            Icons.arrow_forward_rounded,
-                                            size: 14,
-                                            color: isDark
-                                                ? cs.onPrimary
-                                                : const Color(0xFFFFFDF9),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            const Icon(Icons.menu_book_rounded, color: mint, size: 17),
+                            const SizedBox(width: 8),
+                            const Flexible(
+                              child: Text('继续上次学习', maxLines: 1, overflow: .ellipsis,
+                                style: TextStyle(color: mint, fontSize: 13, fontWeight: .w600)),
                             ),
+                            if (pinned) ...[
+                              const SizedBox(width: 6),
+                              const Icon(Icons.push_pin_rounded, size: 14, color: mint),
+                            ],
                           ],
                         ),
-                      );
-                    },
+                        const SizedBox(height: 13),
+                        Text(title, maxLines: 2, overflow: .ellipsis,
+                          style: TextStyle(color: paper, fontSize: width >= 420 ? 24 : 20,
+                            fontWeight: .w700, height: 1.24, letterSpacing: -0.35)),
+                        const SizedBox(height: 5),
+                        Text([?subject, if (date.isNotEmpty) date].join('  ·  '),
+                          maxLines: 1, overflow: .ellipsis,
+                          style: const TextStyle(color: muted, fontSize: 12)),
+                        const SizedBox(height: 16),
+                        if (progress != null) ...[
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 280),
+                            child: LinearProgressIndicator(
+                              value: progress.fraction,
+                              minHeight: 4,
+                              borderRadius: const .all(.circular(4)),
+                              color: mint,
+                              backgroundColor: const Color(0x35FFFFFF),
+                              semanticsLabel: '阅读位置',
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          Text('上次看到第 ${progress.displayPage} / ${progress.totalPages} 页',
+                            maxLines: 1, overflow: .ellipsis,
+                            style: const TextStyle(fontSize: 12.5, color: paper)),
+                          const SizedBox(height: 14),
+                        ],
+                        const Row(
+                          mainAxisSize: .min,
+                          children: [
+                            Flexible(child: Text('继续学习', maxLines: 1, overflow: .ellipsis,
+                              style: TextStyle(color: mint, fontSize: 14, fontWeight: .w700))),
+                            SizedBox(width: 7),
+                            Icon(Icons.arrow_forward_rounded, size: 17, color: mint),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -1522,64 +1321,20 @@ class _RealisticSheetSketchPainter extends CustomPainter {
       oldDelegate.subject != subject;
 }
 
-class _ProgressRingPainter extends CustomPainter {
-  const new({
-    required this.progress,
-    required this.hasProgress,
-    required this.trackColor,
-    required this.activeColor,
-  });
-
-  final double progress;
-  final bool hasProgress;
-  final Color trackColor;
-  final Color activeColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (math.min(size.width, size.height) - 3.2) / 2;
-    final trackPaint = Paint()
-      ..color = trackColor
-      ..style = .stroke
-      ..strokeWidth = 2.6;
-    canvas.drawCircle(center, radius, trackPaint);
-
-    if (!hasProgress || progress <= 0) return;
-    final activePaint = Paint()
-      ..color = activeColor
-      ..style = .stroke
-      ..strokeWidth = 2.8
-      ..strokeCap = .round;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      2 * math.pi * progress.clamp(0.04, 1.0),
-      false,
-      activePaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _ProgressRingPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.hasProgress != hasProgress ||
-      oldDelegate.trackColor != trackColor ||
-      oldDelegate.activeColor != activeColor;
-}
-
 /// Compact horizontal note card for the 2nd–4th recent items beside the Hero Card.
 /// Pairs a 4:5 mini page thumbnail + subject accent stripe + page progress & date.
 class _CompactRecentNoteTile extends StatelessWidget {
   const new({
     required this.filePath,
     required this.onTap,
+    required this.onSelect,
     required this.onQuickMove,
   });
 
   final String filePath;
   final VoidCallback onTap;
   final VoidCallback onQuickMove;
+  final VoidCallback onSelect;
 
   static IconData _fileTypeIconFor(String title) {
     final lower = title.toLowerCase();
@@ -1643,6 +1398,7 @@ class _CompactRecentNoteTile extends StatelessWidget {
           type: .transparency,
           child: InkWell(
             onTap: onTap,
+            onLongPress: onSelect,
             borderRadius: const .all(.circular(13)),
             child: Padding(
               padding: const .symmetric(horizontal: 11, vertical: 8),
@@ -1778,7 +1534,7 @@ class _TodayReviewStrip extends StatelessWidget {
     if (vocab > 0) {
       return '今日待复习 · $vocab 个生词待巩固';
     }
-    return '错题与生词本 · 今日待复习已清空';
+    return '错题本与生词本';
   }
 
   @override
@@ -1837,7 +1593,7 @@ class _TodayReviewStrip extends StatelessWidget {
                         Expanded(
                           child: Text(
                             summary,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: .ellipsis,
                             style: TextStyle(
                               fontSize: 13,
@@ -1864,7 +1620,7 @@ class _TodayReviewStrip extends StatelessWidget {
                               vertical: 5.5,
                             ),
                             child: Text(
-                              hasDue ? '开始复习' : '打开 ›',
+                              hasDue ? '开始复习' : '查看 ›',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: .w600,
@@ -2112,7 +1868,7 @@ class _TintedPaperSubjectCard extends StatelessWidget {
                       child: Padding(
                         padding: const .fromLTRB(14, 12, 12, 12),
                         child: SizedBox(
-                          height: 62,
+                          height: math.max(62.0, MediaQuery.textScalerOf(context).scale(46)),
                           child: Column(
                             crossAxisAlignment: .start,
                             mainAxisAlignment: .spaceBetween,
@@ -2136,9 +1892,7 @@ class _TintedPaperSubjectCard extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: .w600,
-                                      color: accent.withValues(
-                                        alpha: isDark ? 0.92 : 0.88,
-                                      ),
+                                      color: isDark ? cs.onSurfaceVariant : titleColor,
                                     ),
                                   ),
                                   const SizedBox(width: 3),

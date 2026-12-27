@@ -165,7 +165,11 @@ void main() {
             expect(find.text('继续上次学习'), findsOneWidget);
             expect(find.text('电工电子 电路图笔记'), findsOneWidget);
             expect(find.text('上次看到第 12 / 24 页'), findsOneWidget);
-            expect(find.textContaining('已完成 50%'), findsOneWidget);
+            final position = find.descendant(
+              of: find.byKey(const ValueKey('home-hero-card')),
+              matching: find.byType(LinearProgressIndicator),
+            );
+            expect(tester.widget<LinearProgressIndicator>(position).value, 0.5);
             expect(
               find.text('今日待复习 · 12 道错题，8 个生词'),
               findsOneWidget,

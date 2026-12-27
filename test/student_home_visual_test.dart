@@ -9,8 +9,12 @@ import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/note_progress_store.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/student_ai/study_review_store.dart';
+import 'package:saber/data/student_ai/vocab_store.dart';
 import 'package:saber/i18n/strings.g.dart';
+import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/home/recent_notes.dart';
 
 import 'utils/test_mock_channel_handlers.dart';
@@ -50,14 +54,31 @@ void main() {
     root.deleteSync(recursive: true);
   });
 
-  for (final size in [const Size(320, 740), const Size(390, 844), const Size(1024, 800)]) {
+  const notes = [
+    '/电路分析/一阶电路的暂态响应',
+    '/高等数学/多元函数微分法',
+    '/大学物理/机械振动与波',
+    '/英语/精读笔记 · Unit 6',
+  ];
+  for (final populated in [false, true]) {
+  for (final size in const [Size(320, 740), Size(390, 844), Size(1024, 800)]) {
     for (final brightness in [Brightness.light, Brightness.dark]) {
-      testWidgets('Home fits $size in $brightness and exposes quick actions', (tester) async {
+      testWidgets('Home populated=$populated fits $size in $brightness and exposes quick actions', (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         stows.recentFiles.value = [];
+        stows.pinnedNotes.value = [];
+        if (populated) {
+          await tester.runAsync(() async {
+            for (final path in notes.reversed) {
+              await FileManager.writeFile('$path${Editor.extension}', [1], awaitWrite: true);
+            }
+          });
+          stows.pinnedNotes.value = [notes[1]];
+          NoteProgressStore.record(filePath: notes.first, pageIndex: 11, totalPages: 24);
+        }
         final key = GlobalKey();
         final theme = SaberTheme.createThemeFromSeed(
           const Color(0xFF2563EB), brightness, TargetPlatform.android,
@@ -80,22 +101,50 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         });
         await tester.pump(const Duration(milliseconds: 300));
+        if (populated) {
+          StudyReviewStore.pendingCount.value = 3;
+          VocabStore.dueCount.value = 8;
+        }
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.byKey(const ValueKey('home-create-note')), findsOneWidget);
         expect(find.byKey(const ValueKey('home-import-note')), findsOneWidget);
         expect(find.byKey(const ValueKey('home-open-study')), findsOneWidget);
-        expect(find.text('你的笔记，从这里开始'), findsOneWidget);
+        if (populated) {
+          expect(find.text('上次看到第 12 / 24 页'), findsOneWidget);
+          expect(find.text('一阶电路的暂态响应'), findsOneWidget);
+        } else {
+          expect(find.text('你的笔记，从这里开始'), findsOneWidget);
+        }
         final layoutError = tester.takeException();
         await tester.runAsync(() async {
           final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           final image = await boundary.toImage(pixelRatio: 1);
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
           final folder = Directory('build/home-previews')..createSync(recursive: true);
-          File('${folder.path}/home-${size.width.toInt()}-${brightness.name}.png')
+          File('${folder.path}/${populated ? 'study' : 'home'}-${size.width.toInt()}-${brightness.name}.png')
               .writeAsBytesSync(bytes!.buffer.asUint8List());
         });
         expect(layoutError, isNull);
+        if (populated && size.width == 1024 && brightness == Brightness.light) {
+          stows.homeLayout.value = .compactList;
+          await tester.longPress(find.byKey(const ValueKey('home-hero-card')));
+          await tester.pumpAndSettle();
+          expect(find.text('已选 1 项'), findsOneWidget);
+          await tester.tap(find.byKey(const ValueKey('note_selection_cancel_button')));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), '函数   高等');
+          await tester.pumpAndSettle();
+          expect(find.byKey(ValueKey('CompactNoteRow${notes[1]}')), findsOneWidget);
+          expect(find.byKey(ValueKey('CompactNoteRow${notes[0]}')), findsNothing);
+          await tester.tap(find.byTooltip('清空搜索'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('home-pins')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(ValueKey('CompactNoteRow${notes[1]}')), findsOneWidget);
+          expect(find.byKey(ValueKey('CompactNoteRow${notes[0]}')), findsNothing);
+        }
       });
     }
+  }
   }
 }
