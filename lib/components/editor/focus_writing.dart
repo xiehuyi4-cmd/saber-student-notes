@@ -586,7 +586,7 @@ class _FocusWritingState extends State<FocusWriting> {
 }
 
 class _Paper {
-  _Paper(BuildContext context) : dark = Theme.brightnessOf(context) == .dark;
+  new(BuildContext context) : dark = Theme.brightnessOf(context) == .dark;
   final bool dark;
   Color get paper => dark ? const Color(0xFF242927) : Colors.white;
   Color get ink => dark ? const Color(0xFFE3E9E6) : const Color(0xFF353B3A);
@@ -651,7 +651,7 @@ class _PenCase extends StatelessWidget {
     final left = (anchor.dx - width / 2).clamp(
       media.padding.left + 12,
       math.max(media.padding.left + 12, media.size.width - media.padding.right - width - 12),
-    );
+    ).toDouble();
     final above = anchor.dy > media.size.height / 2;
     final maxHeight = math.max(60.0, (above
         ? anchor.dy - media.padding.top

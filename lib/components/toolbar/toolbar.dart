@@ -596,7 +596,7 @@ class _ToolbarState extends State<Toolbar> {
                 ToolbarIconButton(
                   tooltip: t.editor.toolbar.fullscreen,
                   selected: DynamicMaterialApp.isFullscreen,
-                  enabled: !widget.readOnly,
+                  enabled: !widget.readOnly || DynamicMaterialApp.isFullscreen,
                   onPressed: toggleFullscreen,
                   padding: buttonPadding,
                   child: AdaptiveIcon(

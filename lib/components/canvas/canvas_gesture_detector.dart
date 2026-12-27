@@ -465,6 +465,13 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     }
   }
 
+  // A restored viewport can use a different scale than the initial view.
+  void syncLockedZoom() {
+    final scale = widget._transformationController.value.approxScale;
+    if (zoomLockedValue == null || zoomLockedValue == scale) return;
+    setState(() => zoomLockedValue = scale);
+  }
+
   /// Resets the zoom level to 1.0x
   void resetZoom() {
     final transformation = widget._transformationController.value;

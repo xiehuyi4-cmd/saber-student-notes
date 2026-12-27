@@ -136,9 +136,10 @@ extension _DeskActions on EditorState {
         -(top + y * scale) * z,
         0,
       )..scaleByDouble(z, z, z, 1);
+      _canvasGestureDetectorKey.currentState?.syncLockedZoom();
       // Layout established the viewport after the first toolbar build. The
       // stored page can already match even when the label was built at page 1.
-      if (_focusWriting && _renderedFocusPage != currentPageIndex) {
+      if (_renderedPage != currentPageIndex) {
         _refreshStudio();
       }
       final pin = data['pin'];

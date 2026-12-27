@@ -203,15 +203,18 @@ class EditorState extends State<Editor> {
   late final AppLifecycleListener _lifecycle;
 
   void _onViewportChanged() {
-    if (!_hasDocument) return;
     _positionTimer?.cancel();
     _positionTimer = Timer(const Duration(milliseconds: 280), _rememberPage);
   }
 
   void _rememberPage() {
-    if (!mounted || !_hasDocument) return;
+    if (!mounted || coreInfo.pages.isEmpty) return;
     _positionTimer?.cancel();
     final page = currentPageIndex;
+    if (!_hasDocument) {
+      if (_renderedPage != page) _refreshStudio();
+      return;
+    }
     _storeDesk(page);
     final changed = NoteProgressStore.of(coreInfo.filePath)?.lastPageIndex != page;
     if (changed) _syncNoteProgressAndTabs(page: page);
@@ -2718,6 +2721,43 @@ class EditorState extends State<Editor> {
     await _pickPhotos(photoInfos);
   }
 
+  Future<void> _chooseExport() async {
+    final format = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 440),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          padding: const .fromLTRB(12, 0, 12, 16),
+          shrinkWrap: true,
+          children: [
+            for (final item in const [
+              ('PDF', Icons.picture_as_pdf_outlined, '整本笔记'),
+              ('PNG', Icons.image_outlined, '当前页图片'),
+              ('SBA', Icons.edit_note_rounded, '可编辑的笔记副本'),
+            ])
+              ListTile(
+                leading: Icon(item.$2),
+                title: Text(item.$3),
+                trailing: Text(item.$1),
+                onTap: () => Navigator.pop(ctx, item.$1),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || format == null || coreInfo.pages.isEmpty) return;
+    switch (format) {
+      case 'PDF':
+        await exportAsPdf(context);
+      case 'SBA':
+        await exportAsSba(context);
+      case 'PNG':
+        await exportAsPng(context);
+    }
+  }
+
   Future exportAsPdf(BuildContext context) async {
     final pdf = await EditorExporter.generatePdf(coreInfo, context);
     final bytes = await pdf.save();
@@ -3014,10 +3054,9 @@ class EditorState extends State<Editor> {
 
     final Widget toolbar = Collapsible(
       axis: isToolbarVertical ? .horizontal : .vertical,
-      collapsed:
-          _toolbarCollapsed ||
-          (DynamicMaterialApp.isFullscreen &&
-              !stows.editorToolbarShowInFullscreen.value),
+      collapsed: DynamicMaterialApp.isFullscreen
+          ? !stows.editorToolbarShowInFullscreen.value
+          : _toolbarCollapsed,
       maintainState: true,
       child: SafeArea(
         bottom: stows.editorToolbarAlignment.value != .up,
@@ -3500,6 +3539,10 @@ class EditorState extends State<Editor> {
                           _openNoteMistakesSheet();
                         case 'bookmark':
                           _toggleCurrentBookmark();
+                        case 'fullscreen':
+                          DynamicMaterialApp.setFullscreen(true, updateSystem: true);
+                        case 'export':
+                          _chooseExport();
                         case 'settings':
                           showModalBottomSheet(
                             context: context,
@@ -3546,7 +3589,7 @@ class EditorState extends State<Editor> {
                               comparing ? '收起对照' : '定格对照',
                               id: 'editor-compare',
                               enabled: !_capturing && coreInfo.filePath.isNotEmpty),
-                        if (canWrite)
+                        if (!coreInfo.readOnly)
                           action('workshop', Icons.architecture_rounded, '学习与纸张工具'),
                         if (widget.customTitle == null) ...[
                           action('study', Icons.auto_stories_outlined, '错题、生词与 AI 整理',
@@ -3557,7 +3600,9 @@ class EditorState extends State<Editor> {
                             action('tabs', Icons.tab_outlined,
                                 _showTabs ? '隐藏标签栏' : '显示标签栏'),
                         ],
-                        action('settings', Icons.tune_rounded, '页面与导出设置'),
+                        action('fullscreen', Icons.fullscreen_rounded, '全屏'),
+                        action('settings', Icons.tune_rounded, '页面设置与导入'),
+                        action('export', Icons.ios_share_rounded, '导出笔记'),
                       ];
                     },
                   ),
