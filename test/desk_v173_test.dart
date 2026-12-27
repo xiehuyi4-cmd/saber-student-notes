@@ -7,8 +7,21 @@ import 'package:saber/components/editor/ink_search.dart';
 import 'package:saber/data/editor/folio_archive.dart';
 import 'package:saber/data/editor/studio.dart';
 import 'package:saber/data/student_scratchpad_store.dart';
+import 'package:saber/data/tools/select.dart';
 
 void main() {
+  test('loop shortcut rejects small symbols, open strokes and doubled loops', () {
+    const loop = [
+      Offset(50, 0), Offset(80, 10), Offset(100, 40), Offset(100, 60),
+      Offset(80, 90), Offset(50, 100), Offset(20, 90), Offset(0, 60),
+      Offset(0, 40), Offset(20, 10), Offset(50, 0),
+    ];
+    expect(Select.closedLoop(loop), isTrue);
+    expect(Select.closedLoop(loop.reversed.toList()), isTrue);
+    expect(Select.closedLoop(loop.map((e) => e * .2).toList()), isFalse);
+    expect(Select.closedLoop(loop.take(10).toList()), isFalse);
+    expect(Select.closedLoop([...loop, ...loop]), isFalse);
+  });
   test('reordering and adding images keeps PDF and undo references stable', () async {
     final root = await Directory.systemTemp.createTemp('slots-test-');
     addTearDown(() => root.delete(recursive: true));

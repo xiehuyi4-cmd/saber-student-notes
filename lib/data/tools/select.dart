@@ -93,6 +93,22 @@ class Select extends Tool {
     }
   }
 
+  /// Reject dots, open curves and backtracking scribbles. A deliberate loop
+  /// has a small closing gap and its signed area fills much of its bounds.
+  static bool closedLoop(List<Offset> points) {
+    if (points.length < 10 || (points.first - points.last).distance > 18) return false;
+    final box = (Path()..addPolygon(points, true)).getBounds();
+    if (box.shortestSide < 42) return false;
+    var area2 = 0.0;
+    var previous = points.last;
+    for (final point in points) {
+      area2 += previous.dx * point.dy - previous.dy * point.dx;
+      previous = point;
+    }
+    final ratio = area2.abs() / (2 * box.width * box.height);
+    return ratio >= .42 && ratio <= 1.03;
+  }
+
   static double rectPercentInside(Path selection, Rect rect) {
     const int gridSize = 5;
     final gridCellWidth = rect.width / (gridSize - 1);

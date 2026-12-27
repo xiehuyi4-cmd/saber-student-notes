@@ -176,6 +176,8 @@ class Stows {
   final hoverTip = PlainStow('hoverTip', true, volatile: !_isOnMainIsolate);
   final nativeInk = PlainStow('nativeInk', true, volatile: !_isOnMainIsolate);
   final reviewGestures = PlainStow('reviewGestures', true, volatile: !_isOnMainIsolate);
+  final loopSelect = PlainStow('loopSelect', false, volatile: !_isOnMainIsolate);
+  final moveAcross = PlainStow('moveAcross', true, volatile: !_isOnMainIsolate);
   final redoGesture = PlainStow('redoGesture', true, volatile: !_isOnMainIsolate);
   final keepVersions = PlainStow('keepVersions', true, volatile: !_isOnMainIsolate);
   final alwaysPen = PlainStow('alwaysPen', false, volatile: !_isOnMainIsolate);

@@ -8,10 +8,11 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
 
-## Student build 1730000
+## Student builds 1730000 and 1730001
 
 - Ink-green editor and study desk, six remembered tools, local Chinese/Latin text search using bundled ML Kit, press shortcuts and responsive stylus dispatch.
 - Added independent page practice, engineering diagrams, recoverable local revisions, persistent reading position, scheduled review with masks and course organization.
+- Added separate gesture controls, optional closed-loop selection and page-specific practice scheduling. Avoid overwriting active PDF assets during interrupted saves.
 - Added new ink, archive, study, mechanics and long note regression tests. Existing colors selected by the user remain supported.
 
 ## Student build 1720001

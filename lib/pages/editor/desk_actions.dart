@@ -432,6 +432,17 @@ extension _DeskActions on EditorState {
                     (v) => stows.pressInk.value = v,
                   ),
                   toggle(
+                    '用笔画圈选中内容',
+                    stows.loopSelect.value,
+                    (v) => stows.loopSelect.value = v,
+                    hint: '大圈合拢并立即抬笔可套索选择。画圈后停顿则保留图形。',
+                  ),
+                  toggle(
+                    '选中内容可拖到相邻页',
+                    stows.moveAcross.value,
+                    (v) => stows.moveAcross.value = v,
+                  ),
+                  toggle(
                     '双指轻点撤销',
                     stows.reviewGestures.value,
                     (v) => stows.reviewGestures.value = v,

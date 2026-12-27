@@ -1000,7 +1000,12 @@ class EditorState extends State<Editor> {
       if (select.doneSelecting) {
         // Between -1 and 1
         int pageOffset = 0;
-        if (position.dy > page.size.height + changePageThreshold) {
+        if (!stows.moveAcross.value) {
+          final bounds = select.selectResult.path.getBounds();
+          if (bounds.height <= page.size.height) {
+            offset = Offset(offset.dx, offset.dy.clamp(-bounds.top, page.size.height - bounds.bottom));
+          }
+        } else if (position.dy > page.size.height + changePageThreshold) {
           // Selection is dragged past the bottom of the original page
           if (coreInfo.pages.length > select.selectResult.pageIndex + 1) {
             offset = Offset(
@@ -1175,6 +1180,33 @@ class EditorState extends State<Editor> {
             newStroke.convertToHighlighterLine();
           } else if (!wasSnappedShape && stows.straightHighlighter.value) {
             newStroke.convertToHighlighterLine();
+          }
+        }
+
+        if (!wasSnappedShape && stows.loopSelect.value &&
+            _drawPointerKind == .stylus && currentTool is! Highlighter &&
+            currentTool is! ShapePen && pts.length >= 10 && tapSpan <= 18) {
+          final loop = [for (final p in pts) Offset(p.x, p.y)];
+          if (Select.closedLoop(loop)) {
+            final select = Select.currentSelect;
+            select.onDragStart(loop.first, dragPageIndex!);
+            for (final point in loop.skip(1)) {
+              select.onDragUpdate(point);
+            }
+            final bounds = select.selectResult.path.getBounds();
+            select.onDragEnd(
+              page.editableInk.where((s) => bounds.overlaps(s.lowQualityPath.getBounds())).toList(),
+              page.images,
+            );
+            if (!select.selectResult.isEmpty) {
+              currentTool = select;
+              shouldSave = false;
+              history.canRedo = _redoWasPossibleBeforeTouch;
+              page.redrawStrokes();
+              unawaited(HapticFeedback.selectionClick());
+              return;
+            }
+            select.unselect();
           }
         }
 
