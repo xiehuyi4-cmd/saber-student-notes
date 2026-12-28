@@ -71,7 +71,7 @@ class EditorCoreInfo {
   CanvasBackgroundPattern backgroundPattern;
   int lineHeight;
   int lineThickness;
-  PaperGuides guides = const PaperGuides();
+  var guides = const PaperGuides();
   List<EditorPage> pages;
 
   /// Stores the current page index so that it can be restored when the file is reloaded.

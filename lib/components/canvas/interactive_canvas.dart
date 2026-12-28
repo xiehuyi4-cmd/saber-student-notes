@@ -744,9 +744,9 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
 
   // Only contacts already present at pen-down are quarantined until lift.
   // A fresh swipe after pen-up must not wait for a time-based lockout.
-  bool _cannotPan(int count) =>
+  bool get _penOrPalm =>
       _activePen != null || widget.penInContact?.call() == true ||
-      _rejected.isNotEmpty || (widget.lockSinglePan && count < 2);
+      _rejected.isNotEmpty;
 
   void _stopMotion() {
     _controller.stop();
@@ -784,7 +784,7 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // Handle the start of a gesture. All of pan, scale, and rotate are handled
   // with GestureDetector's scale gesture.
   void _onScaleStart(ScaleStartDetails details) {
-    _blockedPan = _cannotPan(details.pointerCount);
+    _blockedPan = _penOrPalm;
     if (_controller.isAnimating) {
       _controller.stop();
       _controller.reset();
@@ -814,7 +814,9 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // Handle an update to an ongoing gesture. All of pan, scale, and rotate are
   // handled with GestureDetector's scale gesture.
   void _onScaleUpdate(ScaleUpdateDetails details) {
-    if (_blockedPan || _cannotPan(details.pointerCount)) {
+    if (_blockedPan || _penOrPalm ||
+        (widget.lockSinglePan && !isCurrentGestureADrawGesture &&
+            details.pointerCount < 2)) {
       return;
     }
     final double scale = _transformer.value.getMaxScaleOnAxis();

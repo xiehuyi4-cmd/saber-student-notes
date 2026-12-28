@@ -16,7 +16,7 @@ class PaperGuides {
   int spacing(int fallback) => pitch == 0 ? fallback.clamp(8, 240) : pitch;
   double cell(double shortSide) => shortSide / 42;
 
-  static PaperGuides parse(Object? raw) {
+  factory parse(Object? raw) {
     if (raw is! Map) return const PaperGuides();
     num read(String key, num fallback) {
       final n = raw[key];

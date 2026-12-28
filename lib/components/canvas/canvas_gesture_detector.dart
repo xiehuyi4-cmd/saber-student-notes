@@ -30,6 +30,7 @@ class CanvasGestureDetector extends StatefulWidget {
     this.onWheelMove,
     this.onWheelEnd,
     this.onPenPosition,
+    this.eraserRadius,
     this.onDoubleTouch,
     required this.isDrawGesture,
     this.onInteractionEnd,
@@ -54,6 +55,7 @@ class CanvasGestureDetector extends StatefulWidget {
 
   final String filePath;
   final bool penOnly;
+  final double? Function()? eraserRadius;
   final bool seamless;
 
   // Shared by layout, culling, navigation, desk restoration and region zoom.
@@ -176,6 +178,7 @@ class CanvasGestureDetector extends StatefulWidget {
 
 class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   final Set<int> _activeContacts = {};
+  final _eraserTip = ValueNotifier<Rect?>(null);
   final _hoverTip = ValueNotifier<Offset?>(null);
   Timer? _longPress;
   Timer? _hideTip;
@@ -433,6 +436,13 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   }
 
   Timer? _snapZoomTimer;
+  double? _calibratedScale;
+
+  void setCalibratedTransform(Matrix4 transform) {
+    _calibratedScale = transform.approxScale;
+    widget._transformationController.value = transform;
+    syncLockedZoom();
+  }
 
   /// Corrects the transform if it's out of bounds.
   /// If the scale is less than 1, centers the pages horizontally.
@@ -448,7 +458,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     _snapZoomTimer?.cancel();
     final diffFrom1 = (scale - 1).abs();
     // allow 0.001 leeway for floating point error
-    if (diffFrom1 < 0.05 && diffFrom1 > 0.001)
+    if (scale != _calibratedScale) _calibratedScale = null;
+    if (_calibratedScale == null && diffFrom1 < 0.05 && diffFrom1 > 0.001)
       _snapZoomTimer = Timer(const Duration(milliseconds: 200), resetZoom);
 
     if (scale < 1) {
@@ -604,6 +615,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
               if (!mounted || !_drawingWithPen || _penPointer != event.pointer) return;
               if (widget.onPressInk?.call(at) ?? false) {
                 _drawingWithPen = false;
+                _eraserTip.value = null;
                 widget.onPenPosition?.call(null);
                 unawaited(HapticFeedback.selectionClick());
               }
@@ -623,6 +635,12 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         widget.onWheelMove?.call(at);
       }
       if (_drawingWithPen && _penPointer == event.pointer) {
+        if (target == null) {
+          final radius = widget.eraserRadius?.call();
+          _eraserTip.value = radius != null && radius.isFinite && radius > 0
+              ? Rect.fromCircle(center: event.localPosition, radius: radius)
+              : null;
+        }
         widget.onPenPosition?.call(at);
       }
       return;
@@ -668,6 +686,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       if (!_drawingWithPen) widget.onWheelEnd?.call(event is PointerCancelEvent);
       _penDown = null;
       _penPointer = null;
+      _eraserTip.value = null;
       if (_drawingWithPen) {
         _drawingWithPen = false;
         widget.onPenPosition?.call(null);
@@ -776,6 +795,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                       placeholderPageBuilder: widget.placeholderPageBuilder,
                       boundingBox: _axisAlignedBoundingBox(viewport),
                       containerWidth: containerBounds.maxWidth,
+                      containerHeight: containerBounds.maxHeight,
                       seamless: widget.seamless,
                     );
                   },
@@ -784,6 +804,30 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
             ),
           ),
         ),
+        if (widget.eraserRadius != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ValueListenableBuilder<Rect?>(
+                valueListenable: _eraserTip,
+                builder: (context, rect, _) {
+                  if (rect == null) return const SizedBox.shrink();
+                  return Stack(children: [
+                    Positioned.fromRect(
+                      rect: rect,
+                      child: DecoratedBox(
+                        key: const ValueKey('eraser-contact'),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0x36ffffff),
+                          border: Border.all(color: const Color(0x99647170)),
+                        ),
+                      ),
+                    ),
+                  ]);
+                },
+              ),
+            ),
+          ),
         if (stows.hoverTip.value) Positioned.fill(child: IgnorePointer(child:
           ValueListenableBuilder<Offset?>(
             valueListenable: _hoverTip,
@@ -827,6 +871,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   void dispose() {
     _longPress?.cancel();
     _hideTip?.cancel();
+    _eraserTip.dispose();
     _hoverTip.dispose();
     if (widget.seamless) {
       CanvasTransformCache.remove(widget.filePath);
@@ -870,6 +915,7 @@ class _PagesBuilder extends StatelessWidget {
     required this.placeholderPageBuilder,
     required this.boundingBox,
     required this.containerWidth,
+    required this.containerHeight,
     required this.seamless,
   });
 
@@ -878,7 +924,7 @@ class _PagesBuilder extends StatelessWidget {
   final Widget Function(BuildContext context, int pageIndex)
   placeholderPageBuilder;
   final Rect boundingBox;
-  final double containerWidth;
+  final double containerWidth, containerHeight;
   final bool seamless;
 
   @override
@@ -910,7 +956,7 @@ class _PagesBuilder extends StatelessWidget {
       topOfPage = bottomOfPage + gap;
     }
     // The last line can be brought above the user's palm.
-    children.add(SizedBox(height: max(gap, boundingBox.height * 0.28)));
+    children.add(SizedBox(height: max(gap, containerHeight * 0.28)));
     return SizedBox(width: containerWidth, child: Column(children: children));
   }
 }

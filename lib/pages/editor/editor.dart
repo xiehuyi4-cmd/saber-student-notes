@@ -239,7 +239,7 @@ class EditorState extends State<Editor> with SingleTickerProviderStateMixin {
   }
 
   Timer? _liftDelay;
-  late final AnimationController _lift = AnimationController(
+  late final _lift = AnimationController(
     vsync: this, duration: const Duration(milliseconds: 215),
   )..addListener(_stepPaper);
   Matrix4? _liftStart;
@@ -261,6 +261,19 @@ class EditorState extends State<Editor> with SingleTickerProviderStateMixin {
     _transformationController.value = base.clone()
       ..leftTranslateByDouble(0, -shift, 0, 1);
     if (_lift.value == 1) _liftStart = null;
+  }
+
+  double? _screenEraserRadius() {
+    final tool = currentTool;
+    final index = dragPageIndex;
+    if (tool is! Eraser || index == null || index >= coreInfo.pages.length) {
+      return null;
+    }
+    final paper = coreInfo.pages[index].renderBox;
+    if (paper == null || !paper.attached || !paper.hasSize) return null;
+    final radius = _partial ? 9.0 : tool.size;
+    return (paper.localToGlobal(Offset(radius, 0)) -
+        paper.localToGlobal(Offset.zero)).distance;
   }
 
   void _trackTip(Offset? at) {
@@ -332,10 +345,10 @@ class EditorState extends State<Editor> with SingleTickerProviderStateMixin {
           .toDouble();
       final top = CanvasGestureDetector.getTopOfPage(pageIndex: index,
         pages: coreInfo.pages, screenWidth: bounds.maxWidth, seamless: _seamless);
-      _transformationController.value = Matrix4.translationValues(
-        bounds.maxWidth * (1 - zoom) / 2, -top * zoom, 0,
-      )..scaleByDouble(zoom, zoom, 1, 1);
-      viewport.syncLockedZoom();
+      viewport.setCalibratedTransform(
+        Matrix4.translationValues(bounds.maxWidth * (1 - zoom) / 2, -top * zoom, 0)
+          ..scaleByDouble(zoom, zoom, zoom, 1),
+      );
     }
     _onViewportChanged();
   }
@@ -3130,6 +3143,7 @@ class EditorState extends State<Editor> with SingleTickerProviderStateMixin {
       onWheelMove: _wheelMove,
       onWheelEnd: _wheelEnd,
       onPenPosition: _trackTip,
+      eraserRadius: _screenEraserRadius,
       onDoubleTouch: _openExcerpt,
       filePath: coreInfo.filePath,
       isDrawGesture: isDrawGesture,
