@@ -138,6 +138,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
           }(),
           lineHeight: widget.coreInfo.lineHeight,
           lineThickness: widget.coreInfo.lineThickness,
+          guides: widget.coreInfo.guides,
           primaryColor: widget.coreInfo.backgroundColor == null && page.backgroundImage == null
               ? (invert ? const Color(0xFFB9CEDE) : const Color(0xFF647F92))
               : primaryColor,

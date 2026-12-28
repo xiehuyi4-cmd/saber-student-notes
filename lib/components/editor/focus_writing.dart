@@ -34,6 +34,7 @@ class FocusWriting extends StatefulWidget {
     required this.page,
     required this.pages,
     this.onPractice,
+    this.onDockChanged,
   });
 
   final ValueNotifier<Offset?> position;
@@ -52,6 +53,7 @@ class FocusWriting extends StatefulWidget {
   final String page;
   final VoidCallback pages;
   final VoidCallback? onPractice;
+  final VoidCallback? onDockChanged;
 
   @override
   State<FocusWriting> createState() => _FocusWritingState();
@@ -62,7 +64,7 @@ class _FocusWritingState extends State<FocusWriting> {
   var _tucked = false;
   var _bottom = false;
   var _strip = false;
-  var _pure = false;
+  late var _pure = stows.hideWritingBar.value;
   Timer? _restore;
   double? _dragX;
   double? _dragY;
@@ -96,10 +98,10 @@ class _FocusWritingState extends State<FocusWriting> {
       if (!_writing) setState(() => _writing = true);
     } else {
       _restore?.cancel();
-      _restore = Timer(const Duration(milliseconds: 550), () {
+      _restore = Timer(const Duration(milliseconds: 180), () {
         if (mounted) setState(() {
           _writing = false;
-          if (_pure) _tucked = true;
+          if (_pure && !_strip) _tucked = true;
         });
       });
     }
@@ -209,7 +211,6 @@ class _FocusWritingState extends State<FocusWriting> {
     final regular = pen == null || marker ? _lastInk ?? Pen.currentPen : pen;
     final id = InkProfiles.toolbarId(regular);
     final left = stows.focusLeftHanded.value;
-    final compact = width < 630;
     final divider = SizedBox(
       height: 20, child: VerticalDivider(width: 10, color: colors.line),
     );
@@ -326,10 +327,13 @@ class _FocusWritingState extends State<FocusWriting> {
             case 'pure':
               setState(() {
                 _pure = !_pure;
+                stows.hideWritingBar.value = _pure;
                 _tucked = _pure;
               });
             case 'prediction':
               setState(() => stows.focusPrediction.value = !stows.focusPrediction.value);
+            case 'paper':
+            case 'gesture':
             case 'layers':
             case 'workshop':
             case 'links':
@@ -370,6 +374,8 @@ class _FocusWritingState extends State<FocusWriting> {
           const PopupMenuItem(value: 'draft', child: Text('页边草稿')),
           if (widget.onPractice != null && width < 350)
             const PopupMenuItem(value: 'practice', child: Text('遮住重做')),
+          const PopupMenuItem(value: 'paper', child: Text('书写画布')),
+          const PopupMenuItem(value: 'gesture', child: Text('手写与手势')),
           const PopupMenuItem(value: 'workshop', child: Text('学习与纸张工具')),
           const PopupMenuDivider(),
           const PopupMenuItem(value: 'layers', child: Text('手写图层')),
@@ -380,8 +386,8 @@ class _FocusWritingState extends State<FocusWriting> {
           const PopupMenuItem(value: 'calibrate', child: Text('校准钢笔压感')),
           PopupMenuItem(value: 'pen', child: Text(pen is Highlighter || pen is Pencil ? '调节笔宽' : '笔感与防抖')),
           PopupMenuItem(value: 'prediction', child: Text(stows.focusPrediction.value ? '关闭笔迹预测' : '开启笔迹预测')),
-          PopupMenuItem(value: 'pure', child: Text(_pure ? '退出纯净模式' : '纯净模式 · 点边缘唤回')),
-          if (compact) PopupMenuItem(value: 'pages', child: Text('页面 · ${widget.page}')),
+          PopupMenuItem(value: 'pure', child: Text(_pure ? '抬笔后显示笔具' : '书写后保持隐藏')),
+          PopupMenuItem(value: 'pages', child: Text('页面 · ${widget.page}')),
           PopupMenuItem(value: 'hand', child: Text(left ? '改用右手布局' : '改用左手布局')),
           const PopupMenuItem(value: 'hide', child: Text('收起笔具')),
         ],
@@ -394,11 +400,6 @@ class _FocusWritingState extends State<FocusWriting> {
           child: Icon(Icons.drag_indicator_rounded, color: colors.disabled, size: 16),
         ),
       button('退出专注书写', const Icon(Icons.close_rounded, size: 20), widget.exit),
-      if (!compact)
-        button('页面', FittedBox(fit: .scaleDown,
-          child: Text(widget.page, style: TextStyle(
-            fontSize: 13, fontWeight: .w500, color: colors.ink,
-          ))), widget.pages, extent: 60),
       if (widget.onPractice != null && width >= 350)
         if (width >= 680)
           button('遮住重做', FittedBox(fit: .scaleDown,
@@ -410,7 +411,7 @@ class _FocusWritingState extends State<FocusWriting> {
       divider,
     ];
     return DecoratedBox(
-      decoration: colors.surface(16),
+      decoration: colors.surface(12),
       child: Material(
         key: const ValueKey('focus-tools'),
         color: colors.paper,
@@ -448,7 +449,7 @@ class _FocusWritingState extends State<FocusWriting> {
     final left = stows.focusLeftHanded.value;
     return Stack(
       children: [
-        if (!widget.scratchpadOpen && !_strip && !_writing && !_pure)
+        if (!widget.scratchpadOpen && !_strip && !_writing && !_tucked)
           Positioned(
             right: left ? null : 6, left: left ? 6 : null, top: 100, bottom: 84,
             child: Center(child: GestureDetector(
@@ -513,15 +514,41 @@ class _FocusWritingState extends State<FocusWriting> {
               }),
             ),
           ),
+        if (!_tucked && !_writing && (_dragX ?? 0).abs() < 0.3 &&
+            MediaQuery.sizeOf(context).width >= 860)
+          Positioned(
+            right: left ? null : 18, left: left ? 18 : null,
+            top: _bottom && !_strip ? null : 6, bottom: _bottom && !_strip ? 6 : null,
+            child: TextButton(
+              onPressed: widget.pages,
+              style: TextButton.styleFrom(
+                foregroundColor: ColorScheme.of(context).onSurfaceVariant,
+              ),
+              child: Text(widget.page, style: const TextStyle(fontSize: 13)),
+            ),
+          ),
         if (_pure && _tucked)
           Positioned(
-            top: 0, left: 0, right: 0, height: 42,
-            child: Listener(
-              behavior: .translucent,
-              onPointerUp: (event) {
-                if (event.kind == .touch && !_writing) setState(() => _tucked = false);
-              },
-            ),
+            top: _bottom ? null : 0, bottom: _bottom ? 0 : null, left: 0, right: 0,
+            child: Center(child: Semantics(
+              button: true, label: '显示笔具',
+              child: GestureDetector(
+                key: const ValueKey('focus-reveal'),
+                behavior: .translucent,
+                supportedDevices: const {PointerDeviceKind.touch, PointerDeviceKind.mouse},
+                onTap: () { if (!_writing) setState(() => _tucked = false); },
+                child: IgnorePointer(child: SizedBox(
+                  width: 152, height: 46,
+                  child: Center(child: Container(
+                    width: 48, height: 4,
+                    decoration: BoxDecoration(
+                      borderRadius: const .all(.circular(3)),
+                      color: ColorScheme.of(context).onSurface.withValues(alpha: 0.27),
+                    ),
+                  )),
+                )),
+              ),
+            )),
           )
         else SafeArea(
           child: LayoutBuilder(builder: (context, bounds) {
@@ -532,7 +559,7 @@ class _FocusWritingState extends State<FocusWriting> {
             return Align(
               alignment: dock,
               child: Padding(
-                padding: const .all(10),
+                padding: const .symmetric(horizontal: 10, vertical: 4),
                 child: IgnorePointer(
                   ignoring: _writing,
                   child: AnimatedOpacity(
@@ -554,6 +581,7 @@ class _FocusWritingState extends State<FocusWriting> {
                       onPanEnd: (_) => setState(() {
                         if (!_strip) _bottom = (_dragY ?? dock.y) > 0;
                         InkDock.save(_dragX, _bottom);
+                        widget.onDockChanged?.call();
                         _dragY = null;
                       }),
                       child: _tucked

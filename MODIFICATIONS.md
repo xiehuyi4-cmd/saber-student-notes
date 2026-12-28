@@ -8,6 +8,11 @@ This repository contains a modified version of **Saber** (upstream v1.38.0, orig
 - **Android package ID**: `org.saberstudent.notes` (distinct from upstream `com.adilhanney.saber` to avoid conflicts with official builds)
 - **License**: All modifications remain licensed under **GNU GPL-3.0**; upstream copyright notices and license texts are preserved intact.
 
+## Student build 1750000
+
+- Restore one-finger pan and touch inertia with dedicated pen priority and palm filtering. Suppress pen hover rings by default. Provide Android cursor and immersive insets handling.
+- Add fitting, seamless view, an adaptive tool dock, delayed paper advance, configurable fine dots, ruler calibration, and A4 engineering guides. Save guide settings with the notebook and keep view settings separate from ink coordinates.
+
 ## Student builds 1740000–1740001
 
 - Reworked the library, recent notebooks and study navigation around paper previews. Simplified settings and the desktop and tablet color schemes.

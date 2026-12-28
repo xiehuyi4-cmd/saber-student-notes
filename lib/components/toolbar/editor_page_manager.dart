@@ -37,6 +37,7 @@ class EditorPageManager extends StatefulWidget {
     this.onNavigateDone,
     this.onMovePage,
     this.canvasWidth,
+    this.seamless = false,
   });
 
   final EditorCoreInfo coreInfo;
@@ -52,6 +53,7 @@ class EditorPageManager extends StatefulWidget {
   final VoidCallback? onNavigateDone;
   final void Function(int, int)? onMovePage;
   final double? canvasWidth;
+  final bool seamless;
 
   @override
   State<EditorPageManager> createState() => _EditorPageManagerState();
@@ -82,6 +84,7 @@ class _EditorPageManagerState extends State<EditorPageManager> {
     CanvasGestureDetector.scrollToPage(
       pageIndex: clamped,
       pages: widget.coreInfo.pages,
+      seamless: widget.seamless,
       screenWidth: widget.canvasWidth ?? MediaQuery.sizeOf(context).width,
       transformationController: widget.transformationController,
     );

@@ -173,7 +173,13 @@ class Stows {
   final pressInk = PlainStow('pressInk', true, volatile: !_isOnMainIsolate);
   final sideDouble = PlainStow('sideDouble', false, volatile: !_isOnMainIsolate);
   final tiltInk = PlainStow('tiltInk', false, volatile: !_isOnMainIsolate);
-  final hoverTip = PlainStow('hoverTip', true, volatile: !_isOnMainIsolate);
+  // A previous version persisted the default-on ring. Opt back in explicitly.
+  final hoverTip = PlainStow('penHoverPreview2', false, volatile: !_isOnMainIsolate);
+  final palmGuard = PlainStow('palmGuard', true, volatile: !_isOnMainIsolate);
+  final hideWritingBar = PlainStow('hideWritingBar', true, volatile: !_isOnMainIsolate);
+  final liftPaper = PlainStow('liftPaper', false, volatile: !_isOnMainIsolate);
+  final immersiveInk = PlainStow('immersiveInk', false, volatile: !_isOnMainIsolate);
+  final paperCalibration = PlainStow('paperCalibration', 0.0, volatile: !_isOnMainIsolate);
   final nativeInk = PlainStow('nativeInk', true, volatile: !_isOnMainIsolate);
   final reviewGestures = PlainStow('reviewGestures', true, volatile: !_isOnMainIsolate);
   final loopSelect = PlainStow('loopSelect', false, volatile: !_isOnMainIsolate);

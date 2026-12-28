@@ -21,6 +21,7 @@ class CanvasGestureDetector extends StatefulWidget {
     super.key,
     required this.filePath,
     this.penOnly = false,
+    this.seamless = false,
     this.penPriority = false,
     this.onPalmRejected,
     this.onInverted,
@@ -53,6 +54,14 @@ class CanvasGestureDetector extends StatefulWidget {
 
   final String filePath;
   final bool penOnly;
+  final bool seamless;
+
+  // Shared by layout, culling, navigation, desk restoration and region zoom.
+  // Coordinates in the saved document remain in original paper units.
+  static double fittedWidth(double screenWidth, bool seamless) =>
+      seamless ? screenWidth : screenWidth * (screenWidth >= 600 ? 0.94 : 0.97);
+
+  static double gap(bool seamless) => seamless ? 0 : Editor.gapBetweenPages;
   final bool penPriority;
   final VoidCallback? onPalmRejected;
   final ValueChanged<bool>? onInverted;
@@ -101,6 +110,7 @@ class CanvasGestureDetector extends StatefulWidget {
     required int pageIndex,
     required List<EditorPage> pages,
     required double screenWidth,
+    bool seamless = false,
   }) {
     if (pageIndex <= 0) return 0;
 
@@ -109,11 +119,9 @@ class CanvasGestureDetector extends StatefulWidget {
     for (int i = 0; i < pageIndex && i < pages.length; i++) {
       final pageSize = pages[i].size;
 
-      /// Since we use a FittedBox, the actual width of the page
-      /// is the minimum of the page width and the screen width.
-      final pageWidthFitted = min(pageSize.width, screenWidth);
+      final pageWidthFitted = fittedWidth(screenWidth, seamless);
 
-      top += 16;
+      top += gap(seamless);
       top += pageSize.height * (pageWidthFitted / pageSize.width);
     }
 
@@ -124,12 +132,14 @@ class CanvasGestureDetector extends StatefulWidget {
     required int pageIndex,
     required List<EditorPage> pages,
     required double screenWidth,
+    bool seamless = false,
     required TransformationController transformationController,
   }) {
     final topOfPage = -CanvasGestureDetector.getTopOfPage(
       pageIndex: pageIndex,
       pages: pages,
       screenWidth: screenWidth,
+      seamless: seamless,
     );
     transformationController.value = Matrix4.translationValues(
       0,
@@ -143,6 +153,7 @@ class CanvasGestureDetector extends StatefulWidget {
     required double scrollY,
     required List<EditorPage> pages,
     required double screenWidth,
+    bool seamless = false,
   }) {
     if (scrollY <= 0) return 0;
 
@@ -151,11 +162,9 @@ class CanvasGestureDetector extends StatefulWidget {
     for (int i = 0; i < pages.length; i++) {
       final pageSize = pages[i].size;
 
-      /// Since we use a FittedBox, the actual width of the page
-      /// is the minimum of the page width and the screen width.
-      final pageWidthFitted = min(pageSize.width, screenWidth);
+      final pageWidthFitted = fittedWidth(screenWidth, seamless);
 
-      top += 16;
+      top += gap(seamless);
       top += pageSize.height * (pageWidthFitted / pageSize.width);
 
       if (top > scrollY) return i;
@@ -358,7 +367,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     // don't override user's scroll
     if (!widget._transformationController.value.isIdentity()) return;
 
-    final cached = CanvasTransformCache.get(widget.filePath);
+    final cached = widget.seamless ? null : CanvasTransformCache.get(widget.filePath);
     final width = containerBounds.maxWidth;
     final transformCacheItem = cached == null || cached.width == null || cached.width == width
         ? cached
@@ -376,6 +385,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         pageIndex: widget.initialPageIndex!,
         pages: widget.pages,
         screenWidth: width,
+        seamless: widget.seamless,
         transformationController: widget._transformationController,
       );
     }
@@ -383,7 +393,10 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
   // Preserve the same point on the same page when a split panel opens or
   // changes width. Never reuse an absolute scroll offset at a different scale.
+  late bool _priorMode = widget.seamless;
   void _resizeViewport(BoxConstraints next) {
+    final wasSeamless = _priorMode;
+    _priorMode = widget.seamless;
     final before = containerBounds.maxWidth;
     final after = next.maxWidth;
     containerBounds = next;
@@ -392,24 +405,25 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       if (after > 0) setInitialTransform();
       return;
     }
-    if (after <= 0 || before == after ||
-        widget.filePath.isEmpty || widget.pages.isEmpty) return;
+    if (after <= 0 || (before == after && wasSeamless == widget.seamless) ||
+        widget.pages.isEmpty) return;
     final controller = widget._transformationController;
     final original = controller.value;
     final scale = original.approxScale;
     final translation = original.getTranslation();
     final y = -translation.y / scale;
     final page = CanvasGestureDetector.getPageIndex(
-      scrollY: y + 2 * Editor.gapBetweenPages,
+      scrollY: y + CanvasGestureDetector.gap(wasSeamless),
+      seamless: wasSeamless,
       pages: widget.pages,
       screenWidth: before,
     );
-    final pageWidth = widget.pages[page].size.width;
-    double top(double width) => CanvasGestureDetector.getTopOfPage(
-      pageIndex: page, pages: widget.pages, screenWidth: width,
+    double top(double width, bool edge) => CanvasGestureDetector.getTopOfPage(
+      pageIndex: page, pages: widget.pages, screenWidth: width, seamless: edge,
     );
-    final ratio = min(after, pageWidth) / min(before, pageWidth);
-    final nextY = top(after) + (y - top(before)) * ratio;
+    final ratio = CanvasGestureDetector.fittedWidth(after, widget.seamless) /
+        CanvasGestureDetector.fittedWidth(before, wasSeamless);
+    final nextY = top(after, widget.seamless) + (y - top(before, wasSeamless)) * ratio;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !identical(controller.value, original) ||
           containerBounds.maxWidth != after) return;
@@ -498,6 +512,10 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     }
   }
 
+  bool _largeContact(PointerEvent e) => stows.palmGuard.value &&
+      e.kind == .touch &&
+      (e.radiusMajor >= 24 || (e.size >= 0.48 && e.size < 1));
+
   void _listenerPointerEvent(PointerEvent event, [Offset? target]) {
     if (event.kind == .touch && _penPointer != null) {
       _touchGestureCancelled = true;
@@ -517,7 +535,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         if (_touchDownPositions.length > _maxTouchPointersInGesture) {
           _maxTouchPointersInGesture = _touchDownPositions.length;
         }
-        if (_maxTouchPointersInGesture > 3) _touchGestureCancelled = true;
+        if (_maxTouchPointersInGesture > 3 || _largeContact(event)) {
+          _touchGestureCancelled = true;
+        }
       } else if (event is PointerMoveEvent) {
         final start = _touchDownPositions[event.pointer];
         if (start != null && (event.position - start).distanceSquared > 22 * 22) {
@@ -619,7 +639,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     // so these are used to detect when hovering ends
     _hideTip?.cancel();
     if (!event.synthesized && stows.hoverTip.value) {
-      _hideTip = Timer(const Duration(milliseconds: 520), () => _hoverTip.value = null);
+      _hideTip = Timer(const Duration(milliseconds: 145), () => _hoverTip.value = null);
     }
     _hoverTip.value = event.synthesized || !stows.hoverTip.value || _penPointer != null ? null : event.localPosition;
     if (event.synthesized) {
@@ -727,11 +747,12 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                   penInContact: () => _penPointer != null,
                   minScale: zoomLockedValue ?? CanvasGestureDetector.kMinScale,
                   maxScale: zoomLockedValue ?? CanvasGestureDetector.kMaxScale,
-                  panEnabled: widget.penOnly || !singleFingerPanLock,
+                  lockSinglePan: singleFingerPanLock,
+                  palmFilter: _largeContact,
                   panAxis: axisAlignedPanLock ? .aligned : .free,
 
                   // Smoother scrolling fling gesture than the default
-                  interactionEndFrictionCoefficient: 0.1,
+                  interactionEndFrictionCoefficient: 0.0035,
 
                   // we need a non-zero boundary margin so we can zoom out
                   // past the size of the page (for minScale < 1)
@@ -755,6 +776,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                       placeholderPageBuilder: widget.placeholderPageBuilder,
                       boundingBox: _axisAlignedBoundingBox(viewport),
                       containerWidth: containerBounds.maxWidth,
+                      seamless: widget.seamless,
                     );
                   },
                 );
@@ -767,10 +789,10 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
             valueListenable: _hoverTip,
             builder: (context, point, _) {
               if (point == null) return const SizedBox.shrink();
-              return Stack(children:[Positioned(left:point.dx-6,top:point.dy-6,
+              return Stack(children:[Positioned(left:point.dx-2,top:point.dy-2,
                 child:DecoratedBox(decoration:BoxDecoration(shape:BoxShape.circle,
-                  border:Border.all(color:ColorScheme.of(context).primary,width:1.5)),
-                  child:const SizedBox.square(dimension:12)))]);
+                  color:ColorScheme.of(context).onSurface.withValues(alpha: 0.42)),
+                  child:const SizedBox.square(dimension:4)))]);
             },
           ),
         )),
@@ -806,11 +828,15 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     _longPress?.cancel();
     _hideTip?.cancel();
     _hoverTip.dispose();
-    CanvasTransformCache.add(
-      widget.filePath,
-      widget._transformationController.value,
-      width: containerBounds.maxWidth,
-    );
+    if (widget.seamless) {
+      CanvasTransformCache.remove(widget.filePath);
+    } else {
+      CanvasTransformCache.add(
+        widget.filePath,
+        widget._transformationController.value,
+        width: containerBounds.maxWidth,
+      );
+    }
     widget._transformationController.removeListener(onTransformChanged);
     widget._transformationController.dispose();
     _removeKeybindings();
@@ -844,6 +870,7 @@ class _PagesBuilder extends StatelessWidget {
     required this.placeholderPageBuilder,
     required this.boundingBox,
     required this.containerWidth,
+    required this.seamless,
   });
 
   final List<EditorPage> pages;
@@ -852,21 +879,17 @@ class _PagesBuilder extends StatelessWidget {
   placeholderPageBuilder;
   final Rect boundingBox;
   final double containerWidth;
+  final bool seamless;
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> children = [
-      const SizedBox.square(dimension: Editor.gapBetweenPages),
-      const SizedBox.square(dimension: Editor.gapBetweenPages),
-    ];
+    final gap = CanvasGestureDetector.gap(seamless);
+    final pageWidth = CanvasGestureDetector.fittedWidth(containerWidth, seamless);
+    final children = <Widget>[SizedBox(height: gap * 2)];
 
-    double topOfPage = Editor.gapBetweenPages * 2;
+    var topOfPage = gap * 2;
     for (int pageIndex = 0; pageIndex < pages.length; pageIndex++) {
       final page = pages[pageIndex];
-      final pageWidth = min(
-        page.size.width,
-        containerWidth,
-      ); // because of FittedBox
       final pageHeight = pageWidth / page.size.width * page.size.height;
       final bottomOfPage = topOfPage + pageHeight;
 
@@ -876,19 +899,19 @@ class _PagesBuilder extends StatelessWidget {
       final shouldRender = isFocused || isInViewport;
 
       page.isRendered = shouldRender;
-      children.add(
-        shouldRender
+      children.add(SizedBox(
+        width: pageWidth,
+        height: pageHeight,
+        child: shouldRender
             ? pageBuilder(context, pageIndex)
             : placeholderPageBuilder(context, pageIndex),
-      );
-
-      children.add(const SizedBox.square(dimension: Editor.gapBetweenPages));
-
-      topOfPage = bottomOfPage + Editor.gapBetweenPages;
+      ));
+      if (gap > 0) children.add(SizedBox(height: gap));
+      topOfPage = bottomOfPage + gap;
     }
-
-    children.add(const SizedBox.square(dimension: Editor.gapBetweenPages));
-    return Column(children: children);
+    // The last line can be brought above the user's palm.
+    children.add(SizedBox(height: max(gap, boundingBox.height * 0.28)));
+    return SizedBox(width: containerWidth, child: Column(children: children));
   }
 }
 

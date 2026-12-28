@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/editor/paper_guides.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:sbn/canvas_background_pattern.dart';
 
@@ -13,6 +14,7 @@ class CanvasBackgroundPainter extends CustomPainter {
     this.primaryColor = Colors.blue,
     this.secondaryColor = Colors.red,
     this.preview = false,
+    this.guides = const PaperGuides(),
   });
 
   final bool invert;
@@ -28,6 +30,25 @@ class CanvasBackgroundPainter extends CustomPainter {
 
   /// Whether to draw the background pattern in a preview mode (more opaque).
   final bool preview;
+  final PaperGuides guides;
+
+  void _paintMetricGrid(Canvas canvas, Size size, Paint paint, double tone) {
+    final pitch = guides.cell(size.shortestSide);
+    if (!pitch.isFinite || pitch <= 0 || size.longestSide / pitch > 4000) return;
+    for (var axis = 0; axis < 2; axis++) {
+      final across = axis == 0;
+      final length = across ? size.width : size.height;
+      for (var i = 1; i * pitch < length; i++) {
+        final major = guides.major && i % 5 == 0;
+        paint
+          ..color = primaryColor.withValues(alpha: tone * (major ? 1.32 : 0.68))
+          ..strokeWidth = lineThickness * (major ? 0.44 : 0.25);
+        final d = i * pitch;
+        canvas.drawLine(across ? Offset(d, 0) : Offset(0, d),
+            across ? Offset(d, size.height) : Offset(size.width, d), paint);
+      }
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -37,7 +58,15 @@ class CanvasBackgroundPainter extends CustomPainter {
     paint.color = backgroundColor.withInversion(invert);
     canvas.drawRect(canvasRect, paint);
 
-    paint.strokeWidth = lineThickness.toDouble();
+    if (backgroundPattern == .none) return;
+    final tone = preview ? 0.46 : guides.strength / 100;
+    if (backgroundPattern == .grid && guides.metric) {
+      _paintMetricGrid(canvas, size, paint, tone);
+      return;
+    }
+    paint.strokeWidth = lineThickness *
+        (backgroundPattern == .grid || backgroundPattern == .lined ||
+            backgroundPattern == .cornell ? 0.32 : 1.0);
 
     if (backgroundPattern.requiresClipping) {
       canvas.save();
@@ -45,20 +74,21 @@ class CanvasBackgroundPainter extends CustomPainter {
     }
 
     final line = primaryColor.withValues(
-      alpha: preview ? 0.5 : backgroundPattern == .dots ? 0.34 : 0.2,
+      alpha: backgroundPattern == .dots ? tone : tone * 0.8,
     );
-    final margin = secondaryColor.withValues(alpha: preview ? 0.5 : 0.2);
+    final margin = secondaryColor.withValues(alpha: tone);
     for (final element in getPatternElements(
       pattern: backgroundPattern,
       size: size,
-      lineHeight: lineHeight,
+      lineHeight: backgroundPattern == .dots
+          ? guides.spacing(lineHeight) : lineHeight.clamp(1, 10000),
     )) {
       paint.color = element.secondaryColor ? margin : line;
 
       if (element.isLine) {
         canvas.drawLine(element.start, element.end, paint);
       } else {
-        canvas.drawCircle(element.start, paint.strokeWidth * 4 / 3, paint);
+        canvas.drawCircle(element.start, guides.diameter / 2, paint);
       }
     }
 
@@ -76,6 +106,7 @@ class CanvasBackgroundPainter extends CustomPainter {
       oldDelegate.lineHeight != lineHeight ||
       oldDelegate.lineThickness != lineThickness ||
       oldDelegate.preview != preview ||
+      oldDelegate.guides != guides ||
       oldDelegate.primaryColor != primaryColor ||
       oldDelegate.secondaryColor != secondaryColor;
 

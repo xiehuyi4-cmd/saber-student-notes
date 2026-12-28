@@ -25,6 +25,12 @@ class _Desk {
 }
 
 extension _DeskActions on EditorState {
+  void _penCursor(bool hide) {
+    if (Platform.isAndroid) {
+      unawaited(tabletChannel.invokeMethod<void>('penCursor', hide).catchError((_) {}));
+    }
+  }
+
   void _nativePen(bool enabled) {
     if (Platform.isAndroid) {
       unawaited(
@@ -60,8 +66,9 @@ extension _DeskActions on EditorState {
       pageIndex: page,
       pages: coreInfo.pages,
       screenWidth: width,
+      seamless: _seamless,
     );
-    final scale = math.min(width, coreInfo.pages[page].size.width);
+    final scale = CanvasGestureDetector.fittedWidth(width, _seamless);
     final sessions = _desk.sessions();
     final tool = currentTool is Pen ? currentTool as Pen : Pen.currentPen;
     final ref = _reference;
@@ -72,6 +79,7 @@ extension _DeskActions on EditorState {
       'y': (-t.y / z - top) / scale,
       'zoom': z,
       'focus': _focusWriting,
+      'edge': _seamless,
       'pad': _scratchpadOpen,
       'min': _scratchpadMinimized,
       'dock': _scratchpadDockOverride?.name,
@@ -103,6 +111,8 @@ extension _DeskActions on EditorState {
     }
     if (data['bar'] is String) stows.inkDock.value = data['bar'];
     _focusWriting = data['focus'] == true;
+    _syncSystemBars();
+    _seamless = data['edge'] == true;
     _scratchpadOpen = widget.reference == null && data['pad'] == true;
     _scratchpadMinimized = data['min'] == true;
     _scratchpadDockOverride = ScratchpadDockMode.values
@@ -123,8 +133,9 @@ extension _DeskActions on EditorState {
         pageIndex: index,
         pages: coreInfo.pages,
         screenWidth: width,
+        seamless: _seamless,
       );
-      final scale = math.min(width, coreInfo.pages[index].size.width);
+      final scale = CanvasGestureDetector.fittedWidth(width, _seamless);
       final x = (data['x'] as num?)?.toDouble() ?? 0;
       final y = (data['y'] as num?)?.toDouble() ?? 0;
       final z = ((data['zoom'] as num?)?.toDouble() ?? 1.0).clamp(
@@ -397,7 +408,36 @@ extension _DeskActions on EditorState {
                     '普通编辑也仅用笔书写',
                     stows.alwaysPen.value,
                     (v) => stows.alwaysPen.value = v,
-                    hint: '双指移动纸面。专注模式始终只用笔书写。',
+                    hint: '笔尖写字，单指滚动，双指缩放。专注模式始终用笔书写。',
+                  ),
+                  toggle(
+                    '单指滑动纸张',
+                    !stows.lastSingleFingerPanLock.value,
+                    (v) {
+                      stows.lastSingleFingerPanLock.value = !v;
+                      _canvasGestureDetectorKey.currentState?.singleFingerPanLock = !v;
+                    },
+                    hint: '关闭后用双指移动，适合手掌经常拖动画布时使用。',
+                  ),
+                  toggle(
+                    '手掌防误触',
+                    stows.palmGuard.value,
+                    (v) => stows.palmGuard.value = v,
+                    hint: '在设备提供接触面积时过滤大面积触点。落笔时始终暂停移动。',
+                  ),
+                  toggle(
+                    '自动上移纸张',
+                    stows.liftPaper.value,
+                    (v) => stows.liftPaper.value = v,
+                    hint: '写到屏幕底部，停笔片刻后留出下一行。再次触屏立即停止。',
+                  ),
+                  if (Platform.isAndroid) toggle(
+                    '专注时隐藏系统栏',
+                    stows.immersiveInk.value,
+                    (v) {
+                      stows.immersiveInk.value = v;
+                      _syncSystemBars();
+                    },
                   ),
                   toggle(
                     '安卓低延迟输入',
@@ -415,7 +455,7 @@ extension _DeskActions on EditorState {
                     hint: '笔倾斜时略微增加中段笔压。需要设备上报倾角。',
                   ),
                   toggle(
-                    '笔尖悬停预览',
+                    '笔尖悬停预览（小点）',
                     stows.hoverTip.value,
                     (v) => stows.hoverTip.value = v,
                   ),

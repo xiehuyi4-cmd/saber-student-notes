@@ -21,6 +21,11 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val tablet by lazy { TabletInk(this) }
 
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        tablet.onHover(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         tablet.onContact(event)
         return super.dispatchTouchEvent(event)

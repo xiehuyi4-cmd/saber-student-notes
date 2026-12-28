@@ -111,13 +111,13 @@ extension _StudioActions on EditorState {
     final w = bounds.maxWidth;
     final h = bounds.maxHeight;
     final page = coreInfo.pages[index];
-    final pw = math.min(w, page.size.width);
+    final pw = CanvasGestureDetector.fittedWidth(w, _seamless);
     final ph = pw * page.size.height / page.size.width;
     final scale = math.min(w / (pw * rect.width), h / (ph * rect.height)) * 0.86;
     final z = scale.clamp(1.0, 4.0);
-    final top = CanvasGestureDetector.getTopOfPage(pageIndex: index, pages: coreInfo.pages, screenWidth: w);
+    final top = CanvasGestureDetector.getTopOfPage(pageIndex: index, pages: coreInfo.pages, screenWidth: w, seamless: _seamless);
     final x = (w - pw) / 2 + rect.center.dx * pw;
-    final y = top + 2 * Editor.gapBetweenPages + rect.center.dy * ph;
+    final y = top + 2 * CanvasGestureDetector.gap(_seamless) + rect.center.dy * ph;
     final dx = (w / 2 - x * z).clamp(w - w * z, 0.0);
     final dy = math.min(0.0, h / 2 - y * z);
     _transformationController.value = Matrix4.translationValues(dx, dy, 0)
@@ -128,7 +128,8 @@ extension _StudioActions on EditorState {
     final bounds = _canvasGestureDetectorKey.currentState?.containerBounds;
     if (index < 0 || index >= coreInfo.pages.length || bounds == null) return;
     CanvasGestureDetector.scrollToPage(pageIndex: index, pages: coreInfo.pages,
-      screenWidth: bounds.maxWidth, transformationController: _transformationController);
+      screenWidth: bounds.maxWidth, seamless: _seamless, transformationController: _transformationController);
+    _canvasGestureDetectorKey.currentState?.syncLockedZoom();
     _refreshStudio();
   }
 
@@ -136,6 +137,10 @@ extension _StudioActions on EditorState {
     if (_penPosition.value != null || coreInfo.pages.isEmpty) return;
     final page = coreInfo.pages[currentPageIndex];
     switch (action) {
+      case 'paper':
+        await _writingPaper();
+      case 'gesture':
+        await _gestures();
       case 'workshop':
         await _workshop();
       case 'erase':

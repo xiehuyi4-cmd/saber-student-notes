@@ -26,6 +26,7 @@ class Canvas extends StatelessWidget {
     required this.currentTool,
     required this.currentScale,
     this.placeholder = false,
+    this.seamless = false,
   });
 
   final String path;
@@ -43,6 +44,7 @@ class Canvas extends StatelessWidget {
   final Tool currentTool;
   final double currentScale;
   final bool placeholder;
+  final bool seamless;
 
   OnyxStrokeStyle _getOnyxTool(Tool currentTool) {
     if (placeholder) return OnyxStrokeStyle.pen;
@@ -91,10 +93,10 @@ class Canvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return SizedBox.expand(
       child: FittedBox(
         child: DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: seamless ? const BoxDecoration() : const BoxDecoration(
             boxShadow: [
               BoxShadow(color: Color(0x0C162933), blurRadius: 2, spreadRadius: 0.5),
               BoxShadow(color: Color(0x0B162933), blurRadius: 12, offset: Offset(0, 4)),
@@ -111,7 +113,7 @@ class Canvas extends StatelessWidget {
                     strokeWidth: _getOnyxWidth(),
                     child: InnerCanvas(
                       key: page.innerCanvasKey,
-                      showPageIndicator: MediaQuery.sizeOf(context).width < 580,
+                      showPageIndicator: !seamless && MediaQuery.sizeOf(context).width < 580,
                       pageIndex: pageIndex,
                       redrawPageListenable: page,
                       width: page.size.width,

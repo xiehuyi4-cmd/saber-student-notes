@@ -32,6 +32,7 @@ import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/editor/reference_pane.dart';
 import 'package:saber/components/editor/student_scratchpad.dart';
 import 'package:saber/components/editor/vocab_quick_drawer.dart';
+import 'package:saber/components/editor/writing_paper.dart';
 import 'package:saber/components/home/review_practice.dart' show chooseReviewGrade;
 import 'package:saber/components/student_ai/handwriting_recognition_dialog.dart';
 import 'package:saber/components/student_ai/student_ai_dialog.dart';
@@ -111,7 +112,7 @@ class Editor extends StatefulWidget {
   /// encoded in JSON format.
   static const extensionOldJson = '.sbn';
 
-  static const double gapBetweenPages = 16;
+  static const double gapBetweenPages = 10;
 
   /// Returns true if [path] belongs to a hidden file
   /// used by other functions of the app
@@ -130,7 +131,7 @@ class Editor extends StatefulWidget {
   State<Editor> createState() => EditorState();
 }
 
-class EditorState extends State<Editor> {
+class EditorState extends State<Editor> with SingleTickerProviderStateMixin {
   final log = Logger('EditorState');
 
   late var coreInfo = EditorCoreInfo.placeholder;
@@ -226,6 +227,118 @@ class EditorState extends State<Editor> {
   var _toolbarCollapsed = true;
   var _showTabs = false;
   var _focusWriting = false;
+  var _seamless = false;
+  var _systemBarsHidden = false;
+
+  void _syncSystemBars({bool leaving = false}) {
+    if (!Platform.isAndroid) return;
+    final hide = !leaving && _focusWriting && stows.immersiveInk.value;
+    if (hide == _systemBarsHidden) return;
+    _systemBarsHidden = hide;
+    unawaited(tabletChannel.invokeMethod<void>('bars', hide).catchError((_) {}));
+  }
+
+  Timer? _liftDelay;
+  late final AnimationController _lift = AnimationController(
+    vsync: this, duration: const Duration(milliseconds: 215),
+  )..addListener(_stepPaper);
+  Matrix4? _liftStart;
+  double _liftDistance = 0;
+
+  void _stopLift() {
+    _liftDelay?.cancel();
+    _liftDelay = null;
+    if (_liftStart != null) {
+      _lift.stop();
+      _liftStart = null;
+    }
+  }
+
+  void _stepPaper() {
+    final base = _liftStart;
+    if (base == null || _activeContactCount != 0) return;
+    final shift = Curves.easeOutCubic.transform(_lift.value) * _liftDistance;
+    _transformationController.value = base.clone()
+      ..leftTranslateByDouble(0, -shift, 0, 1);
+    if (_lift.value == 1) _liftStart = null;
+  }
+
+  void _trackTip(Offset? at) {
+    final previous = _penPosition.value;
+    _penPosition.value = at;
+    if (at != null || previous == null || !stows.liftPaper.value ||
+        currentTool is! Pen || currentTool is Highlighter ||
+        _scratchpadOpen || _reference != null || coreInfo.readOnly) return;
+    final box = _canvasGestureDetectorKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final local = box.globalToLocal(previous);
+    if (local.dy < box.size.height * 0.82 || !box.size.contains(local)) return;
+    final original = _transformationController.value;
+    final height = box.size.height;
+    _liftDelay?.cancel();
+    _liftDelay = Timer(const Duration(milliseconds: 480), () {
+      if (!mounted || _activeContactCount != 0 || _penPosition.value != null ||
+          !identical(original, _transformationController.value) ||
+          !box.attached || box.size.height != height ||
+          ModalRoute.of(context)?.isCurrent == false) return;
+      final zoom = original.approxScale;
+      final last = CanvasGestureDetector.getTopOfPage(
+        pageIndex: coreInfo.pages.length, pages: coreInfo.pages,
+        screenWidth: box.size.width, seamless: _seamless,
+      );
+      final remaining = last * zoom + original.getTranslation().y - height * 0.74;
+      if (remaining < 4) return;
+      _liftDistance = math.min(remaining, height * 0.24);
+      _liftStart = original;
+      _lift.forward(from: 0);
+    });
+  }
+
+  Future<void> _writingPaper() async {
+    if (coreInfo.pages.isEmpty || _penPosition.value != null) return;
+    _stopLift();
+    final source = coreInfo;
+    final original = source.backgroundPattern;
+    final guides = source.guides;
+    final page = source.pages[currentPageIndex];
+    final choice = await choosePaper(context, pattern: original, guides: guides,
+      lineHeight: source.lineHeight, edge: _seamless,
+      overPdf: page.backgroundImage != null, writable: !source.readOnly);
+    if (!mounted || choice == null || !identical(source, coreInfo)) return;
+    if (!source.readOnly && (choice.pattern != original || choice.guides != guides)) {
+      void apply(bool forward) {
+        source.backgroundPattern = forward ? choice.pattern : original;
+        source.guides = forward ? choice.guides : guides;
+        _refreshStudio();
+      }
+      history.recordChange(HistoricEdit(() => apply(false), () => apply(true)));
+      apply(true);
+      autosaveAfterDelay();
+    }
+    final index = currentPageIndex;
+    setState(() => _seamless = choice.edge);
+    // The layout first re-anchors the page, then we apply calibrated zoom.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !identical(source, coreInfo)) return;
+    final cell = choice.calibratedCell;
+    final viewport = _canvasGestureDetectorKey.currentState;
+    if (cell != null && viewport != null && page.backgroundImage == null) {
+      stows.paperCalibration.value = cell * 6;
+      final bounds = viewport.containerBounds;
+      final w = CanvasGestureDetector.fittedWidth(bounds.maxWidth, _seamless);
+      final ratio = w / page.size.width;
+      final zoom = (cell / (choice.guides.cell(page.size.shortestSide) * ratio))
+          .clamp(CanvasGestureDetector.kMinScale, CanvasGestureDetector.kMaxScale)
+          .toDouble();
+      final top = CanvasGestureDetector.getTopOfPage(pageIndex: index,
+        pages: coreInfo.pages, screenWidth: bounds.maxWidth, seamless: _seamless);
+      _transformationController.value = Matrix4.translationValues(
+        bounds.maxWidth * (1 - zoom) / 2, -top * zoom, 0,
+      )..scaleByDouble(zoom, zoom, 1, 1);
+      viewport.syncLockedZoom();
+    }
+    _onViewportChanged();
+  }
   late bool _partial = stows.segmentCut.value;
   final _desk = _Desk();
   var _directDuringContact = false;
@@ -272,7 +385,9 @@ class EditorState extends State<Editor> {
         _chooseFocusTool(Pen.currentPen is ShapePen ? Pen.fountainPen() : Pen.currentPen);
       }
     }
+    _stopLift();
     setState(() => _focusWriting = !_focusWriting);
+    _syncSystemBars();
     _onViewportChanged();
   }
 
@@ -313,6 +428,7 @@ class EditorState extends State<Editor> {
     Pen.onHoldShapeChanged = _onHoldShapeChanged;
 
     _nativePen(stows.nativeInk.value);
+    _penCursor(true);
     _lifecycle = AppLifecycleListener(onInactive: _checkpointOnPause,
         onHide: () => unawaited(_stopLecture()));
     _transformationController.addListener(_onViewportChanged);
@@ -542,12 +658,16 @@ class EditorState extends State<Editor> {
       late final topOfLastPage = -CanvasGestureDetector.getTopOfPage(
         pageIndex: coreInfo.pages.length - 1,
         pages: coreInfo.pages,
-        screenWidth: MediaQuery.sizeOf(context).width,
+        seamless: _seamless,
+        screenWidth: _canvasGestureDetectorKey.currentState?.containerBounds.maxWidth ??
+            MediaQuery.sizeOf(context).width,
       );
       final bottomOfLastPage = -CanvasGestureDetector.getTopOfPage(
         pageIndex: coreInfo.pages.length,
         pages: coreInfo.pages,
-        screenWidth: MediaQuery.sizeOf(context).width,
+        seamless: _seamless,
+        screenWidth: _canvasGestureDetectorKey.currentState?.containerBounds.maxWidth ??
+            MediaQuery.sizeOf(context).width,
       );
 
       if (scrollY < bottomOfLastPage) {
@@ -1350,6 +1470,7 @@ class EditorState extends State<Editor> {
   }
 
   void onContactCountChanged(int count) {
+    if (count > 0) _stopLift();
     _activeContactCount = count;
     if (count == 0) {
       // Auto-detected pen mode may have changed mid-stroke. Switch only when
@@ -2997,6 +3118,7 @@ class EditorState extends State<Editor> {
     final Widget canvas = CanvasGestureDetector(
       key: _canvasGestureDetectorKey,
       penOnly: _directPen,
+      seamless: _seamless,
       penPriority: Platform.isAndroid && !coreInfo.readOnly &&
           currentTool != Tool.textEditing &&
           stows.autoDisableFingerDrawingWhenStylusDetected.value &&
@@ -3007,7 +3129,7 @@ class EditorState extends State<Editor> {
       onPressInk: _holdInk,
       onWheelMove: _wheelMove,
       onWheelEnd: _wheelEnd,
-      onPenPosition: (tip) => _penPosition.value = tip,
+      onPenPosition: _trackTip,
       onDoubleTouch: _openExcerpt,
       filePath: coreInfo.filePath,
       isDrawGesture: isDrawGesture,
@@ -3028,6 +3150,7 @@ class EditorState extends State<Editor> {
       isTextEditing: () => currentTool == Tool.textEditing,
       placeholderPageBuilder: (BuildContext context, int pageIndex) {
         return Canvas(
+          seamless: _seamless,
           path: coreInfo.filePath,
           page: coreInfo.pages[pageIndex],
           pageIndex: 0,
@@ -3232,9 +3355,15 @@ class EditorState extends State<Editor> {
       body = Stack(
         fit: .expand,
         children: [
-          SafeArea(child: canvas),
+          // Reserve a slim dock. No layout shift when the bar fades out.
+          Padding(
+            padding: InkDock.current.bottom
+                ? const .only(bottom: 60) : const .only(top: 60),
+            child: canvas,
+          ),
           FocusWriting(
             studio: _studioAction,
+            onDockChanged: _refreshStudio,
             onPractice: _scratchpadOpen ? _practice : null,
             partial: _partial,
             recording: _sound.recording != null,
@@ -3521,6 +3650,8 @@ class EditorState extends State<Editor> {
                       switch (action) {
                         case 'focus':
                           _toggleFocusWriting();
+                        case 'paper':
+                          _writingPaper();
                         case 'workshop':
                           _workshop();
                         case 'switch':
@@ -3589,6 +3720,7 @@ class EditorState extends State<Editor> {
                               comparing ? '收起对照' : '定格对照',
                               id: 'editor-compare',
                               enabled: !_capturing && coreInfo.filePath.isNotEmpty),
+                        action('paper', Icons.grid_on_outlined, '书写画布'),
                         if (!coreInfo.readOnly)
                           action('workshop', Icons.architecture_rounded, '学习与纸张工具'),
                         if (widget.customTitle == null) ...[
@@ -3740,6 +3872,7 @@ class EditorState extends State<Editor> {
         : null;
     return Canvas(
       path: coreInfo.filePath,
+      seamless: _seamless,
       page: page,
       pageIndex: pageIndex,
       textEditing: currentTool == Tool.textEditing,
@@ -3801,6 +3934,7 @@ class EditorState extends State<Editor> {
         if (coreInfo.readOnly) return;
         autosaveAfterDelay();
       }),
+      seamless: _seamless,
       canvasWidth: _canvasGestureDetectorKey.currentState?.containerBounds.maxWidth,
       onMovePage: movePage,
       insertPageAfter: insertPageAfter,
@@ -3950,7 +4084,8 @@ class EditorState extends State<Editor> {
     // Sample just inside the visible page, allowing for the two leading gaps.
     final offset = -transform.getTranslation().y / transform.approxScale;
     return _lastCurrentPageIndex = getPageIndexFromScrollPosition(
-      scrollY: offset + 2 * Editor.gapBetweenPages,
+      scrollY: offset + CanvasGestureDetector.gap(_seamless),
+      seamless: _seamless,
       screenWidth: width,
       pages: coreInfo.pages,
     );
@@ -3958,10 +4093,12 @@ class EditorState extends State<Editor> {
 
   @visibleForTesting
   static int getPageIndexFromScrollPosition({
+    bool seamless = false,
     required double scrollY,
     required double screenWidth,
     required List<EditorPage> pages,
   }) => CanvasGestureDetector.getPageIndex(
+    seamless: seamless,
     scrollY: scrollY,
     screenWidth: screenWidth,
     pages: pages,
@@ -3972,6 +4109,10 @@ class EditorState extends State<Editor> {
     _positionTimer?.cancel();
     _wheelEnd(true);
     _nativePen(false);
+    _penCursor(false);
+    _syncSystemBars(leaving: true);
+    _stopLift();
+    _lift.dispose();
     _sound.dispose();
     _penPosition.dispose();
     _lifecycle.dispose();

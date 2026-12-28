@@ -13,6 +13,7 @@ import 'package:saber/components/toolbar/stylus_calibration_dialog.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/paper_guides.dart';
 import 'package:saber/data/editor/studio.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -235,6 +236,86 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('tablet paper fills the window without changing document coordinates', () {
+    final pages = [EditorPage(), EditorPage()];
+    addTearDown(() {
+      for (final p in pages) {
+        p.dispose();
+      }
+    });
+    for (final edge in [true, false]) {
+      final w = CanvasGestureDetector.fittedWidth(1440, edge);
+      expect(w, closeTo(edge ? 1440 : 1353.6, 0.001));
+      final top = CanvasGestureDetector.getTopOfPage(
+        pageIndex: 1, screenWidth: 1440, pages: pages, seamless: edge,
+      );
+      expect(top, closeTo(w * 1.4 + (edge ? 0 : 10), 0.001));
+      expect(CanvasGestureDetector.getPageIndex(
+        scrollY: top, pages: pages, screenWidth: 1440, seamless: edge,
+      ), 1);
+    }
+    expect(pages.first.size, EditorPage.defaultSize);
+  });
+
+  test('fine dots and metric grid settings survive a notebook round trip', () {
+    final note = EditorCoreInfo(filePath: '/grid');
+    addTearDown(note.dispose);
+    note.guides = const PaperGuides(
+      diameter: 1.3, pitch: 38, strength: 17, metric: true, major: true,
+    );
+    final (raw, _) = note.toJson();
+    final copy = EditorCoreInfo.fromJson(raw, filePath: '/grid', onlyFirstPage: false);
+    addTearDown(copy.dispose);
+    expect(copy.guides.toJson(), note.guides.toJson());
+    expect(copy.guides.cell(210), 5);
+    expect(copy.guides.spacing(60), 38);
+    expect(PaperGuides.parse(null).spacing(36), 36);
+    expect(PaperGuides.parse({'pitch': -1, 'dot': 9}).diameter, 4);
+  });
+
+  testWidgets('focus pans with one finger, stops for ink, resumes after lift', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    stows.lastSingleFingerPanLock.value = false;
+    stows.hideWritingBar.value = true;
+    await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: Editor(path: '/pan175'))));
+    await tester.pumpAndSettle();
+    final state = tester.state<EditorState>(find.byType(Editor));
+    addTearDown(state.cancelAutosaveAndMarkSaved);
+    await tester.tap(find.byKey(const ValueKey('focus-enter')));
+    await tester.pumpAndSettle();
+    expect(stows.hoverTip.value, isFalse);
+    Future<void> swipe() async {
+      final touch = await tester.startGesture(const Offset(360, 600), pointer: 41);
+      await touch.moveBy(const Offset(0, -40));
+      await tester.pump(const Duration(milliseconds: 70));
+      await touch.moveBy(const Offset(0, -95));
+      await tester.pump(const Duration(milliseconds: 180));
+      await touch.up();
+      await tester.pumpAndSettle();
+    }
+    await swipe();
+    expect(state.scrollY, lessThan(-65));
+    final initial = state.scrollY;
+    final stylus = await tester.startGesture(const Offset(380, 350),
+        kind: PointerDeviceKind.stylus, pointer: 23);
+    await stylus.moveBy(const Offset(50, 0));
+    final palm = await tester.startGesture(const Offset(790, 520), pointer: 24);
+    await palm.moveBy(const Offset(10, -130));
+    await stylus.moveBy(const Offset(30, 20));
+    await stylus.up();
+    await palm.moveBy(const Offset(0, -120));
+    await palm.up();
+    await tester.pump(const Duration(milliseconds: 410));
+    expect(state.scrollY, closeTo(initial, 0.2));
+    await swipe();
+    expect(state.scrollY, lessThan(initial - 65));
+    expect(state.coreInfo.pages.first.strokes, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('focus separates a planted palm from stylus ink and restores the editor', (tester) async {
     tester.view.physicalSize = const Size(1120, 780);
     tester.view.devicePixelRatio = 1;
@@ -273,6 +354,9 @@ void main() {
     expect(state.coreInfo.pages.first.strokes, hasLength(1));
     expect(state.scrollY, closeTo(0, 0.1));
     expect(find.byKey(const ValueKey('focus-lens')), findsNothing);
+    expect(find.byKey(const ValueKey('focus-tools')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('focus-reveal')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('撤销'));
     await tester.pump();
     expect(state.coreInfo.pages.first.strokes, isEmpty);

@@ -5,6 +5,13 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
+import android.view.PointerIcon
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.flutter.embedding.android.FlutterView
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
@@ -17,6 +24,40 @@ class TabletInk(private val activity: Activity) : MethodChannel.MethodCallHandle
     private val handler = Handler(Looper.getMainLooper())
     private val release = Runnable { releaseRate() }
     private var enabled = false
+    private var suppressCursor = false
+    private var cursorView: View? = null
+    private var previousCursor: PointerIcon? = null
+
+    private fun findSurface(view: View): View? {
+        if (view is FlutterView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findSurface(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun restoreCursor() {
+        cursorView?.pointerIcon = previousCursor
+        previousCursor = null
+        cursorView = null
+    }
+
+    fun onHover(event: MotionEvent) {
+        if (!suppressCursor || closed || event.pointerCount == 0) return
+        val tool = event.getToolType(0)
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT ||
+            (tool != MotionEvent.TOOL_TYPE_STYLUS && tool != MotionEvent.TOOL_TYPE_ERASER)) {
+            restoreCursor()
+        } else if (cursorView == null) {
+            val surface = findSurface(activity.window.decorView) ?: return
+            cursorView = surface
+            previousCursor = surface.pointerIcon
+            surface.pointerIcon = PointerIcon.getSystemIcon(activity, PointerIcon.TYPE_NULL)
+        }
+    }
+
     private var priorRate: Float? = null
     private val executor = Executors.newSingleThreadExecutor()
     private val reader = lazy { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) }
@@ -54,6 +95,24 @@ class TabletInk(private val activity: Activity) : MethodChannel.MethodCallHandle
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "penCursor" -> {
+                suppressCursor = call.arguments == true
+                if (!suppressCursor) restoreCursor()
+                result.success(null)
+            }
+            "bars" -> {
+                val window = activity.window
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                if (call.arguments == true) {
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                }
+                result.success(null)
+            }
             "ink" -> {
                 enabled = call.arguments == true
                 if (!enabled) releaseRate()

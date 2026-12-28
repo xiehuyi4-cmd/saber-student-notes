@@ -39,6 +39,8 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.minScale = 0.8,
     this.isDrawGesture,
     this.penOnly = false,
+    this.lockSinglePan = false,
+    this.palmFilter,
     this.penPriority = false,
     this.onPalmRejected,
     this.penInContact,
@@ -90,6 +92,8 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.minScale = 0.8,
     this.isDrawGesture,
     this.penOnly = false,
+    this.lockSinglePan = false,
+    this.palmFilter,
     this.penPriority = false,
     this.onPalmRejected,
     this.penInContact,
@@ -345,6 +349,8 @@ class InteractiveCanvasViewer extends StatefulWidget {
   /// A function to distinguish a draw gesture and a pan/zoom gesture.
   final bool Function(ScaleStartDetails scaleDetails)? isDrawGesture;
   final bool penOnly;
+  final bool lockSinglePan;
+  final bool Function(PointerDownEvent)? palmFilter;
   final bool penPriority;
   final VoidCallback? onPalmRejected;
   final bool Function()? penInContact;
@@ -733,6 +739,14 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   bool isCurrentGestureADrawGesture = false;
   int? _activePen;
   bool _blockedPan = false;
+  final _fingers = <int>{};
+  final _rejected = <int>{};
+
+  // Only contacts already present at pen-down are quarantined until lift.
+  // A fresh swipe after pen-up must not wait for a time-based lockout.
+  bool _cannotPan(int count) =>
+      _activePen != null || widget.penInContact?.call() == true ||
+      _rejected.isNotEmpty || (widget.lockSinglePan && count < 2);
 
   void _stopMotion() {
     _controller.stop();
@@ -740,7 +754,18 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   }
 
   void _penDown(PointerDownEvent event) {
+    if (event.kind == .touch) {
+      _fingers.add(event.pointer);
+      _stopMotion();
+      if (_activePen != null || widget.penInContact?.call() == true ||
+          (widget.penOnly && (widget.palmFilter?.call(event) ?? false))) {
+        _rejected.add(event.pointer);
+        _blockedPan = true;
+      }
+      return;
+    }
     if (event.kind != .stylus && event.kind != .invertedStylus) return;
+    _rejected.addAll(_fingers);
     if (isCurrentGestureADrawGesture) {
       isCurrentGestureADrawGesture = false;
       widget.onPalmRejected?.call();
@@ -751,14 +776,15 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   }
 
   void _penUp(PointerEvent event) {
+    _fingers.remove(event.pointer);
+    _rejected.remove(event.pointer);
     if (event.pointer == _activePen) _activePen = null;
   }
 
   // Handle the start of a gesture. All of pan, scale, and rotate are handled
   // with GestureDetector's scale gesture.
   void _onScaleStart(ScaleStartDetails details) {
-    _blockedPan = _activePen != null || widget.penInContact?.call() == true ||
-        (widget.penOnly && details.pointerCount < 2);
+    _blockedPan = _cannotPan(details.pointerCount);
     if (_controller.isAnimating) {
       _controller.stop();
       _controller.reset();
@@ -788,8 +814,7 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // Handle an update to an ongoing gesture. All of pan, scale, and rotate are
   // handled with GestureDetector's scale gesture.
   void _onScaleUpdate(ScaleUpdateDetails details) {
-    if (_blockedPan || _activePen != null || widget.penInContact?.call() == true ||
-        (widget.penOnly && details.pointerCount < 2)) {
+    if (_blockedPan || _cannotPan(details.pointerCount)) {
       return;
     }
     final double scale = _transformer.value.getMaxScaleOnAxis();
@@ -887,7 +912,8 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // are handled with GestureDetector's scale gesture.
   void _onScaleEnd(ScaleEndDetails details) {
     widget.onInteractionEnd?.call(details);
-    if (widget.penOnly || _blockedPan) {
+    if (_blockedPan || _activePen != null || _rejected.isNotEmpty ||
+        (widget.penOnly && details.pointerCount > 0)) {
       _gestureType = null;
       _referenceFocalPoint = null;
       return;

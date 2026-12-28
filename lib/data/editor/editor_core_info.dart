@@ -13,6 +13,7 @@ import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/paper_guides.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
@@ -70,6 +71,7 @@ class EditorCoreInfo {
   CanvasBackgroundPattern backgroundPattern;
   int lineHeight;
   int lineThickness;
+  PaperGuides guides = const PaperGuides();
   List<EditorPage> pages;
 
   /// Stores the current page index so that it can be restored when the file is reloaded.
@@ -201,6 +203,7 @@ class EditorCoreInfo {
         initialPageIndex: json['c'] as int?,
         assetCache: assetCache,
       )
+      ..guides = PaperGuides.parse(json['paperGuides'])
       .._migrateOldStrokesAndImages(
         fileVersion: fileVersion,
         strokesJson: json['s'] as List?,
@@ -486,6 +489,7 @@ class EditorCoreInfo {
       'p': backgroundPattern.name,
       'l': lineHeight,
       'lt': lineThickness,
+      if (guides != const PaperGuides()) 'paperGuides': guides.toJson(),
       'z': pages.map((EditorPage page) => page.toJson(assets)).toList(),
       'c': initialPageIndex,
     };
@@ -562,6 +566,6 @@ class EditorCoreInfo {
       pages: pages ?? this.pages,
       initialPageIndex: initialPageIndex,
       assetCache: assetCache,
-    );
+    )..guides = guides;
   }
 }
